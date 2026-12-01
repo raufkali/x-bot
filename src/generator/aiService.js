@@ -1887,7 +1887,17 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
     let seedLockKey = '';
 
     if (!isForcedCustom) {
-      for (let pickTry = 0; pickTry < 4; pickTry++) {
+      if (attempt === 1 && options?.selectedTrend && options.selectedTrend.topic) {
+        const candidateTrend = options.selectedTrend;
+        const candidateSeedKey = `seed:${normalizeText(candidateTrend.topic)}`;
+        if (historyStore.acquireLock(candidateSeedKey)) {
+          pickedTrend = candidateTrend;
+          seedLockKey = candidateSeedKey;
+          chosenTopic = candidateTrend.topic;
+          trendContext = candidateTrend.context || '';
+        }
+      }
+      for (let pickTry = 0; !pickedTrend && pickTry < 4; pickTry++) {
         try {
           const candidateTrend = await pickUnusedTrendingTopic(
             allUsedTopics,

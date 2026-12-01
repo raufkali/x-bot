@@ -200,7 +200,7 @@ export class WhatsAppClient {
   async sendEnglishPostForReview(to, post) {
     const english = post.english || post;
     const body = english.fullPost || english.text;
-    const message = `🤖 *X ASSISTANT — POST REVIEW*
+    const message = `🤖 *X ASSISTANT — POST REVIEW (MENU 2)*
 🇬🇧 *NEW POST (ENGLISH)*
 
 📌 *Topic:* ${post.topic || 'Trending Insight'}
@@ -217,7 +217,8 @@ Reply with:
 • *4* ➔ Discard post
 • *5* ➔ Generate a NEW fresh post
 • *6* ➔ 📈 View today's trending topics
-• *7* ➔ 🔒 Mark post as used (never reuse)`;
+• *7* ➔ 🔒 Mark post as used (never reuse)
+• *menu* ➔ Return to Main Menu (or *settings* for mode)`;
 
     return this.sendText(to, message);
   }
@@ -227,7 +228,7 @@ Reply with:
    */
   async sendRomanUrduVersion(to, post) {
     const body = post.romanUrdu.fullPost || post.romanUrdu.text;
-    const message = `🤖 *X ASSISTANT — POST REVIEW*
+    const message = `🤖 *X ASSISTANT — POST REVIEW (MENU 2)*
 🌐 *ROMAN URDU VERSION*
 
 📌 *Topic:* ${post.topic || ''}
@@ -244,7 +245,8 @@ Reply with:
 • *4* ➔ Discard post
 • *5* ➔ Generate a NEW fresh post
 • *6* ➔ 📈 View today's trending topics
-• *7* ➔ 🔒 Mark post as used (never reuse)`;
+• *7* ➔ 🔒 Mark post as used (never reuse)
+• *menu* ➔ Return to Main Menu (or *settings* for mode)`;
 
     return this.sendText(to, message);
   }
@@ -254,7 +256,7 @@ Reply with:
    */
   async sendPlainUrduVersion(to, post) {
     const body = post.plainUrdu.fullPost || post.plainUrdu.text;
-    const message = `🤖 *X ASSISTANT — POST REVIEW*
+    const message = `🤖 *X ASSISTANT — POST REVIEW (MENU 2)*
 🇵🇰 *URDU VERSION (اردو)*
 
 📌 *Topic:* ${post.topic || ''}
@@ -271,7 +273,8 @@ Reply with:
 • *4* ➔ Discard post
 • *5* ➔ Generate a NEW fresh post
 • *6* ➔ 📈 View today's trending topics
-• *7* ➔ 🔒 Mark post as used (never reuse)`;
+• *7* ➔ 🔒 Mark post as used (never reuse)
+• *menu* ➔ Return to Main Menu (or *settings* for mode)`;
 
     return this.sendText(to, message);
   }

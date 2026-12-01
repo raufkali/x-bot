@@ -1812,7 +1812,7 @@ export async function pickUnusedTrendingTopic(usedTopics = [], forceRefresh = fa
 /**
  * Formats today's diverse trending topics for WhatsApp, matching the active mode.
  */
-export function formatTrendsForWhatsApp(trends, focusMode = null) {
+export function formatTrendsForWhatsApp(trends, focusMode = null, options = {}) {
   if (!trends || trends.length === 0) return '⚠️ No trending topics available right now.';
   const isGlobalWars =
     focusMode === FOCUS_MODES.GLOBAL_WARS ||
@@ -1832,11 +1832,16 @@ export function formatTrendsForWhatsApp(trends, focusMode = null) {
   const lines = [header];
   trends.slice(0, 8).forEach((t, i) => {
     const label = CATEGORY_LABELS[t.category] || (isGlobalWars ? 'Ongoing War' : (isUsChina ? 'US–China War' : 'India Trend'));
-    lines.push(`*${i + 1}. [${label}]* ${t.topic}`);
+    lines.push(`*T${i + 1}. [${label}]* ${t.topic}`);
     if (t.context) lines.push(`   _${t.context.slice(0, 100)}${t.context.length > 100 ? '...' : ''}_`);
     lines.push('');
   });
-  lines.push(`_Reply *1* to generate a post, *3* for a custom topic, or *4* for Bot Settings._`);
+
+  if (options && options.fromReview) {
+    lines.push(`_Pending post paused. Reply *0* to return to your pending post review, *T1*–*T8* to switch to a trend above, or *menu* for Main Menu._`);
+  } else {
+    lines.push(`_Reply *1* to generate a post, *T1*–*T8* to pick a trend above, *3* for a custom topic, or *4* for Bot Settings._`);
+  }
   return lines.join('\n');
 }
 
