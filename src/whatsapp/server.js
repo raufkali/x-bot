@@ -18,6 +18,9 @@ import { PostModel } from '../db/postModel.js';
 import { xService } from '../x/xService.js';
 import { getTrendingTopics } from '../generator/trendFetcher.js';
 import { getLiveIndiaFactsSnapshot } from '../integrations/indiaDataService.js';
+import { getLiveUsChinaFactsSnapshot } from '../integrations/usChinaDataService.js';
+import { getLiveGlobalWarsSnapshot } from '../integrations/globalWarsDataService.js';
+import { botSettings, FOCUS_MODES } from '../db/botSettings.js';
 import { ansi } from '../utils/ansi.js';
 
 const app = express();
@@ -456,16 +459,24 @@ app.post('/publish', async (req, res) => {
 });
 
 // ============================================================
-// 9. STATUS, POSTS & HEALTH ENDPOINTS
+// 9. STATUS, SETTINGS, POSTS & HEALTH ENDPOINTS
 // ============================================================
 app.get('/', async (req, res) => {
   const xStatus = await xService.getStatus().catch(() => null);
+  const currentSettings = botSettings.getSettings();
+  const isUsChina = currentSettings.focusMode === FOCUS_MODES.US_CHINA_WAR;
+  const isGlobalWars = currentSettings.focusMode === FOCUS_MODES.GLOBAL_WARS;
   const payload = {
     app: config.appName,
     version: config.appVersion,
     status: 'running',
-    regionBias: 'India (Downsides & Real Effects)',
-    mode: 'INDIA_DOWNSIDES_AND_EFFECTS_LIVE_DATA',
+    focusMode: currentSettings.focusMode,
+    regionBias: isGlobalWars
+      ? currentSettings.meta.regionBias
+      : (isUsChina ? currentSettings.meta.regionBias : 'India (Downsides & Real Effects)'),
+    mode: isGlobalWars
+      ? 'GLOBAL_ONGOING_WARS_HUMANIZED_LIVE_DATA'
+      : (isUsChina ? 'US_CHINA_WAR_LIVE_DATA' : 'INDIA_DOWNSIDES_AND_EFFECTS_LIVE_DATA'),
     cloudflareModel: config.cloudflareAiModel,
     whatsappConfigured: whatsappClient.isConfigured(),
     xConnected: xStatus?.connected || false,
@@ -473,7 +484,11 @@ app.get('/', async (req, res) => {
     endpoints: [
       'GET /health',
       'GET /status',
+      'GET /settings',
+      'POST /settings',
       'GET /india-data',
+      'GET /us-china-data',
+      'GET /global-wars-data',
       'GET /trends',
       'GET /posts',
       'GET /schedule',
@@ -486,11 +501,14 @@ app.get('/', async (req, res) => {
     ]
   };
   if (req.accepts('html') && !req.accepts('json')) {
+    const titleSuffix = isGlobalWars
+      ? 'Ongoing Global Wars Engine'
+      : (isUsChina ? 'US–China War & Rivalry Engine' : 'India Trends Engine');
     return res.status(200).send(
-      `<!DOCTYPE html><html><head><title>X_BOT — India Trends Engine</title></head>` +
+      `<!DOCTYPE html><html><head><title>X_BOT — ${titleSuffix}</title></head>` +
       `<body style="font-family:system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 20px;background:#0f172a;color:#e2e8f0;">` +
-      `<h1>X_BOT — India Trends Analytical Engine</h1>` +
-      `<p>Server is running on port ${config.serverPort}.</p>` +
+      `<h1>X_BOT — ${titleSuffix}</h1>` +
+      `<p>Server is running on port ${config.serverPort} (Active mode: <strong>${currentSettings.meta.shortLabel}</strong>).</p>` +
       `<pre style="background:#1e293b;padding:16px;border-radius:8px;overflow:auto;">${JSON.stringify(payload, null, 2)}</pre>` +
       `</body></html>`
     );
@@ -498,8 +516,36 @@ app.get('/', async (req, res) => {
   res.status(200).json(payload);
 });
 
+app.get('/settings', (req, res) => {
+  res.status(200).json({ success: true, ...botSettings.getSettings() });
+});
+
+app.post('/settings', (req, res) => {
+  try {
+    const requested = req.body?.focusMode ?? req.body?.mode ?? req.body?.topicMode;
+    if (!requested) {
+      return res.status(400).json({
+        success: false,
+        error: 'Request body must include "focusMode" (INDIA, US_CHINA_WAR, or GLOBAL_WARS).'
+      });
+    }
+    const result = botSettings.setFocusMode(String(requested), 'http_api');
+    res.status(200).json({
+      success: true,
+      ...result,
+      settings: botSettings.getSettings()
+    });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
 app.get('/status', async (req, res) => {
   const xStatus = await xService.getStatus().catch(() => null);
+  const currentSettings = botSettings.getSettings();
+  const isUsChina = currentSettings.focusMode === FOCUS_MODES.US_CHINA_WAR;
+  const isGlobalWars = currentSettings.focusMode === FOCUS_MODES.GLOBAL_WARS;
+
   res.json({
     app: config.appName,
     version: config.appVersion,
@@ -512,25 +558,68 @@ app.get('/status', async (req, res) => {
       mode: config.mongoUri ? 'MongoDB Atlas' : 'In-Memory / Local JSON Fallback',
       database: 'x_bot'
     },
+    botSettings: currentSettings,
     contentConfig: {
       englishLevel: config.englishLevel,
       themes: config.contentThemes
     },
     schedule: postScheduler.getStatus(),
-    contentEngine: {
-      mode: 'INDIA_DAILY_MULTI_TOPIC_TRENDS_LIVE_DATA',
-      speakerPersona: 'Pakistani talking naturally about Indians & India realities across always-new topics',
-      regionBias: 'India (geo=IN, Multi-Topic Daily Mix)',
-      audience: 'Pakistan, India & Global',
-      style: 'Pakistani Observer Voice, Always-New Daily India Topics & Simplest Everyday Words (400-600 chars)',
-      cloudflareModel: config.cloudflareAiModel,
-      dataIntegrations: [
-        'Google Trends India Daily RSS (geo=IN)',
-        'Google News India Multi-Beat RSS (Jobs, Debt, Health, Cities, Tech/Gig, Farms, Education)',
-        'Daily AI India Trend Synthesis',
-        'World Bank Open Data (IND), Open-Meteo Live Air Quality & USD/INR FX'
-      ]
-    },
+    contentEngine: isGlobalWars
+      ? {
+          mode: 'GLOBAL_ONGOING_WARS_MULTI_CONFLICT_HUMANIZED_LIVE_DATA',
+          focusMode: FOCUS_MODES.GLOBAL_WARS,
+          speakerPersona: currentSettings.meta.persona,
+          regionBias: currentSettings.meta.regionBias,
+          audience: 'Global',
+          trackedWars: [
+            'Yemen–Red Sea (Houthis vs opposing forces — attacks & shipping disruptions)',
+            'Sudan civil war (Sudanese Army vs RSF — fighting & humanitarian crisis)',
+            'Israel–Lebanon (Israel vs Hezbollah — tensions & strikes)',
+            'Myanmar civil war (Military vs resistance groups — armed conflict)',
+            'DR Congo conflict (Government vs rebel groups — renewed fighting & displacement)',
+            'Ethiopia–Tigray (Federal forces vs Tigrayan forces — renewed hostilities)',
+            'Pakistan–Afghanistan (Border forces vs militant groups — border tensions & security ops)'
+          ],
+          style: 'Analytical + Humanized Easy English across 7 ongoing wars (400-600 chars)',
+          cloudflareModel: config.cloudflareAiModel,
+          dataIntegrations: [
+            'ReliefWeb / UN OCHA Live Conflict Situation Reports',
+            'Google News Conflict-Monitoring RSS across all 7 active war zones',
+            'Daily AI Multi-Conflict Update Synthesis',
+            'Verified UN / UNHCR / WFP / IMO / ACLED Conflict Metrics'
+          ]
+        }
+      : isUsChina
+        ? {
+            mode: 'US_CHINA_WAR_DAILY_MULTI_TOPIC_TRENDS_LIVE_DATA',
+            focusMode: FOCUS_MODES.US_CHINA_WAR,
+            speakerPersona: currentSettings.meta.persona,
+            regionBias: currentSettings.meta.regionBias,
+            audience: 'Global',
+            style: 'Analytical Observer Voice, Always-New Daily US–China War Paradoxes & Simplest Everyday Words (400-600 chars)',
+            cloudflareModel: config.cloudflareAiModel,
+            dataIntegrations: [
+              'Google Trends US Daily RSS filtered for US–China / Taiwan / Defense',
+              'Google News US–China War Multi-Beat RSS (Chips, Drones/Missiles, Sea/Shipyards, Minerals, Tariffs, Power Grid/Cables)',
+              'Daily AI US–China Trend Synthesis',
+              'Verified US–China Defense & Supply-Chain Data + Live USD/CNY FX'
+            ]
+          }
+        : {
+            mode: 'INDIA_DAILY_MULTI_TOPIC_TRENDS_LIVE_DATA',
+            focusMode: FOCUS_MODES.INDIA,
+            speakerPersona: 'Pakistani talking naturally about Indians & India realities across always-new topics',
+            regionBias: 'India (geo=IN, Multi-Topic Daily Mix)',
+            audience: 'Pakistan, India & Global',
+            style: 'Pakistani Observer Voice, Always-New Daily India Topics & Simplest Everyday Words (400-600 chars)',
+            cloudflareModel: config.cloudflareAiModel,
+            dataIntegrations: [
+              'Google Trends India Daily RSS (geo=IN)',
+              'Google News India Multi-Beat RSS (Jobs, Debt, Health, Cities, Tech/Gig, Farms, Education)',
+              'Daily AI India Trend Synthesis',
+              'World Bank Open Data (IND), Open-Meteo Live Air Quality & USD/INR FX'
+            ]
+          },
     state: whatsappWorkflow.getCurrentState()
   });
 });
@@ -545,11 +634,33 @@ app.get('/india-data', async (req, res) => {
   }
 });
 
+app.get('/us-china-data', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1' || req.query.refresh === 'true';
+    const snapshot = await getLiveUsChinaFactsSnapshot(force);
+    res.json({ success: true, snapshot });
+  } catch (e) {
+    res.status(500).json({ success: false, error: e.message });
+  }
+});
+
+app.get('/global-wars-data', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1' || req.query.refresh === 'true';
+    const snapshot = await getLiveGlobalWarsSnapshot(force);
+    res.json({ success: true, snapshot });
+  } catch (e) {
+    res.status(500).json({ success: false, error: e.message });
+  }
+});
+
 app.get('/trends', async (req, res) => {
   try {
     const force = req.query.refresh === '1' || req.query.refresh === 'true';
-    const trends = await getTrendingTopics(force);
-    res.json({ success: true, count: trends.length, trends });
+    const focusMode = req.query.mode || req.query.focusMode || undefined;
+    const activeMode = botSettings.normalizeFocusMode(focusMode) || botSettings.getFocusMode();
+    const trends = await getTrendingTopics(force, { focusMode: activeMode });
+    res.json({ success: true, focusMode: activeMode, count: trends.length, trends });
   } catch (e) {
     res.status(500).json({ success: false, error: e.message });
   }

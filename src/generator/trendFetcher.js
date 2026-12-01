@@ -19,10 +19,19 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from '../config.js';
 import { historyStore, normalizeText } from '../db/historyStore.js';
+import { botSettings, FOCUS_MODES } from '../db/botSettings.js';
 import {
   getLiveIndiaFactsSnapshot,
   buildDataDrivenDownsideTopics
 } from '../integrations/indiaDataService.js';
+import {
+  getLiveUsChinaFactsSnapshot,
+  buildUsChinaDataTopics
+} from '../integrations/usChinaDataService.js';
+import {
+  getLiveGlobalWarsSnapshot,
+  buildGlobalWarsDataTopics
+} from '../integrations/globalWarsDataService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -43,6 +52,28 @@ const CATEGORY_ORDER = [
   'INDIA_DATA'
 ];
 
+const US_CHINA_CATEGORY_ORDER = [
+  'US_CHINA_TAIWAN_CHIPS',
+  'US_CHINA_TECH_MILITARY',
+  'US_CHINA_SHIPPING_SEA',
+  'US_CHINA_MINERALS_SUPPLY',
+  'US_CHINA_TRADE_FINANCE',
+  'US_CHINA_ENERGY_GRID',
+  'US_CHINA_CYBER_CABLES',
+  'US_CHINA_DATA'
+];
+
+const GLOBAL_WARS_CATEGORY_ORDER = [
+  'WAR_YEMEN_RED_SEA',
+  'WAR_SUDAN_CIVIL_WAR',
+  'WAR_ISRAEL_LEBANON',
+  'WAR_MYANMAR_CIVIL_WAR',
+  'WAR_DR_CONGO',
+  'WAR_ETHIOPIA_TIGRAY',
+  'WAR_PAKISTAN_AFGHANISTAN',
+  'GLOBAL_WARS_DATA'
+];
+
 const CATEGORY_LABELS = {
   INDIA_JOBS_YOUTH: 'India Jobs & Youth',
   INDIA_ECONOMY_DEBT: 'India Debt & Prices',
@@ -52,7 +83,23 @@ const CATEGORY_LABELS = {
   INDIA_FARM_ENERGY: 'India Farms & Energy',
   INDIA_EDUCATION_MIGRATION: 'India Exams & Brain Drain',
   INDIA_DATA: 'India Live Data',
-  DAILY_TRENDS: 'India Daily Trend'
+  DAILY_TRENDS: 'India Daily Trend',
+  US_CHINA_TAIWAN_CHIPS: 'US–China Taiwan & Chips',
+  US_CHINA_TECH_MILITARY: 'US–China Drones & Missiles',
+  US_CHINA_SHIPPING_SEA: 'US–China Sea & Shipyards',
+  US_CHINA_MINERALS_SUPPLY: 'US–China Minerals & Supply',
+  US_CHINA_TRADE_FINANCE: 'US–China Tariffs & Debt',
+  US_CHINA_ENERGY_GRID: 'US–China Power Grid & Batteries',
+  US_CHINA_CYBER_CABLES: 'US–China Cyber & Cables',
+  US_CHINA_DATA: 'US–China Verified Data',
+  WAR_YEMEN_RED_SEA: 'Yemen–Red Sea',
+  WAR_SUDAN_CIVIL_WAR: 'Sudan Civil War',
+  WAR_ISRAEL_LEBANON: 'Israel–Lebanon',
+  WAR_MYANMAR_CIVIL_WAR: 'Myanmar Civil War',
+  WAR_DR_CONGO: 'DR Congo Conflict',
+  WAR_ETHIOPIA_TIGRAY: 'Ethiopia–Tigray',
+  WAR_PAKISTAN_AFGHANISTAN: 'Pakistan–Afghanistan',
+  GLOBAL_WARS_DATA: 'Conflict Monitoring Data'
 };
 
 /* =========================================================
@@ -71,11 +118,18 @@ export function getTodayDateKey(now = new Date(), timeZone = config.scheduleTime
 }
 
 /**
- * Cache is valid ONLY if fetched on today's calendar date AND younger than CACHE_TTL_HOURS.
+ * Cache is valid ONLY if fetched on today's calendar date, younger than CACHE_TTL_HOURS,
+ * AND matches expectedFocusMode (when specified).
  */
-export function isCacheValidForToday(cache, now = new Date(), timeZone = config.scheduleTimezone || 'Asia/Kolkata') {
+export function isCacheValidForToday(cache, now = new Date(), timeZone = config.scheduleTimezone || 'Asia/Kolkata', expectedFocusMode = null) {
   if (!cache || !cache.fetchedAt || !cache.fetchedDate || !Array.isArray(cache.trends) || cache.trends.length === 0) {
     return false;
+  }
+  if (expectedFocusMode) {
+    const cachedMode = cache.focusMode || FOCUS_MODES.INDIA;
+    if (cachedMode !== expectedFocusMode) {
+      return false;
+    }
   }
   const todayKey = getTodayDateKey(now, timeZone);
   if (cache.fetchedDate !== todayKey) {
@@ -85,25 +139,28 @@ export function isCacheValidForToday(cache, now = new Date(), timeZone = config.
   return Number.isFinite(ageHours) && ageHours >= 0 && ageHours <= CACHE_TTL_HOURS;
 }
 
-function readCache() {
+function readCache(expectedFocusMode = botSettings.getFocusMode()) {
   try {
     if (!fs.existsSync(CACHE_FILE)) return null;
     const raw = fs.readFileSync(CACHE_FILE, 'utf8');
     const cache = JSON.parse(raw);
-    if (!isCacheValidForToday(cache)) return null;
+    if (!isCacheValidForToday(cache, new Date(), config.scheduleTimezone || 'Asia/Kolkata', expectedFocusMode)) {
+      return null;
+    }
     return cache;
   } catch {
     return null;
   }
 }
 
-function writeCache(trends) {
+function writeCache(trends, focusMode = botSettings.getFocusMode()) {
   try {
     if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
     const now = new Date();
     fs.writeFileSync(CACHE_FILE, JSON.stringify({
       fetchedAt: now.toISOString(),
       fetchedDate: getTodayDateKey(now),
+      focusMode,
       trends
     }, null, 2), 'utf8');
   } catch (e) {
@@ -243,6 +300,176 @@ export function parseDailyCategoryRss(xml = '', categoryMeta = {}) {
       source: categoryMeta.source || 'daily_rss_india',
       category: resolvedCategory,
       isIndiaTopic: true
+    });
+  }
+
+  return trends;
+}
+
+/* =========================================================
+   US–CHINA WAR XML & CATEGORY PARSERS (PURE / TESTABLE)
+========================================================= */
+
+const US_CHINA_RELEVANCE_PATTERN = /\b(china|chinese|beijing|pla|taiwan|tsmc|south china sea|malacca|pentagon|pacific fleet|rare earth|gallium|semiconductor|tariffs?|trade war|yuan|sanctions|shipyard|undersea cable|submarine)\b/i;
+
+export function classifyUsChinaCategory(title = '', context = '', defaultCategory = 'US_CHINA_TECH_MILITARY') {
+  const combined = `${title} ${context}`.toLowerCase();
+  if (/\b(taiwan|tsmc|semiconductor|chips?|silicon|3nm|2nm|foundry|wafer)\b/.test(combined)) {
+    return 'US_CHINA_TAIWAN_CHIPS';
+  }
+  if (/\b(cyber|undersea cables?|seabed|satellite|space|laser|gps|jamming|hack)\b/.test(combined)) {
+    return 'US_CHINA_CYBER_CABLES';
+  }
+  if (/\b(south china sea|malacca|strait|shipyard|shipbuilding|navy|warships?|fleet|submarines?|carrier|cargo|tanker|blockade)\b/.test(combined)) {
+    return 'US_CHINA_SHIPPING_SEA';
+  }
+  if (/\b(rare earth|gallium|germanium|graphite|minerals?|magnets?|antibiotics?|pharma|medicines?|chemical|supply chain)\b/.test(combined)) {
+    return 'US_CHINA_MINERALS_SUPPLY';
+  }
+  if (/\b(transformer|power grid|electricity|blackout|lithium|lfp|battery|batteries|solar)\b/.test(combined)) {
+    return 'US_CHINA_ENERGY_GRID';
+  }
+  if (/\b(tariff|tariffs|treasury|debt|yuan|cny|dollar|sanctions|export ban|trade war|bonds?|factory parts)\b/.test(combined)) {
+    return 'US_CHINA_TRADE_FINANCE';
+  }
+  if (/\b(drone|drones|missile|missiles|swarm|interceptor|pentagon|pla|munitions|ammo|shells?|rocket|wargame)\b/.test(combined)) {
+    return 'US_CHINA_TECH_MILITARY';
+  }
+  return defaultCategory;
+}
+
+export function parseUsChinaGoogleTrendsRss(xml = '', geo = 'US') {
+  const trends = [];
+  const items = String(xml).match(/<item>[\s\S]*?<\/item>/g) || [];
+
+  for (const item of items.slice(0, 18)) {
+    const rawTitle = (item.match(/<title><!\[CDATA\[(.*?)\]\]><\/title>/) || item.match(/<title>([\s\S]*?)<\/title>/))?.[1];
+    if (!rawTitle) continue;
+    const cleanTitle = decodeXmlEntities(rawTitle);
+    if (cleanTitle.length < 3 || NOISE_AND_NEWS_CEREMONY_PATTERN.test(cleanTitle)) continue;
+
+    const traffic = decodeXmlEntities((item.match(/<ht:approx_traffic>([\s\S]*?)<\/ht:approx_traffic>/))?.[1] || '');
+    const newsTitle = decodeXmlEntities((item.match(/<ht:news_item_title>([\s\S]*?)<\/ht:news_item_title>/))?.[1] || '');
+    if (newsTitle && NOISE_AND_NEWS_CEREMONY_PATTERN.test(newsTitle)) continue;
+
+    const combined = `${cleanTitle} ${newsTitle}`;
+    if (!US_CHINA_RELEVANCE_PATTERN.test(combined)) continue;
+
+    const category = classifyUsChinaCategory(cleanTitle, newsTitle, 'US_CHINA_TECH_MILITARY');
+    const topicText = newsTitle && newsTitle.length >= 22 && newsTitle.length <= 125
+      ? newsTitle
+      : `US–China rivalry spotlight on ${cleanTitle}`;
+
+    trends.push({
+      topic: topicText,
+      context: `Live US–China search signal (${geo}${traffic ? `, ${traffic}` : ''}). Expose the rarely-known war, chip, or supply-chain paradox behind it—not a news summary.`,
+      source: `google_trends_uschina_${String(geo).toLowerCase()}`,
+      category,
+      isIndiaTopic: false,
+      isUsChinaWarTopic: true
+    });
+  }
+
+  return trends;
+}
+
+export function parseUsChinaCategoryRss(xml = '', categoryMeta = {}) {
+  const trends = [];
+  const items = String(xml).match(/<item>[\s\S]*?<\/item>/g) || [];
+  const category = categoryMeta.category || 'US_CHINA_TECH_MILITARY';
+
+  for (const item of items.slice(0, 10)) {
+    const rawTitle = (item.match(/<title><!\[CDATA\[(.*?)\]\]><\/title>/) || item.match(/<title>([\s\S]*?)<\/title>/))?.[1];
+    if (!rawTitle) continue;
+
+    let cleanTitle = decodeXmlEntities(rawTitle);
+    let publisher = '';
+    const dashIdx = cleanTitle.lastIndexOf(' - ');
+    if (dashIdx > 15) {
+      publisher = cleanTitle.slice(dashIdx + 3).trim();
+      cleanTitle = cleanTitle.slice(0, dashIdx).trim();
+    }
+
+    if (cleanTitle.length < 20 || NOISE_AND_NEWS_CEREMONY_PATTERN.test(cleanTitle)) {
+      continue;
+    }
+
+    const resolvedCategory = classifyUsChinaCategory(cleanTitle, publisher, category);
+
+    trends.push({
+      topic: cleanTitle,
+      context: `Live US–China conflict trend${publisher ? ` (${publisher})` : ''}: ${cleanTitle}. Expose the surprising hidden chokepoint or war math underneath—never write like a news bulletin.`,
+      source: categoryMeta.source || 'daily_rss_uschina',
+      category: resolvedCategory,
+      isIndiaTopic: false,
+      isUsChinaWarTopic: true
+    });
+  }
+
+  return trends;
+}
+
+/* =========================================================
+   GLOBAL ONGOING WARS XML & CATEGORY PARSERS (PURE / TESTABLE)
+========================================================= */
+
+export function classifyGlobalWarCategory(title = '', context = '', defaultCategory = 'WAR_SUDAN_CIVIL_WAR') {
+  const combined = `${title} ${context}`.toLowerCase();
+  if (/\b(yemen|red sea|houthi|houthis|bab el-mandeb|sanaa|hodeidah|aden|cargo vessel)\b/.test(combined)) {
+    return 'WAR_YEMEN_RED_SEA';
+  }
+  if (/\b(sudan|sudanese|rsf|khartoum|darfur|gezira|el fasher|rapid support)\b/.test(combined)) {
+    return 'WAR_SUDAN_CIVIL_WAR';
+  }
+  if (/\b(lebanon|hezbollah|israel-lebanon|litani|beirut|southern lebanon|blue line)\b/.test(combined)) {
+    return 'WAR_ISRAEL_LEBANON';
+  }
+  if (/\b(myanmar|burma|junta|tatmadaw|rakhine|karen|shan|arakan army|pdf resistance)\b/.test(combined)) {
+    return 'WAR_MYANMAR_CIVIL_WAR';
+  }
+  if (/\b(congo|drc|dr congo|m23|goma|kivu|kinshasa|congolese)\b/.test(combined)) {
+    return 'WAR_DR_CONGO';
+  }
+  if (/\b(ethiopia|tigray|tigrayan|mekelle|tplf|amhara)\b/.test(combined)) {
+    return 'WAR_ETHIOPIA_TIGRAY';
+  }
+  if (/\b(pakistan|afghanistan|afghan|torkham|chaman|khyber|waziristan|durand|ttp|border forces)\b/.test(combined)) {
+    return 'WAR_PAKISTAN_AFGHANISTAN';
+  }
+  return defaultCategory;
+}
+
+export function parseGlobalWarsCategoryRss(xml = '', categoryMeta = {}) {
+  const trends = [];
+  const items = String(xml).match(/<item>[\s\S]*?<\/item>/g) || [];
+  const category = categoryMeta.category || 'WAR_SUDAN_CIVIL_WAR';
+
+  for (const item of items.slice(0, 10)) {
+    const rawTitle = (item.match(/<title><!\[CDATA\[(.*?)\]\]><\/title>/) || item.match(/<title>([\s\S]*?)<\/title>/))?.[1];
+    if (!rawTitle) continue;
+
+    let cleanTitle = decodeXmlEntities(rawTitle);
+    let publisher = '';
+    const dashIdx = cleanTitle.lastIndexOf(' - ');
+    if (dashIdx > 15) {
+      publisher = cleanTitle.slice(dashIdx + 3).trim();
+      cleanTitle = cleanTitle.slice(0, dashIdx).trim();
+    }
+
+    if (cleanTitle.length < 20 || NOISE_AND_NEWS_CEREMONY_PATTERN.test(cleanTitle)) {
+      continue;
+    }
+
+    const resolvedCategory = classifyGlobalWarCategory(cleanTitle, publisher, category);
+
+    trends.push({
+      topic: cleanTitle,
+      context: `Conflict monitor update${publisher ? ` (${publisher})` : ''}: ${cleanTitle}. Explain the deeper analytical reason and the real human impact on ordinary families in easy English.`,
+      source: categoryMeta.source || 'daily_rss_global_wars',
+      category: resolvedCategory,
+      isIndiaTopic: false,
+      isUsChinaWarTopic: false,
+      isGlobalWarsTopic: true
     });
   }
 
@@ -515,6 +742,334 @@ Return ONLY valid JSON:
 }
 
 /* =========================================================
+   LIVE DAILY US–CHINA WAR FETCHERS (MULTI-SECTOR)
+========================================================= */
+
+const US_CHINA_DAILY_CATEGORY_QUERIES = [
+  {
+    category: 'US_CHINA_TAIWAN_CHIPS',
+    source: 'daily_rss_uschina_chips',
+    hl: 'en-US',
+    gl: 'US',
+    ceid: 'US:en',
+    query: '("US China" OR Taiwan) (semiconductor OR TSMC OR chips OR blockade OR foundry) when:2d'
+  },
+  {
+    category: 'US_CHINA_TECH_MILITARY',
+    source: 'daily_rss_uschina_military',
+    hl: 'en-US',
+    gl: 'US',
+    ceid: 'US:en',
+    query: '("US China" OR Pentagon OR PLA) (drone OR missile OR interceptor OR munitions OR wargame) when:2d'
+  },
+  {
+    category: 'US_CHINA_SHIPPING_SEA',
+    source: 'daily_rss_uschina_sea',
+    hl: 'en-US',
+    gl: 'US',
+    ceid: 'US:en',
+    query: '("South China Sea" OR "Strait of Malacca" OR "China navy") (shipyard OR submarine OR fleet OR blockade OR tanker) when:3d'
+  },
+  {
+    category: 'US_CHINA_MINERALS_SUPPLY',
+    source: 'daily_rss_uschina_minerals',
+    hl: 'en-US',
+    gl: 'US',
+    ceid: 'US:en',
+    query: '("US China" OR Beijing) ("rare earth" OR gallium OR lithium OR antibiotics OR "supply chain") when:3d'
+  },
+  {
+    category: 'US_CHINA_TRADE_FINANCE',
+    source: 'daily_rss_uschina_finance',
+    hl: 'en-US',
+    gl: 'US',
+    ceid: 'US:en',
+    query: '("US China" OR Beijing) (tariff OR tariffs OR Treasury OR yuan OR sanctions OR "export ban") when:2d'
+  },
+  {
+    category: 'US_CHINA_CYBER_CABLES',
+    source: 'daily_rss_uschina_cyber',
+    hl: 'en-US',
+    gl: 'US',
+    ceid: 'US:en',
+    query: '("US China" OR Beijing) (cyber OR "undersea cable" OR satellite OR transformer OR "power grid") when:3d'
+  }
+];
+
+async function fetchUsChinaGoogleTrendsDaily() {
+  try {
+    const url = 'https://trends.google.com/trending/rss?geo=US';
+    const xml = await fetchUrl(url, 4500);
+    return parseUsChinaGoogleTrendsRss(xml, 'US').slice(0, 6);
+  } catch {
+    return [];
+  }
+}
+
+async function fetchUsChinaCategoryTrends() {
+  const settled = await Promise.allSettled(
+    US_CHINA_DAILY_CATEGORY_QUERIES.map(async (meta) => {
+      const url = `https://news.google.com/rss/search?q=${encodeURIComponent(meta.query)}&hl=${meta.hl}&gl=${meta.gl}&ceid=${meta.ceid}`;
+      const xml = await fetchUrl(url, 4500);
+      return parseUsChinaCategoryRss(xml, meta).slice(0, 3);
+    })
+  );
+
+  const collected = [];
+  for (const r of settled) {
+    if (r.status === 'fulfilled' && Array.isArray(r.value)) {
+      collected.push(...r.value);
+    }
+  }
+  return collected;
+}
+
+async function fetchUsChinaAITrends(excludeTopics = []) {
+  const cfToken = process.env.CLOUDFLARE_API_TOKEN || config.cloudflareApiToken;
+  const cfAccountId = process.env.CLOUDFLARE_ACCOUNT_ID || config.cloudflareAccountId;
+  const geminiKey = process.env.GEMINI_API_KEY;
+  if ((!cfToken || !cfAccountId) && !geminiKey) return [];
+
+  const now = new Date();
+  const dateStr = now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  const excludeList = Array.isArray(excludeTopics) && excludeTopics.length > 0
+    ? excludeTopics.slice(-20).map(t => `- ${t}`).join('\n')
+    : '- None yet';
+
+  const prompt = `Today is ${dateStr}.
+
+Give 7 BRAND-NEW, COMPLETELY DIFFERENT trending topics specifically about US–CHINA WAR, MILITARY COMPETITION, AND STRATEGIC CONFLICT — one topic from EACH of these 7 sectors so every single post explores a brand new chokepoint:
+1. US_CHINA_TAIWAN_CHIPS (Taiwan 90%+ sub-3nm chip monopoly, silicon shield vs blockade panic, lithography traps)
+2. US_CHINA_TECH_MILITARY ($2M interceptor fired at $2,000 drones, magazine depth limits, rocket chemical shortages)
+3. US_CHINA_SHIPPING_SEA (China 200x shipbuilding lead, US sub repair backlogs, Malacca oil chokepoint)
+4. US_CHINA_MINERALS_SUPPLY (85-90% rare earth magnets in US radar/jets, 75%+ antibiotic ingredients in China)
+5. US_CHINA_TRADE_FINANCE (tariffs squeezing US factory parts, yuan cushion, Treasury debt holdings)
+6. US_CHINA_ENERGY_GRID (80%+ LFP drone/grid batteries, 4-year power transformer waits, steel choke)
+7. US_CHINA_CYBER_CABLES (undersea Pacific fiber cables, GPS satellite jamming, grid cyber pre-positioning)
+
+Rules:
+- EVERY topic MUST focus on US–China war/rivalry, military math, or hidden strategic choke points.
+- Spotlight a rarely-known structural paradox or real everyday shock — NEVER obvious generic headlines.
+- NEVER repeat or overlap with any of these recently covered topics:
+${excludeList}
+
+Return ONLY valid JSON:
+{
+  "trends": [
+    {
+      "topic": "Specific plain-English US-China war/rivalry paradox headline",
+      "category": "US_CHINA_TAIWAN_CHIPS | US_CHINA_TECH_MILITARY | US_CHINA_SHIPPING_SEA | US_CHINA_MINERALS_SUPPLY | US_CHINA_TRADE_FINANCE | US_CHINA_ENERGY_GRID | US_CHINA_CYBER_CABLES",
+      "isUsChinaWarTopic": true,
+      "context": "1-2 simple sentences explaining the hidden chokepoint and real war or daily shock"
+    }
+  ]
+}`;
+
+  const normalizeAiList = (trends, source) => trends
+    .filter(t => t && typeof t.topic === 'string' && t.topic.trim().length >= 12)
+    .map(t => {
+      const cat = US_CHINA_CATEGORY_ORDER.includes(t.category)
+        ? t.category
+        : classifyUsChinaCategory(t.topic, t.context || '');
+      return {
+        topic: t.topic.trim(),
+        context: String(t.context || '').trim(),
+        source,
+        category: cat,
+        isIndiaTopic: false,
+        isUsChinaWarTopic: true
+      };
+    });
+
+  try {
+    const result = await callCloudflareForTrends(prompt);
+    if (result?.trends && Array.isArray(result.trends) && result.trends.length >= 2) {
+      const normalized = normalizeAiList(result.trends, 'ai_cloudflare_uschina_daily');
+      console.log(`[TrendFetcher] ✓ Cloudflare AI: synthesized ${normalized.length} fresh US–China topics`);
+      return normalized;
+    }
+  } catch (e) {
+    console.warn(`[TrendFetcher] Cloudflare AI daily US–China trends failed: ${e.message}`);
+  }
+
+  try {
+    const result = await callGeminiForTrends(prompt);
+    if (result?.trends && Array.isArray(result.trends) && result.trends.length >= 2) {
+      const normalized = normalizeAiList(result.trends, 'ai_gemini_uschina_daily');
+      console.log(`[TrendFetcher] ✓ Gemini: synthesized ${normalized.length} fresh US–China topics`);
+      return normalized;
+    }
+  } catch (e) {
+    console.warn(`[TrendFetcher] Gemini daily US–China trends failed: ${e.message}`);
+  }
+
+  return [];
+}
+
+/* =========================================================
+   LIVE DAILY GLOBAL ONGOING WARS FETCHERS (7 CONFLICTS)
+========================================================= */
+
+const GLOBAL_WARS_DAILY_CATEGORY_QUERIES = [
+  {
+    category: 'WAR_YEMEN_RED_SEA',
+    source: 'daily_rss_war_yemen_red_sea',
+    hl: 'en-US',
+    gl: 'US',
+    ceid: 'US:en',
+    query: '(Yemen OR Houthi OR "Red Sea") (attacks OR shipping OR disruption OR blockade OR crisis) when:5d'
+  },
+  {
+    category: 'WAR_SUDAN_CIVIL_WAR',
+    source: 'daily_rss_war_sudan',
+    hl: 'en-US',
+    gl: 'US',
+    ceid: 'US:en',
+    query: 'Sudan ("Sudanese Army" OR RSF OR Darfur OR Khartoum) (fighting OR humanitarian OR famine OR displaced) when:5d'
+  },
+  {
+    category: 'WAR_ISRAEL_LEBANON',
+    source: 'daily_rss_war_israel_lebanon',
+    hl: 'en-US',
+    gl: 'US',
+    ceid: 'US:en',
+    query: '(Israel Lebanon OR Hezbollah) (strikes OR border OR tension OR displaced OR ceasefire) when:5d'
+  },
+  {
+    category: 'WAR_MYANMAR_CIVIL_WAR',
+    source: 'daily_rss_war_myanmar',
+    hl: 'en-US',
+    gl: 'US',
+    ceid: 'US:en',
+    query: 'Myanmar (military OR junta OR resistance) (fighting OR airstrikes OR conflict OR displaced) when:5d'
+  },
+  {
+    category: 'WAR_DR_CONGO',
+    source: 'daily_rss_war_dr_congo',
+    hl: 'en-US',
+    gl: 'US',
+    ceid: 'US:en',
+    query: '("DR Congo" OR "Democratic Republic of Congo") (rebel OR M23 OR fighting OR displacement OR Kivu) when:5d'
+  },
+  {
+    category: 'WAR_ETHIOPIA_TIGRAY',
+    source: 'daily_rss_war_ethiopia_tigray',
+    hl: 'en-US',
+    gl: 'US',
+    ceid: 'US:en',
+    query: '(Ethiopia Tigray) (forces OR hostilities OR clashes OR truce OR humanitarian) when:7d'
+  },
+  {
+    category: 'WAR_PAKISTAN_AFGHANISTAN',
+    source: 'daily_rss_war_pak_afghan',
+    hl: 'en-US',
+    gl: 'US',
+    ceid: 'US:en',
+    query: '(Pakistan Afghanistan) (border OR Torkham OR militant OR clashes OR security) when:5d'
+  }
+];
+
+async function fetchGlobalWarsCategoryTrends() {
+  const settled = await Promise.allSettled(
+    GLOBAL_WARS_DAILY_CATEGORY_QUERIES.map(async (meta) => {
+      const url = `https://news.google.com/rss/search?q=${encodeURIComponent(meta.query)}&hl=${meta.hl}&gl=${meta.gl}&ceid=${meta.ceid}`;
+      const xml = await fetchUrl(url, 4500);
+      return parseGlobalWarsCategoryRss(xml, meta).slice(0, 3);
+    })
+  );
+
+  const collected = [];
+  for (const r of settled) {
+    if (r.status === 'fulfilled' && Array.isArray(r.value)) {
+      collected.push(...r.value);
+    }
+  }
+  return collected;
+}
+
+async function fetchGlobalWarsAITrends(excludeTopics = []) {
+  const cfToken = process.env.CLOUDFLARE_API_TOKEN || config.cloudflareApiToken;
+  const cfAccountId = process.env.CLOUDFLARE_ACCOUNT_ID || config.cloudflareAccountId;
+  const geminiKey = process.env.GEMINI_API_KEY;
+  if ((!cfToken || !cfAccountId) && !geminiKey) return [];
+
+  const now = new Date();
+  const dateStr = now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  const excludeList = Array.isArray(excludeTopics) && excludeTopics.length > 0
+    ? excludeTopics.slice(-20).map(t => `- ${t}`).join('\n')
+    : '- None yet';
+
+  const prompt = `Today is ${dateStr}.
+
+Give 7 BRAND-NEW, COMPLETELY DIFFERENT analytical & humanized topics covering EACH of these 7 ongoing wars (exactly 1 per war):
+1. WAR_YEMEN_RED_SEA (Yemen–Red Sea: Houthis vs opposing forces, regional attacks, sea shipping detours & family food costs)
+2. WAR_SUDAN_CIVIL_WAR (Sudan civil war: Sudanese Army vs RSF fighting, collapsed clinics, hunger & displaced families)
+3. WAR_ISRAEL_LEBANON (Israel–Lebanon: Israel vs Hezbollah continuing strikes, ruined border farms & stranded families)
+4. WAR_MYANMAR_CIVIL_WAR (Myanmar civil war: Military vs resistance groups, village airstrikes, forced drafts & broken trade)
+5. WAR_DR_CONGO (DR Congo conflict: Government vs rebel groups/M23, 7M+ displaced & coltan mines beside gunfire)
+6. WAR_ETHIOPIA_TIGRAY (Ethiopia–Tigray: Federal vs Tigrayan forces renewed tensions, stalled peace & families waiting to return)
+7. WAR_PAKISTAN_AFGHANISTAN (Pakistan–Afghanistan: border forces vs militant groups, closed Torkham/Chaman gates & frontier town life)
+
+Rules:
+- Combine major recent conflict-monitoring updates WITH a warm, human look at ordinary families caught in the war.
+- NEVER repeat or overlap with any of these recently covered topics:
+${excludeList}
+
+Return ONLY valid JSON:
+{
+  "trends": [
+    {
+      "topic": "Specific easy-English analytical + humanized war update headline",
+      "category": "WAR_YEMEN_RED_SEA | WAR_SUDAN_CIVIL_WAR | WAR_ISRAEL_LEBANON | WAR_MYANMAR_CIVIL_WAR | WAR_DR_CONGO | WAR_ETHIOPIA_TIGRAY | WAR_PAKISTAN_AFGHANISTAN",
+      "isGlobalWarsTopic": true,
+      "context": "1-2 simple sentences connecting the major conflict update to ordinary families"
+    }
+  ]
+}`;
+
+  const normalizeAiList = (trends, source) => trends
+    .filter(t => t && typeof t.topic === 'string' && t.topic.trim().length >= 12)
+    .map(t => {
+      const cat = GLOBAL_WARS_CATEGORY_ORDER.includes(t.category)
+        ? t.category
+        : classifyGlobalWarCategory(t.topic, t.context || '');
+      return {
+        topic: t.topic.trim(),
+        context: String(t.context || '').trim(),
+        source,
+        category: cat,
+        isIndiaTopic: false,
+        isUsChinaWarTopic: false,
+        isGlobalWarsTopic: true
+      };
+    });
+
+  try {
+    const result = await callCloudflareForTrends(prompt);
+    if (result?.trends && Array.isArray(result.trends) && result.trends.length >= 2) {
+      const normalized = normalizeAiList(result.trends, 'ai_cloudflare_global_wars_daily');
+      console.log(`[TrendFetcher] ✓ Cloudflare AI: synthesized ${normalized.length} fresh Global Wars topics`);
+      return normalized;
+    }
+  } catch (e) {
+    console.warn(`[TrendFetcher] Cloudflare AI Global Wars trends failed: ${e.message}`);
+  }
+
+  try {
+    const result = await callGeminiForTrends(prompt);
+    if (result?.trends && Array.isArray(result.trends) && result.trends.length >= 2) {
+      const normalized = normalizeAiList(result.trends, 'ai_gemini_global_wars_daily');
+      console.log(`[TrendFetcher] ✓ Gemini: synthesized ${normalized.length} fresh Global Wars topics`);
+      return normalized;
+    }
+  } catch (e) {
+    console.warn(`[TrendFetcher] Gemini Global Wars trends failed: ${e.message}`);
+  }
+
+  return [];
+}
+
+/* =========================================================
    SOURCE 5 — DIVERSE MULTI-CATEGORY EVERGREEN INDIA FALLBACKS
 ========================================================= */
 
@@ -606,13 +1161,257 @@ const EVERGREEN_FALLBACKS = [
 ];
 
 /* =========================================================
+   SOURCE 5B — DIVERSE MULTI-SECTOR US–CHINA WAR FALLBACKS
+========================================================= */
+
+const US_CHINA_EVERGREEN_FALLBACKS = [
+  {
+    topic: 'One island makes over 90% of advanced chips inside US jets and AI labs',
+    context: 'Taiwan builds over 90% of sub-3nm chips so any naval blockade around the island freezes both US weapon lines and global tech.',
+    source: 'fallback_uschina_trend',
+    category: 'US_CHINA_TAIWAN_CHIPS',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: true
+  },
+  {
+    topic: 'A $2 million US defense missile is forced to shoot down $2,000 attack drones',
+    context: 'Swarm drone math lets cheap mass-produced craft drain expensive warship missile magazines in days.',
+    source: 'fallback_uschina_trend',
+    category: 'US_CHINA_TECH_MILITARY',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: true
+  },
+  {
+    topic: 'China holds over 200 times US shipyard capacity to weld new naval hulls',
+    context: 'Massive commercial yards build ships at speed while US docks stall on missing welders and decades-old repair backlogs.',
+    source: 'fallback_uschina_trend',
+    category: 'US_CHINA_SHIPPING_SEA',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: true
+  },
+  {
+    topic: 'China refines nearly 90% of rare earth magnets hidden inside US missiles',
+    context: 'Even fighter jets assembled in American plants depend on Chinese-processed gallium radar chips and permanent magnets.',
+    source: 'fallback_uschina_trend',
+    category: 'US_CHINA_MINERALS_SUPPLY',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: true
+  },
+  {
+    topic: 'Tariff hikes on China squeeze US factories buying everyday parts and motors',
+    context: 'Raising border taxes often hits US workshops first because routine bolts, sensors, and circuit boards lack domestic substitutes.',
+    source: 'fallback_uschina_trend',
+    category: 'US_CHINA_TRADE_FINANCE',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: true
+  },
+  {
+    topic: 'Four-year power transformer waits choke both AI centers and US weapons plants',
+    context: 'Grid transformers rely heavily on scarce grain-oriented steel dominated by China and take years to build.',
+    source: 'fallback_uschina_trend',
+    category: 'US_CHINA_ENERGY_GRID',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: true
+  },
+  {
+    topic: 'Thin seabed cables carry 98% of Pacific military cloud links and bank wires',
+    context: 'Undersea fiber lines run miles deep through contested waters, making silent cable cuts faster than cyber breaches.',
+    source: 'fallback_uschina_trend',
+    category: 'US_CHINA_CYBER_CABLES',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: true
+  },
+  {
+    topic: 'Over 75% of base chemicals in US hospital antibiotics trace back to China',
+    context: 'A trade freeze or Pacific clash could turn routine hospital infections into sudden supply rations within weeks.',
+    source: 'fallback_uschina_trend',
+    category: 'US_CHINA_MINERALS_SUPPLY',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: true
+  },
+  {
+    topic: 'Nearly one-third of US attack submarines sit idle waiting in dry-dock lines',
+    context: 'Only four public repair yards handle nuclear vessels, stretching maintenance delays far ahead of active patrol ships.',
+    source: 'fallback_uschina_trend',
+    category: 'US_CHINA_TECH_MILITARY',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: true
+  },
+  {
+    topic: 'One-third of world ship trade and 80% of China sea oil cross Malacca',
+    context: 'Both US warships and Chinese oil tankers face high-risk narrow sea lanes where mines or blockades freeze fuel quickly.',
+    source: 'fallback_uschina_trend',
+    category: 'US_CHINA_SHIPPING_SEA',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: true
+  },
+  {
+    topic: 'China produces over 80% of LFP battery cells powering battlefield drones',
+    context: 'Affordable portable battery chemistry controls how long cheap scout drones fly and stay silent near front lines.',
+    source: 'fallback_uschina_trend',
+    category: 'US_CHINA_ENERGY_GRID',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: true
+  },
+  {
+    topic: 'Blind GPS satellite jamming changes Pacific war math before a missile launches',
+    context: 'Space satellites guiding long-range ships and smart bombs face cheap ground jammers and blinding lasers early in any clash.',
+    source: 'fallback_uschina_trend',
+    category: 'US_CHINA_CYBER_CABLES',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: true
+  }
+];
+
+/* =========================================================
+   SOURCE 5C — DIVERSE 7-WAR GLOBAL ONGOING CONFLICTS FALLBACKS
+========================================================= */
+
+const GLOBAL_WARS_EVERGREEN_FALLBACKS = [
+  {
+    topic: 'Red Sea Houthi attacks force ships around Africa and raise bread prices in poor homes',
+    context: 'Over 60% of Suez container traffic detours weeks around Africa, lifting global shipping bills while Yemeni families wait on stalled ports.',
+    source: 'fallback_global_wars',
+    category: 'WAR_YEMEN_RED_SEA',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: false,
+    isGlobalWarsTopic: true
+  },
+  {
+    topic: 'Inside Yemen 18 million people need daily help while Red Sea strikes dominate headlines',
+    context: 'Rival zones, unpaid port workers, and power cuts split local food supply even when regional maritime news slows down.',
+    source: 'fallback_global_wars',
+    category: 'WAR_YEMEN_RED_SEA',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: false,
+    isGlobalWarsTopic: true
+  },
+  {
+    topic: 'Sudan Army vs RSF fighting turns rich farm fields into empty hunger zones',
+    context: 'More than 11 million people fled home and over 25 million face severe hunger as artillery blocks harvest roads.',
+    source: 'fallback_global_wars',
+    category: 'WAR_SUDAN_CIVIL_WAR',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: false,
+    isGlobalWarsTopic: true
+  },
+  {
+    topic: 'Almost four in five clinics across Sudan conflict cities stopped working under shelling',
+    context: 'Doctors treat mothers and wounded children with flashlights and scarce clean water while supply trucks wait at checkpoints.',
+    source: 'fallback_global_wars',
+    category: 'WAR_SUDAN_CIVIL_WAR',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: false,
+    isGlobalWarsTopic: true
+  },
+  {
+    topic: 'Continuing Israel vs Hezbollah strikes leave southern Lebanon farm families stuck away from home',
+    context: 'Even fragile pauses leave olive groves unpicked, schools shut, and thousands sleeping in crowded town shelters.',
+    source: 'fallback_global_wars',
+    category: 'WAR_ISRAEL_LEBANON',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: false,
+    isGlobalWarsTopic: true
+  },
+  {
+    topic: 'Empty village schools and dark shops show the daily human toll along Lebanon border towns',
+    context: 'Families wait months for safe power lines and cleared roads before returning to repair shattered roofs.',
+    source: 'fallback_global_wars',
+    category: 'WAR_ISRAEL_LEBANON',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: false,
+    isGlobalWarsTopic: true
+  },
+  {
+    topic: 'Myanmar resistance groups gain rural roads while military airstrikes keep 3.5 million fleeing',
+    context: 'Daytime bombing raids force farm families into forest shelters while broken highways cut off cheap rice and medicine.',
+    source: 'fallback_global_wars',
+    category: 'WAR_MYANMAR_CIVIL_WAR',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: false,
+    isGlobalWarsTopic: true
+  },
+  {
+    topic: 'Forced military drafts push young Myanmar workers out of towns at night',
+    context: 'Families send teenagers across border paths in fear while aging parents stay behind to guard empty shops.',
+    source: 'fallback_global_wars',
+    category: 'WAR_MYANMAR_CIVIL_WAR',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: false,
+    isGlobalWarsTopic: true
+  },
+  {
+    topic: 'Renewed DR Congo fighting leaves 7 million displaced inside muddy eastern camps',
+    context: 'Families fleeing rebel advances around Goma and Kivu share torn plastic sheets and walk miles past armed checkpoints for water.',
+    source: 'fallback_global_wars',
+    category: 'WAR_DR_CONGO',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: false,
+    isGlobalWarsTopic: true
+  },
+  {
+    topic: 'World phones rely on DR Congo mines while nearby families dodge renewed rebel gunfire',
+    context: 'Miners dig cobalt and coltan beside front lines so kids can eat, even as armed taxes fuel fresh clashes.',
+    source: 'fallback_global_wars',
+    category: 'WAR_DR_CONGO',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: false,
+    isGlobalWarsTopic: true
+  },
+  {
+    topic: 'Renewed Ethiopia–Tigray tensions leave over a million displaced families stuck between camps',
+    context: 'Unfinished peace steps, blocked roads, and unpaid school teachers make daily recovery feel fragile across northern towns.',
+    source: 'fallback_global_wars',
+    category: 'WAR_ETHIOPIA_TIGRAY',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: false,
+    isGlobalWarsTopic: true
+  },
+  {
+    topic: 'Quiet clinic shortages in northern Ethiopia hurt mothers long after global cameras leave',
+    context: 'Renewed hostilities threaten grain trucks and basic hospital medicine for families trying to rebuild after war.',
+    source: 'fallback_global_wars',
+    category: 'WAR_ETHIOPIA_TIGRAY',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: false,
+    isGlobalWarsTopic: true
+  },
+  {
+    topic: 'Pakistan–Afghanistan border clashes shut Torkham and strand medicine and fresh fruit trucks',
+    context: 'Cross-border fire and security gates freeze daily jobs on both sides while sick travelers wait miles from clinics.',
+    source: 'fallback_global_wars',
+    category: 'WAR_PAKISTAN_AFGHANISTAN',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: false,
+    isGlobalWarsTopic: true
+  },
+  {
+    topic: 'Cross-border militant raids and curfews disrupt school exams and small frontier shops',
+    context: 'Ordinary families along Pakistan–Afghanistan border valleys carry heavy daily stress between security sweeps and closed roads.',
+    source: 'fallback_global_wars',
+    category: 'WAR_PAKISTAN_AFGHANISTAN',
+    isIndiaTopic: false,
+    isUsChinaWarTopic: false,
+    isGlobalWarsTopic: true
+  }
+];
+
+/* =========================================================
    DIVERSITY, INTERLEAVING & SELECTION LOGIC (PURE)
 ========================================================= */
 
 function significantWords(text = '') {
   return normalizeText(text)
     .split(/\s+/)
-    .filter(w => w.length >= 4 && w !== 'india' && w !== 'indian' && w !== 'indians');
+    .filter(
+      w =>
+        w.length >= 4 &&
+        w !== 'india' &&
+        w !== 'indian' &&
+        w !== 'indians' &&
+        w !== 'china' &&
+        w !== 'chinese'
+    );
 }
 
 function topicsOverlap(topicA = '', topicB = '') {
@@ -632,14 +1431,40 @@ function topicsOverlap(topicA = '', topicB = '') {
 }
 
 /**
- * Deduplicates and round-robin interleaves India trends across categories so
- * consecutive posts always pick genuinely new India topics across fresh sectors.
+ * Deduplicates and round-robin interleaves trends across categories for the active mode
+ * so consecutive posts always pick genuinely new topics across fresh sectors.
  */
 export function interleaveTrendsByCategory(rawTrends = [], options = {}) {
   const maxItems = Number(options.maxItems) || 24;
   const daySeed = Number.isFinite(options.daySeed)
     ? options.daySeed
     : Math.floor(Date.now() / 86_400_000);
+
+  const inferredGlobalWars =
+    options.focusMode === FOCUS_MODES.GLOBAL_WARS ||
+    rawTrends.some(
+      t => t && (
+        t.isGlobalWarsTopic === true ||
+        String(t.category || '').startsWith('WAR_') ||
+        t.category === 'GLOBAL_WARS_DATA'
+      )
+    );
+
+  const inferredUsChina =
+    !inferredGlobalWars && (
+      options.focusMode === FOCUS_MODES.US_CHINA_WAR ||
+      rawTrends.some(t => t && (t.isUsChinaWarTopic === true || String(t.category || '').startsWith('US_CHINA_')))
+    );
+
+  const activeCategoryOrder = inferredGlobalWars
+    ? GLOBAL_WARS_CATEGORY_ORDER
+    : (inferredUsChina ? US_CHINA_CATEGORY_ORDER : CATEGORY_ORDER);
+  const dataCategoryKey = inferredGlobalWars
+    ? 'GLOBAL_WARS_DATA'
+    : (inferredUsChina ? 'US_CHINA_DATA' : 'INDIA_DATA');
+  const defaultCategoryKey = inferredGlobalWars
+    ? 'WAR_SUDAN_CIVIL_WAR'
+    : (inferredUsChina ? 'US_CHINA_TECH_MILITARY' : 'INDIA_ECONOMY_DEBT');
 
   const deduped = [];
   for (const raw of rawTrends) {
@@ -648,34 +1473,40 @@ export function interleaveTrendsByCategory(rawTrends = [], options = {}) {
     if (deduped.some(existing => topicsOverlap(existing.topic, topic))) {
       continue;
     }
-    const category = raw.category || classifyTrendCategory(topic, raw.context || '');
+    const category = raw.category || (inferredGlobalWars
+      ? classifyGlobalWarCategory(topic, raw.context || '')
+      : (inferredUsChina
+          ? classifyUsChinaCategory(topic, raw.context || '')
+          : classifyTrendCategory(topic, raw.context || '')));
 
     deduped.push({
       ...raw,
       topic,
       category,
-      isIndiaTopic: true
+      isIndiaTopic: raw.isIndiaTopic !== undefined ? Boolean(raw.isIndiaTopic) : (!inferredUsChina && !inferredGlobalWars),
+      isUsChinaWarTopic: raw.isUsChinaWarTopic !== undefined ? Boolean(raw.isUsChinaWarTopic) : inferredUsChina,
+      isGlobalWarsTopic: raw.isGlobalWarsTopic !== undefined ? Boolean(raw.isGlobalWarsTopic) : inferredGlobalWars
     });
   }
 
   const buckets = new Map();
   for (const item of deduped) {
-    const key = item.category || 'INDIA_ECONOMY_DEBT';
+    const key = item.category || defaultCategoryKey;
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push(item);
   }
 
-  const baseOrder = [...CATEGORY_ORDER, ...Array.from(buckets.keys()).filter(k => !CATEGORY_ORDER.includes(k))];
+  const baseOrder = [...activeCategoryOrder, ...Array.from(buckets.keys()).filter(k => !activeCategoryOrder.includes(k))];
   const liveOrder = baseOrder.filter(k => buckets.has(k));
   if (liveOrder.length === 0) return [];
 
   const rot = daySeed % liveOrder.length;
   const rotatedKeys = [...liveOrder.slice(rot), ...liveOrder.slice(0, rot)];
 
-  // Live daily India news/trends always interleave ahead of slower static INDIA_DATA
+  // Live daily news/trends always interleave ahead of slower static data bank
   const orderedKeys = [
-    ...rotatedKeys.filter(k => k !== 'INDIA_DATA'),
-    ...rotatedKeys.filter(k => k === 'INDIA_DATA')
+    ...rotatedKeys.filter(k => k !== dataCategoryKey),
+    ...rotatedKeys.filter(k => k === dataCategoryKey)
   ];
 
   const interleaved = [];
@@ -696,7 +1527,7 @@ export function interleaveTrendsByCategory(rawTrends = [], options = {}) {
 }
 
 /**
- * Pure selector picking ONE genuinely unused India trending topic while actively
+ * Pure selector picking ONE genuinely unused trending topic while actively
  * rotating away from recent topics, seed topics, and recently posted categories.
  */
 export function selectBestUnusedTrend(trends = [], usedTopics = [], options = {}) {
@@ -720,14 +1551,29 @@ export function selectBestUnusedTrend(trends = [], usedTopics = [], options = {}
 
   if (candidates.length > 0) {
     const lastCat = recentCategories[0] || '';
+    const recentCatsSet = new Set(recentCategories);
     const recentTwoCats = new Set(recentCategories.slice(0, 2));
+    const isDataCategory = (cat) =>
+      cat === 'INDIA_DATA' || cat === 'US_CHINA_DATA' || cat === 'GLOBAL_WARS_DATA';
 
     const freshDifferentCategoryLive = candidates.find(t =>
       !String(t.source || '').startsWith('fallback_') &&
-      t.category !== 'INDIA_DATA' &&
-      !recentTwoCats.has(t.category)
+      !isDataCategory(t.category) &&
+      !recentCatsSet.has(t.category)
     );
     if (freshDifferentCategoryLive) return freshDifferentCategoryLive;
+
+    const freshFullCycleNonData = candidates.find(t =>
+      !isDataCategory(t.category) &&
+      !recentCatsSet.has(t.category)
+    );
+    if (freshFullCycleNonData) return freshFullCycleNonData;
+
+    const freshDifferentCategoryNonData = candidates.find(t =>
+      !isDataCategory(t.category) &&
+      !recentTwoCats.has(t.category)
+    );
+    if (freshDifferentCategoryNonData) return freshDifferentCategoryNonData;
 
     const freshDifferentCategory = candidates.find(t =>
       !recentTwoCats.has(t.category)
@@ -753,19 +1599,114 @@ export function selectBestUnusedTrend(trends = [], usedTopics = [], options = {}
 ========================================================= */
 
 /**
- * Returns a fresh, diverse array of today's India trending topics interleaved across categories.
+ * Returns a fresh, diverse array of today's trending topics for the active mode (INDIA or US_CHINA_WAR).
  */
-export async function getTrendingTopics(forceRefresh = false) {
+export async function getTrendingTopics(forceRefresh = false, options = {}) {
+  const activeFocusMode = botSettings.normalizeFocusMode(options.focusMode) || botSettings.getFocusMode();
+
   if (!forceRefresh) {
-    const cached = readCache();
+    const cached = readCache(activeFocusMode);
     if (cached) {
-      console.log(`[TrendFetcher] Using today's cached India trends (${cached.trends.length} topics, date ${cached.fetchedDate})`);
+      console.log(`[TrendFetcher] Using today's cached ${activeFocusMode} trends (${cached.trends.length} topics, date ${cached.fetchedDate})`);
       return cached.trends;
     }
   }
 
-  console.log('[TrendFetcher] Fetching fresh daily India trends across live sources...');
   const recentUsed = historyStore.getRecentSeedTopics(25);
+
+  if (activeFocusMode === FOCUS_MODES.GLOBAL_WARS) {
+    console.log('[TrendFetcher] Fetching fresh daily conflict-monitor updates across 7 ongoing wars...');
+    const [dailyRssRes, aiTrendsRes, warSnapshotRes] = await Promise.allSettled([
+      fetchGlobalWarsCategoryTrends(),
+      fetchGlobalWarsAITrends(recentUsed),
+      getLiveGlobalWarsSnapshot(forceRefresh)
+    ]);
+
+    const liveTrends = [];
+    if (dailyRssRes.status === 'fulfilled' && Array.isArray(dailyRssRes.value)) {
+      liveTrends.push(...dailyRssRes.value);
+    }
+    if (aiTrendsRes.status === 'fulfilled' && Array.isArray(aiTrendsRes.value)) {
+      liveTrends.push(...aiTrendsRes.value);
+    }
+
+    const dataTrends = [];
+    if (warSnapshotRes.status === 'fulfilled' && warSnapshotRes.value) {
+      try {
+        dataTrends.push(...buildGlobalWarsDataTopics(warSnapshotRes.value));
+      } catch (e) {
+        console.warn(`[TrendFetcher] Global Wars data topic warning: ${e.message}`);
+      }
+    }
+
+    const combined = [
+      ...liveTrends,
+      ...GLOBAL_WARS_EVERGREEN_FALLBACKS,
+      ...dataTrends
+    ];
+
+    const final = interleaveTrendsByCategory(combined, {
+      maxItems: 28,
+      focusMode: FOCUS_MODES.GLOBAL_WARS
+    });
+
+    if (final.length > 0) {
+      writeCache(final, FOCUS_MODES.GLOBAL_WARS);
+      console.log(`[TrendFetcher] ✓ Prepared ${final.length} diverse Global Wars topics (${liveTrends.length} live signals)`);
+    }
+
+    return final.length > 0 ? final : GLOBAL_WARS_EVERGREEN_FALLBACKS.slice(0, 7);
+  }
+
+  if (activeFocusMode === FOCUS_MODES.US_CHINA_WAR) {
+    console.log('[TrendFetcher] Fetching fresh daily US–China War trends across live sources...');
+    const [googleTrendsRes, dailyRssRes, aiTrendsRes, usChinaSnapshotRes] = await Promise.allSettled([
+      fetchUsChinaGoogleTrendsDaily(),
+      fetchUsChinaCategoryTrends(),
+      fetchUsChinaAITrends(recentUsed),
+      getLiveUsChinaFactsSnapshot(forceRefresh)
+    ]);
+
+    const liveTrends = [];
+    if (googleTrendsRes.status === 'fulfilled' && Array.isArray(googleTrendsRes.value)) {
+      liveTrends.push(...googleTrendsRes.value);
+    }
+    if (dailyRssRes.status === 'fulfilled' && Array.isArray(dailyRssRes.value)) {
+      liveTrends.push(...dailyRssRes.value);
+    }
+    if (aiTrendsRes.status === 'fulfilled' && Array.isArray(aiTrendsRes.value)) {
+      liveTrends.push(...aiTrendsRes.value);
+    }
+
+    const dataTrends = [];
+    if (usChinaSnapshotRes.status === 'fulfilled' && usChinaSnapshotRes.value) {
+      try {
+        dataTrends.push(...buildUsChinaDataTopics(usChinaSnapshotRes.value));
+      } catch (e) {
+        console.warn(`[TrendFetcher] US–China data topic warning: ${e.message}`);
+      }
+    }
+
+    const combined = [
+      ...liveTrends,
+      ...dataTrends,
+      ...US_CHINA_EVERGREEN_FALLBACKS
+    ];
+
+    const final = interleaveTrendsByCategory(combined, {
+      maxItems: 24,
+      focusMode: FOCUS_MODES.US_CHINA_WAR
+    });
+
+    if (final.length > 0) {
+      writeCache(final, FOCUS_MODES.US_CHINA_WAR);
+      console.log(`[TrendFetcher] ✓ Prepared ${final.length} diverse US–China War topics (${liveTrends.length} live signals)`);
+    }
+
+    return final.length > 0 ? final : US_CHINA_EVERGREEN_FALLBACKS.slice(0, 8);
+  }
+
+  console.log('[TrendFetcher] Fetching fresh daily India trends across live sources...');
 
   const [googleTrendsRes, dailyRssRes, aiTrendsRes, indiaSnapshotRes] = await Promise.allSettled([
     fetchGoogleTrendsDaily(),
@@ -801,10 +1742,13 @@ export async function getTrendingTopics(forceRefresh = false) {
     ...EVERGREEN_FALLBACKS
   ];
 
-  const final = interleaveTrendsByCategory(combined, { maxItems: 24 });
+  const final = interleaveTrendsByCategory(combined, {
+    maxItems: 24,
+    focusMode: FOCUS_MODES.INDIA
+  });
 
   if (final.length > 0) {
-    writeCache(final);
+    writeCache(final, FOCUS_MODES.INDIA);
     console.log(`[TrendFetcher] ✓ Prepared ${final.length} diverse India topics (${liveTrends.length} live signals)`);
   }
 
@@ -812,15 +1756,22 @@ export async function getTrendingTopics(forceRefresh = false) {
 }
 
 /**
- * Picks ONE unused India trending topic from today's list, rotating categories and
+ * Picks ONE unused trending topic from today's mode list, rotating categories and
  * auto-refreshing if all cached topics have been used.
  */
 export async function pickUnusedTrendingTopic(usedTopics = [], forceRefresh = false, options = {}) {
-  const trends = await getTrendingTopics(forceRefresh);
+  const activeFocusMode = botSettings.normalizeFocusMode(options.focusMode) || botSettings.getFocusMode();
+  const isUsChina = activeFocusMode === FOCUS_MODES.US_CHINA_WAR;
+  const isGlobalWars = activeFocusMode === FOCUS_MODES.GLOBAL_WARS;
+  const fallbacks = isGlobalWars
+    ? GLOBAL_WARS_EVERGREEN_FALLBACKS
+    : (isUsChina ? US_CHINA_EVERGREEN_FALLBACKS : EVERGREEN_FALLBACKS);
+
+  const trends = await getTrendingTopics(forceRefresh, { focusMode: activeFocusMode });
   const recentSeedHistory = historyStore.getRecentSeedTopics(40);
   const recentCategories = Array.isArray(options.recentCategories)
     ? options.recentCategories
-    : historyStore.getRecentCategories(3);
+    : historyStore.getRecentCategories(isGlobalWars ? 6 : 3);
   const avoidTopics = Array.isArray(options.avoidTopics) ? options.avoidTopics : [];
 
   const allUsed = Array.from(new Set([
@@ -836,12 +1787,12 @@ export async function pickUnusedTrendingTopic(usedTopics = [], forceRefresh = fa
   );
 
   if (!hasUnusedInList && !forceRefresh) {
-    console.log('[TrendFetcher] All cached India trends have been covered. Refreshing fresh India topics...');
+    console.log(`[TrendFetcher] All cached ${activeFocusMode} trends have been covered. Refreshing fresh topics...`);
     return pickUnusedTrendingTopic(usedTopics, true, options);
   }
 
   const selected = selectBestUnusedTrend(
-    [...trends, ...EVERGREEN_FALLBACKS],
+    [...trends, ...fallbacks],
     allUsed,
     {
       avoidTopics,
@@ -850,24 +1801,42 @@ export async function pickUnusedTrendingTopic(usedTopics = [], forceRefresh = fa
     }
   );
 
-  const chosen = selected || EVERGREEN_FALLBACKS[historyStore.posts.length % EVERGREEN_FALLBACKS.length];
-  console.log(`[TrendFetcher] Selected India trend [${chosen.category || 'INDIA_ECONOMY_DEBT'}]: "${chosen.topic}" (source: ${chosen.source})`);
+  const chosen = selected || fallbacks[historyStore.posts.length % fallbacks.length];
+  const fallbackCat = isGlobalWars
+    ? 'WAR_SUDAN_CIVIL_WAR'
+    : (isUsChina ? 'US_CHINA_TECH_MILITARY' : 'INDIA_ECONOMY_DEBT');
+  console.log(`[TrendFetcher] Selected ${activeFocusMode} trend [${chosen.category || fallbackCat}]: "${chosen.topic}" (source: ${chosen.source})`);
   return chosen;
 }
 
 /**
- * Formats today's diverse India trending topics as a WhatsApp-friendly list string.
+ * Formats today's diverse trending topics for WhatsApp, matching the active mode.
  */
-export function formatTrendsForWhatsApp(trends) {
+export function formatTrendsForWhatsApp(trends, focusMode = null) {
   if (!trends || trends.length === 0) return '⚠️ No trending topics available right now.';
-  const lines = [`📈 *Today's India Trending Topics — Fresh Mix*\n`];
+  const isGlobalWars =
+    focusMode === FOCUS_MODES.GLOBAL_WARS ||
+    (!focusMode && (trends.some(t => t?.isGlobalWarsTopic) || botSettings.isGlobalWarsMode()));
+  const isUsChina =
+    !isGlobalWars && (
+      focusMode === FOCUS_MODES.US_CHINA_WAR ||
+      (!focusMode && (trends.some(t => t?.isUsChinaWarTopic) || botSettings.isUsChinaWarMode()))
+    );
+
+  const header = isGlobalWars
+    ? `📈 *Today's 7 Ongoing Wars — Conflict Monitor & Human Updates*\n`
+    : (isUsChina
+        ? `📈 *Today's US–China War & Rivalry Trending Topics — Fresh Mix*\n`
+        : `📈 *Today's India Trending Topics — Fresh Mix*\n`);
+
+  const lines = [header];
   trends.slice(0, 8).forEach((t, i) => {
-    const label = CATEGORY_LABELS[t.category] || 'India Trend';
+    const label = CATEGORY_LABELS[t.category] || (isGlobalWars ? 'Ongoing War' : (isUsChina ? 'US–China War' : 'India Trend'));
     lines.push(`*${i + 1}. [${label}]* ${t.topic}`);
     if (t.context) lines.push(`   _${t.context.slice(0, 100)}${t.context.length > 100 ? '...' : ''}_`);
     lines.push('');
   });
-  lines.push(`_Reply *1* to generate a post or *3* for a custom topic._`);
+  lines.push(`_Reply *1* to generate a post, *3* for a custom topic, or *4* for Bot Settings._`);
   return lines.join('\n');
 }
 

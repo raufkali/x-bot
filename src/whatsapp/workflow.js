@@ -17,6 +17,7 @@ import { markPostApproved, markPostDiscarded, markPostPublished, markPostUsed } 
 import { historyStore } from '../db/historyStore.js';
 import { xService } from '../x/xService.js';
 import { getTrendingTopics, formatTrendsForWhatsApp } from '../generator/trendFetcher.js';
+import { botSettings, FOCUS_MODES } from '../db/botSettings.js';
 
 class WhatsAppWorkflowManager extends EventEmitter {
   constructor() {
@@ -24,7 +25,62 @@ class WhatsAppWorkflowManager extends EventEmitter {
     this.currentPendingPost = null; // { topic, category, english, romanUrdu, plainUrdu, activeView }
     this.approvedPost = null;
     this.status = 'IDLE'; // IDLE | AWAITING_GENERATE | AWAITING_APPROVAL | APPROVED | DISCARDED
-    this.menuState = 'DEFAULT'; // DEFAULT | AWAITING_CUSTOM_TOPIC
+    this.menuState = 'DEFAULT'; // DEFAULT | AWAITING_CUSTOM_TOPIC | AWAITING_BOT_SETTINGS
+  }
+
+  buildMainMenuLines() {
+    const modeLabel = botSettings.getModeMetadata().shortLabel;
+    return (
+      `Active Mode: *${modeLabel}*\n\n` +
+      `• *1* ➔ Generate post about today's trend\n` +
+      `• *2* ➔ View today's trending topics\n` +
+      `• *3* ➔ Write about a custom topic (or just type any topic directly!)\n` +
+      `• *4* ➔ ⚙️ Bot Settings (Switch: India / US–China / Global Wars)`
+    );
+  }
+
+  buildBotSettingsMessage() {
+    const meta = botSettings.getModeMetadata();
+    return (
+      `⚙️ *BOT SETTINGS — FOCUS MODE*\n\n` +
+      `Currently Active: *${meta.shortLabel}*\n` +
+      `_${meta.description}_\n\n` +
+      `Reply to switch focus mode (all simplicity, 400-600 char & anti-duplication rules stay identical):\n` +
+      `• *1* ➔ 🇮🇳 *India Mode* (Default — daily India trends & paradoxes)\n` +
+      `• *2* ➔ 🌐 *US–China War Mode* (Daily US–China war, chips, defense & supply-chain paradoxes)\n` +
+      `• *3* ➔ 🌍 *Ongoing Global Wars Mode* (7 ongoing wars: Yemen–Red Sea, Sudan, Israel–Lebanon, Myanmar, DR Congo, Ethiopia–Tigray, Pakistan–Afghanistan)\n` +
+      `• *0* ➔ Back to main menu`
+    );
+  }
+
+  async applyFocusModeChange(rawMode, fromNumber = '') {
+    const updated = botSettings.setFocusMode(rawMode, 'whatsapp_owner');
+    this.menuState = 'DEFAULT';
+    if (this.status === 'IDLE') {
+      this.status = 'AWAITING_GENERATE';
+    }
+    const msg =
+      `✅ *Bot Focus Mode Updated!*\n\n` +
+      `Active Mode: *${updated.meta.shortLabel}*\n` +
+      `_${updated.meta.description}_\n\n` +
+      `${this.buildMainMenuLines()}`;
+
+    if (whatsappClient.isConfigured() && fromNumber) {
+      try {
+        await whatsappClient.sendText(fromNumber, msg);
+      } catch (e) {
+        console.warn('[WhatsApp Send Warning]', e.message);
+      }
+    }
+
+    return {
+      action: 'BOT_MODE_UPDATED',
+      focusMode: updated.focusMode,
+      previousMode: updated.previousMode,
+      changed: updated.changed,
+      status: this.status,
+      message: msg
+    };
   }
 
   /**
@@ -303,11 +359,7 @@ ${versionObj.hashtags || ''}`).trim();
       if (input === '0' || input === 'cancel' || input === 'back') {
         this.menuState = 'DEFAULT';
         this.status = 'AWAITING_GENERATE';
-        const backMsg =
-          `👋 *Main Menu:*\n\n` +
-          `• *1* ➔ Generate post about today's trend\n` +
-          `• *2* ➔ View today's trending topics\n` +
-          `• *3* ➔ Write about a custom topic`;
+        const backMsg = `👋 *Main Menu:*\n\n${this.buildMainMenuLines()}`;
         if (whatsappClient.isConfigured() && fromNumber) {
           try { await whatsappClient.sendText(fromNumber, backMsg); } catch (e) {}
         }
@@ -324,6 +376,47 @@ ${versionObj.hashtags || ''}`).trim();
         } catch (e) {}
       }
       return await this.generateAndSend(userTopic, '', null, true); // isUserForcedTopic = true
+    }
+
+    // --- SUB-STATE: AWAITING BOT SETTINGS ---
+    if (this.menuState === 'AWAITING_BOT_SETTINGS') {
+      if (input === '0' || input === 'cancel' || input === 'back') {
+        this.menuState = 'DEFAULT';
+        this.status = 'AWAITING_GENERATE';
+        const backMsg = `👋 *Main Menu:*\n\n${this.buildMainMenuLines()}`;
+        if (whatsappClient.isConfigured() && fromNumber) {
+          try { await whatsappClient.sendText(fromNumber, backMsg); } catch (e) {}
+        }
+        return { action: 'MENU_CANCELLED', message: backMsg };
+      }
+
+      if (input === '1' || input === 'india' || input === 'india mode') {
+        return await this.applyFocusModeChange(FOCUS_MODES.INDIA, fromNumber);
+      }
+
+      if (
+        input === '2' ||
+        /^(?:us[\s_-]*china(?:\s*war)?(?:\s*mode)?|china\s*war)$/.test(input)
+      ) {
+        return await this.applyFocusModeChange(FOCUS_MODES.US_CHINA_WAR, fromNumber);
+      }
+
+      if (
+        input === '3' ||
+        /^(?:global\s*wars?|ongoing\s*(?:global\s*)?wars?|wars?|war|conflicts?|world\s*wars?)(?:\s*mode)?$/.test(input)
+      ) {
+        return await this.applyFocusModeChange(FOCUS_MODES.GLOBAL_WARS, fromNumber);
+      }
+
+      const retrySettingsMsg = `⚠️ Please reply *1* for India Mode, *2* for US–China War Mode, *3* for Ongoing Global Wars Mode, or *0* to go back.\n\n${this.buildBotSettingsMessage()}`;
+      if (whatsappClient.isConfigured() && fromNumber) {
+        try { await whatsappClient.sendText(fromNumber, retrySettingsMsg); } catch (e) {}
+      }
+      return {
+        action: 'AWAITING_BOT_SETTINGS',
+        focusMode: botSettings.getFocusMode(),
+        message: retrySettingsMsg
+      };
     }
 
     // ------------------------------------------------------------
@@ -380,12 +473,51 @@ ${versionObj.hashtags || ''}`).trim();
         return { action: 'AWAITING_CUSTOM_TOPIC', message: askMsg };
       }
 
+      // Option 4: Open Bot Settings menu
+      if (
+        input === '4' ||
+        input === 'setting' ||
+        input === 'settings' ||
+        input === 'bot setting' ||
+        input === 'bot settings' ||
+        input === 'focus mode' ||
+        input === 'change mode' ||
+        input === 'mode'
+      ) {
+        this.menuState = 'AWAITING_BOT_SETTINGS';
+        console.log(ansi.emeraldText('\n⚙️ [WhatsApp Action] Owner opened Bot Settings menu...'));
+        const settingsMsg = this.buildBotSettingsMessage();
+        if (whatsappClient.isConfigured() && fromNumber) {
+          try { await whatsappClient.sendText(fromNumber, settingsMsg); } catch (e) {}
+        }
+        return {
+          action: 'AWAITING_BOT_SETTINGS',
+          focusMode: botSettings.getFocusMode(),
+          message: settingsMsg
+        };
+      }
+
+      // Direct mode switch commands ("mode us china", "switch to us china war", "india mode", etc.)
+      const modeSwitchMatch = input.match(
+        /^(?:(?:switch|change|set)(?:\s+mode)?\s+to\s+|mode\s*[:=]?\s*)(.+)$/i
+      );
+      const normalizedDirectMode = modeSwitchMatch?.[1]
+        ? botSettings.normalizeFocusMode(modeSwitchMatch[1])
+        : (
+            /^(?:india\s+mode|us[\s_-]*china(?:\s+war)?\s+mode|(?:ongoing\s+)?(?:global\s*)?wars?\s+mode)$/i.test(input)
+              ? botSettings.normalizeFocusMode(input.replace(/\s+mode$/i, ''))
+              : null
+          );
+      if (normalizedDirectMode) {
+        return await this.applyFocusModeChange(normalizedDirectMode, fromNumber);
+      }
+
       // Direct topic input without pressing 3 first (ignore greetings/wake-ups/menu commands so "Hi"/"Hello there!" still shows menu, while even short topics like "ai" trigger directly)
       const strippedInput = input.replace(/[!?.]+$/g, '').trim();
       const isGreetingOrWake = /^(?:hi+|he+y+|hello(?:\s+there|\s+bot|\s+assistant)?|yo|sup|salam|assalam(?:\s*o?\s*alaikum)?|asalam|aoa|good\s+(?:morning|afternoon|evening|night)|how\s+are\s+you|menu|help|status|wake(?:\s+up)?|ok|okay|thanks|thank\s+you|please|\?+)$/i.test(
         strippedInput
       );
-      const isMenuOrControlWord = /^(?:\d+|yes|no|y|n|cancel|back|exit|quit|sleep|stop|new|generate|start|trend|trends|trending|view trends|custom|custom topic|write about a custom topic)$/i.test(
+      const isMenuOrControlWord = /^(?:\d+|yes|no|y|n|cancel|back|exit|quit|sleep|stop|new|generate|start|trend|trends|trending|view trends|custom|custom topic|write about a custom topic|setting|settings|bot setting|bot settings|mode|focus mode|change mode)$/i.test(
         strippedInput
       );
       const hasTopicLetters = /[\p{L}]{2,}/u.test(strippedInput);
@@ -408,9 +540,7 @@ ${versionObj.hashtags || ''}`).trim();
       console.log(ansi.emeraldText('\n👋 [WhatsApp Action] Bot woken up by owner! Sending welcome greeting...'));
       const welcomeMsg =
         `HI, welcome to your X Assistant press 1 to generate new post or 2 to view trends\n\n` +
-        `• *1* ➔ Generate post about today's trend\n` +
-        `• *2* ➔ View today's trending topics\n` +
-        `• *3* ➔ Write about a custom topic (or just type any topic directly!)`;
+        `${this.buildMainMenuLines()}`;
 
       if (whatsappClient.isConfigured() && fromNumber) {
         try {
@@ -423,6 +553,7 @@ ${versionObj.hashtags || ''}`).trim();
       return {
         action: 'GREETING_SENT',
         status: 'AWAITING_GENERATE',
+        focusMode: botSettings.getFocusMode(),
         message: welcomeMsg
       };
     }
@@ -1020,6 +1151,8 @@ ${versionObj.hashtags || ''}`).trim();
   getCurrentState() {
     return {
       status: this.status,
+      menuState: this.menuState,
+      focusMode: botSettings.getFocusMode(),
       currentPendingPost: this.currentPendingPost,
       approvedPost: this.approvedPost
     };

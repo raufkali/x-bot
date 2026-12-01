@@ -13,6 +13,7 @@ import {
 } from '../generator/aiService.js';
 import { ansi } from '../utils/ansi.js';
 import { askQuestion, createInterface } from './input.js';
+import { botSettings, FOCUS_MODES } from '../db/botSettings.js';
 
 export class MenuController {
   constructor() {
@@ -45,9 +46,10 @@ export class MenuController {
       console.log(`  ${ansi.emeraldText('3.')} Generate Both Roman Urdu & Plain Urdu`);
       console.log(`  ${ansi.yellowText('4.')} Regenerate English Post (New angle / topic)`);
       console.log(`  ${ansi.cyanText('5.')} Select Post to Publish to X`);
-      console.log(`  ${ansi.redText('6.')} Discard / Exit\n`);
+      console.log(`  ${ansi.cyanText('6.')} Bot Settings (Current: ${botSettings.getModeMetadata().shortLabel})`);
+      console.log(`  ${ansi.redText('7.')} Discard / Exit\n`);
 
-      const choice = await askQuestion(this.rl, `${ansi.emeraldText('Choose an option')} [1-6]: `);
+      const choice = await askQuestion(this.rl, `${ansi.emeraldText('Choose an option')} [1-7]: `);
 
       if (choice === '1') {
         await this.generateRomanUrdu();
@@ -60,10 +62,12 @@ export class MenuController {
       } else if (choice === '5') {
         const next = await this.handlePostOption();
         if (next === 'exit') keepRunning = false;
-      } else if (choice === '6' || choice.toLowerCase() === 'exit' || choice.toLowerCase() === 'q') {
+      } else if (choice === '6') {
+        await this.handleBotSettingsOption();
+      } else if (choice === '7' || choice.toLowerCase() === 'exit' || choice.toLowerCase() === 'q') {
         keepRunning = false;
       } else {
-        console.log(ansi.yellowText('Invalid option. Please choose between 1 and 6.'));
+        console.log(ansi.yellowText('Invalid option. Please choose between 1 and 7.'));
       }
     }
 
@@ -78,6 +82,7 @@ export class MenuController {
     console.log(ansi.boldText(`                   ${ansi.emeraldText('X_BOT')} — CONTENT ENGINE`));
     console.log(ansi.dimText('      Multilingual Social Media Generator for X (Twitter)'));
     console.log(ansi.separator('=', 64, ansi.emerald));
+    console.log(`  Focus Mode: ${ansi.cyanText(botSettings.getModeMetadata().shortLabel)} (${botSettings.getFocusMode()})`);
 
     const xaiKey = process.env.GROK_API_KEY || process.env.XAI_API_KEY;
     const groqKey = process.env.GROQ_API_KEY;
@@ -91,6 +96,40 @@ export class MenuController {
       console.log(ansi.dimText('  (Tip: Set GROQ_API_KEY for free Groq or GROK_API_KEY for paid Grok in .env)'));
     }
     console.log(ansi.separator('=', 64, ansi.emerald) + '\n');
+  }
+
+  async handleBotSettingsOption() {
+    console.log('\n' + ansi.separator('=', 64, ansi.cyan));
+    console.log(ansi.boldText(`  BOT SETTINGS — FOCUS MODE (Current: ${botSettings.getModeMetadata().shortLabel})`));
+    console.log(ansi.separator('=', 64, ansi.cyan));
+    console.log(`  ${ansi.emeraldText('1.')} India Mode (Default — daily India downsides & paradoxes)`);
+    console.log(`  ${ansi.emeraldText('2.')} US–China War Mode (Taiwan chips, drones/missiles, supply-chain paradoxes)`);
+    console.log(`  ${ansi.emeraldText('3.')} Ongoing Global Wars Mode (7 ongoing wars — updates & human impact)`);
+    console.log(`  ${ansi.dimText('0. Back')}\n`);
+
+    const pick = await askQuestion(this.rl, `${ansi.emeraldText('Select focus mode')} [1-3, 0=Back]: `);
+    if (pick === '1' || pick.toLowerCase() === 'india') {
+      botSettings.setFocusMode(FOCUS_MODES.INDIA, 'cli');
+      console.log(ansi.emeraldText('✓ Focus mode switched to INDIA (India Trends).'));
+      const genNow = await askQuestion(this.rl, 'Generate a new India post now? (y/N): ');
+      if (genNow.toLowerCase() === 'y' || genNow.toLowerCase() === 'yes') {
+        await this.generateEnglish();
+      }
+    } else if (pick === '2' || /us.*china/i.test(pick)) {
+      botSettings.setFocusMode(FOCUS_MODES.US_CHINA_WAR, 'cli');
+      console.log(ansi.emeraldText('✓ Focus mode switched to US_CHINA_WAR (US–China War).'));
+      const genNow = await askQuestion(this.rl, 'Generate a new US–China War post now? (y/N): ');
+      if (genNow.toLowerCase() === 'y' || genNow.toLowerCase() === 'yes') {
+        await this.generateEnglish();
+      }
+    } else if (pick === '3' || /global\s*war|ongoing\s*war|^wars?$/i.test(pick.trim())) {
+      botSettings.setFocusMode(FOCUS_MODES.GLOBAL_WARS, 'cli');
+      console.log(ansi.emeraldText('✓ Focus mode switched to GLOBAL_WARS (Ongoing Global Wars).'));
+      const genNow = await askQuestion(this.rl, 'Generate a new Ongoing Global Wars post now? (y/N): ');
+      if (genNow.toLowerCase() === 'y' || genNow.toLowerCase() === 'yes') {
+        await this.generateEnglish();
+      }
+    }
   }
 
   async generateEnglish(customTopic = '') {
@@ -124,6 +163,7 @@ export class MenuController {
 
   displayCurrentState() {
     console.log('\n' + ansi.separator('=', 64, ansi.cyan));
+    console.log(ansi.boldText(`  MODE:  ${ansi.emeraldText(botSettings.getModeMetadata().shortLabel)}`));
     console.log(ansi.boldText(`  TOPIC: ${ansi.cyanText(this.currentTopic)}`));
     console.log(`  Provider: ${ansi.dimText(this.provider)}`);
     console.log(ansi.separator('=', 64, ansi.cyan));

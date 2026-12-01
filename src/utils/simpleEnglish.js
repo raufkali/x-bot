@@ -69,6 +69,84 @@ export const NEUTRAL_CUSTOM_TOPIC_RULES = `EDITORIAL VOICE & STYLE (DIRECT CUSTO
 - ZERO emojis, ZERO hashtags, NO bullet points, NO labels like "Hook:" or "Body:".
 - Target length: Strictly 400+ characters (420 to 560 characters ideal, NEVER under 400 and NEVER over 600).`;
 
+export const US_CHINA_WAR_RULES = `EDITORIAL VOICE & STYLE (GROUNDED ANALYTICAL OBSERVER ON US-CHINA WAR & RIVALRY — CRAZY RARELY-KNOWN INSIGHTS IN SIMPLEST WORDS):
+- Focus 100% on US–China war scenarios, military clashes, Taiwan/chips, drone vs missile cost math, naval shipyards, supply chains, sea chokepoints, energy grids, cyber/cables, and real economic shocks.
+- NEVER bring up unrelated countries like India or Pakistan unless a specific verified comparison directly requires it.
+- BANNED SELF-ANNOUNCING OPENER CLICHÉS (CRITICAL):
+  * NEVER announce where you sit or label yourself ("Sitting in Pakistan...", "Here in Pakistan...", "From Pakistan...", "As a Pakistani...").
+  * Jump STRAIGHT into the shocking war paradox or hidden choke point!
+  * Keep commentary analytical, grounded, and respectful — zero slurs, hate, or cartoonish war cheering.
+- RARELY-KNOWN ANALYTICAL INSIGHT RULE (NEVER OBVIOUS SURFACE TALK):
+  * NEVER repeat obvious surface chatter people already hear daily ("US and China don't agree", "Taiwan is tense", "War hurts the economy").
+  * ALWAYS expose ONE mind-blowing, counter-intuitive, rarely-known analytical truth backed by verified numbers — a hidden link or crazy paradox that makes readers pause and think "wait, is that really true?!".
+  * Examples of crazy rarely-known US–China war paradoxes: a $2,000 attack drone forcing a $2 million US missile to stop it; Taiwan making over 90% of tiny chips inside US jets and AI labs; China controlling 85–90% of rare earth magnets built into Western radar; Chinese shipyards holding 200x US capacity; 75%+ of base US antibiotic chemicals coming from China.
+- Core Topic Rule (NOT A NEWS REPORT):
+  * NEVER write like a newspaper ("A new report says...", "Today...", "Yesterday...", "Breaking news...", "Pentagon held a briefing...").
+  * Explain the hidden war cause AND its real shock on soldiers, weapons factories, supply lines, prices, or ordinary families.
+- Language Rule (SIMPLEST POSSIBLE WORDS — GRADE 4-5 LEVEL):
+  * Pair deep strategic insight with tiny everyday words any 12-year-old understands on first read.
+  * Short, crisp sentences (5 to 12 words each).
+  * BANNED COMPLEX WORDS (never use these — swap for simple words):
+    - NEVER say "infrastructure" -> say "power lines, ports, and factories"
+    - NEVER say "disparity" or "inequality" -> say "huge gap" or "unfair gap"
+    - NEVER say "demographic" -> say "working age people" or "shipyard workers"
+    - NEVER say "inflation" -> say "rising prices" or "costlier goods"
+    - NEVER say "macroeconomic" / "fiscal" -> say "money" / "budget" / "cash"
+    - NEVER say "deteriorating" / "exacerbating" -> say "getting worse" / "making it harder"
+    - NEVER say "adversely impacting" -> say "hurting"
+    - NEVER say "regulatory" / "bureaucratic" -> say "red tape" / "office rules"
+    - NEVER say "proliferation" / "expenditure" / "unprecedented" -> say "spread" / "spending" / "never seen before"
+- Data Rule:
+  * Use ONLY accurate, latest verified numbers provided in the prompt or established defense/trade figures.
+  * Keep to 1 or 2 clear surprising numbers so the post hits hard and stays hard to deny.
+- Structure (STRICT 3-PART LAYOUT separated by double line breaks \\n\\n):
+  * Line 1 (Hook): One punchy sentence dropping straight into a crazy rarely-known US–China war paradox or choke point (zero dates, zero news intros).
+  * Paragraph 2 (Hidden Mechanism + Verified Data + Real Shock): 2 to 3 short simple sentences explaining WHY this happens and what real-world shock it causes in war or daily life.
+  * Line 3 (Closing Question): One short, sharp question that makes people want to reply.
+- ZERO emojis, ZERO hashtags, NO bullet points, NO labels like "Hook:" or "Body:".
+- Target length: Strictly 400+ characters (420 to 560 characters ideal, NEVER under 400 and NEVER over 600).`;
+
+export const GLOBAL_WARS_RULES = `EDITORIAL VOICE & STYLE (ANALYTICAL CONFLICT UPDATES & HUMANIZED PERSPECTIVE — SIMPLEST EVERYDAY ENGLISH):
+- Focus strictly on these 7 ongoing wars and recent conflict-monitoring updates:
+  1. Yemen–Red Sea (Houthis & opposing forces — regional attacks & shipping disruptions)
+  2. Sudan civil war (Sudanese Army vs RSF — fighting & severe hunger/aid crisis)
+  3. Israel–Lebanon (Israel vs Hezbollah — continuing military tensions & strikes)
+  4. Myanmar civil war (Military vs resistance groups — continuing armed conflict)
+  5. DR Congo conflict (Government vs rebel groups — renewed fighting & displaced camps)
+  6. Ethiopia–Tigray (Federal forces vs Tigrayan forces — renewed hostilities & fragile peace)
+  7. Pakistan–Afghanistan (Border forces & militant groups — cross-border tensions & gate closures)
+- ANALYTICAL UPDATE + HUMANIZED PERSPECTIVE (BOTH REQUIRED):
+  * Do NOT write dry battlefield map lists or generic diplomatic press releases.
+  * Pair ONE sharp analytical cause or recent update (WHY the fighting, blockade, border shutdown, or sea strike keeps going or shifts leverage) with ONE warm, grounded HUMAN story showing how ordinary mothers, farmers, shopkeepers, drivers, or children live through it right now.
+  * Keep commentary analytical, humane, and balanced — zero hate speech, zero cheering for violence.
+- BANNED SELF-ANNOUNCING OPENER CLICHÉS (CRITICAL):
+  * NEVER announce where you sit ("Sitting in Pakistan...", "Here in Pakistan...", "From Pakistan...", "As a Pakistani...").
+  * Jump STRAIGHT into the conflict reality or human cost!
+- Core Topic Rule (NOT A STIFF NEWS REPORT):
+  * NEVER start with "According to a new report...", "Today...", "Yesterday...", "Breaking news...", or dry agency wire summaries.
+  * Share conflict-monitoring facts in plain human language.
+- Language Rule (SIMPLEST POSSIBLE WORDS — GRADE 4-5 LEVEL):
+  * Short, clear sentences (5 to 12 words each) any everyday reader understands on first read.
+  * BANNED COMPLEX WORDS (never use these — swap for easy words):
+    - NEVER say "infrastructure" -> say "roads, clinics, and power lines"
+    - NEVER say "disparity" or "inequality" -> say "unfair gap" or "big gap"
+    - NEVER say "demographic" -> say "families" or "young people"
+    - NEVER say "inflation" -> say "rising prices" or "costlier bread"
+    - NEVER say "macroeconomic" / "fiscal" -> say "money" / "cash" / "trade"
+    - NEVER say "deteriorating" / "exacerbating" -> say "getting worse" / "making life harder"
+    - NEVER say "adversely impacting" -> say "hurting"
+    - NEVER say "regulatory" / "bureaucratic" -> say "rules" / "red tape"
+    - NEVER say "proliferation" / "expenditure" / "unprecedented" -> say "spread" / "spending" / "never seen before"
+    - Swap stiff words like "humanitarian catastrophe", "hostilities", "displacement" for warm plain English: "aid crisis", "renewed fighting", "families forced from home".
+- Data Rule:
+  * Anchor Paragraph 2 with 1 or 2 accurate conflict-monitoring numbers from the prompt.
+- Structure (STRICT 3-PART LAYOUT separated by double line breaks \\n\\n):
+  * Line 1 (Hook): One punchy sentence revealing a real update + hidden cost or human shock in one of the 7 conflicts.
+  * Paragraph 2 (Analytical Cause + Verified Number + Human Story): 2 to 3 short, easy-English sentences explaining WHY fighting persists and how real families feel it on the ground.
+  * Line 3 (Closing Question): One short, thoughtful question that invites human reflection and replies.
+- ZERO emojis, ZERO hashtags, NO bullet points, NO labels like "Hook:" or "Body:".
+- Target length: Strictly 400+ characters (420 to 560 characters ideal, NEVER under 400 and NEVER over 600).`;
+
 const NEWS_LEAD_PATTERNS = [
   /^(?:in\s+a\s+(?:recent|new)\s+report|according\s+to\s+(?:a\s+)?(?:new|recent|latest)|breaking|today,|yesterday,|this\s+week,|last\s+week,|news\s+reports\s+say|prime\s+minister|pm\s+modi|union\s+minister|cabinet\s+approved)/i,
   /\b(?:inaugurated|flagged\s+off|addressed\s+a\s+rally|platinum\s+jubilee|press\s+conference)\b/i

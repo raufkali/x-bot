@@ -22,6 +22,8 @@ import { calculateXCharacterCount } from '../utils/validation.js';
 import {
   SIMPLE_ENGLISH_RULES,
   NEUTRAL_CUSTOM_TOPIC_RULES,
+  US_CHINA_WAR_RULES,
+  GLOBAL_WARS_RULES,
   checkSimpleEnglish,
   auditDraftForSimplification,
   hasSelfAnnouncingLocationCliche
@@ -30,6 +32,15 @@ import {
   getLiveIndiaFactsSnapshot,
   formatFactsBrief
 } from '../integrations/indiaDataService.js';
+import {
+  getLiveUsChinaFactsSnapshot,
+  formatUsChinaFactsBrief
+} from '../integrations/usChinaDataService.js';
+import {
+  getLiveGlobalWarsSnapshot,
+  formatGlobalWarsFactsBrief
+} from '../integrations/globalWarsDataService.js';
+import { botSettings, FOCUS_MODES } from '../db/botSettings.js';
 import {
   isDuplicatePost,
   saveGeneratedPost,
@@ -66,6 +77,10 @@ function topicExplicitlyMentionsIndia(topic = '') {
 const DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT = 'You write high-impact X posts as a candid Pakistani observer talking naturally about Indians and India\'s RARELY-KNOWN, CRAZY-TO-HEAR structural paradoxes using the SIMPLEST everyday English (Grade 4-5 words). NEVER repeat obvious everyday talk ("traffic is bad", "prices are high"). NEVER announce where you sit or label yourself—STRICTLY BAN clichés like "Sitting in Pakistan", "From Pakistan", "Here in Pakistan", "As a Pakistani", or "Looking across the border". Jump straight into one shocking hidden link backed by verified numbers (e.g. 90% of water pumped to exported crops while cities buy tankers, or 34% of federal taxes paying only old debt interest). Keep commentary grounded, analytical, and civil (zero hate). NEVER sound like a news report. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy hook dropping straight into a crazy rarely-known fact about India/Indians (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short simple sentences explaining WHY this hidden paradox happens and the shock it causes ordinary Indians (around 50-70 words).\n\\n\\nClosing Line: One short, sharp question that makes people want to reply.\nTotal length MUST be strictly between 400 and 560 characters (never exceed 600). Zero hashtags, zero emojis, no labels. Return ONLY valid JSON.';
 
 const CUSTOM_TOPIC_SYSTEM_PROMPT = 'You act as a deep insider on X writing about RARELY-KNOWN, CRAZY-TO-HEAR ANALYTICAL INSIGHTS inside live trends of the exact topic entered by the user, using the SIMPLEST everyday English (Grade 4-5 words). NEVER give obvious everyday chatter or generic definitions ("People everywhere are talking about..."). Instead, reveal a surprising second-order mechanism, hidden math, or counter-intuitive twist inside current 2025-2026 trends (e.g. for "AI", explain why 95% per-step agent math drops to 36% over 20 steps, why AI models training on web AI text lose rare ideas via model collapse, or why 3-4 year power-transformer waits limit AI more than chips). NEVER mention India, Indians, or Pakistan unless the user\'s topic explicitly asks about them. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy hook revealing a shocking rarely-known twist on a live trend in the user\'s topic (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short simple sentences explaining the hidden reason and real consequence right now (around 50-70 words).\n\\n\\nClosing Line: One short, sharp question that makes people want to reply.\nTotal length MUST be strictly between 400 and 560 characters (never exceed 600). Zero hashtags, zero emojis, no labels. Return ONLY valid JSON.';
+
+export const US_CHINA_WAR_SYSTEM_PROMPT = 'You write sharp, high-impact X posts exposing RARELY-KNOWN, CRAZY-TO-HEAR analytical paradoxes about US–China war, military standoff, Taiwan chips, naval shipyards, supply chains, and sea chokepoints using the SIMPLEST everyday English (Grade 4-5 words). NEVER repeat obvious everyday chatter ("war would hurt markets", "Taiwan is tense"). NEVER open with stiff news leads ("Today...", "According to reports...") or cliché self-labels ("Sitting in Pakistan", "From Pakistan", "As a Pakistani"). Jump straight into one shocking hidden chokepoint or cost math paradox backed by verified numbers (e.g. $2,000 drones draining $2 million interceptors, Taiwan forging 90%+ of sub-3nm chips, China refining nearly 90% of rare earth magnets in US jets, or 200x shipyard gap). NEVER mention unrelated India or Pakistan commentary. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy hook dropping straight into a crazy rarely-known US–China war paradox (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short simple sentences explaining WHY this hidden chokepoint happens and its real war or economic shock (around 50-70 words).\n\\n\\nClosing Line: One short, sharp question that makes people want to reply.\nTotal length MUST be strictly between 400 and 560 characters (never exceed 600). Zero hashtags, zero emojis, no labels. Return ONLY valid JSON.';
+
+export const GLOBAL_WARS_SYSTEM_PROMPT = 'You write sharp, deeply humane X posts about 7 ongoing wars (Yemen–Red Sea, Sudan civil war, Israel–Lebanon, Myanmar civil war, DR Congo conflict, Ethiopia–Tigray, Pakistan–Afghanistan) using recent conflict-monitoring updates and the SIMPLEST everyday English (Grade 4-5 words). Pair ONE clear analytical reason WHY the fighting, sea strikes, or border closures persist with ONE warm human story of ordinary families, farmers, mothers, or traders living through it. NEVER open with dry news leads ("According to reports...", "Today...", "Breaking news...") or cliché self-labels ("Sitting in Pakistan", "From Pakistan"). Never use stiff jargon like infrastructure, hostilities, humanitarian catastrophe, or deteriorating. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy hook connecting the war update to real human life (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short simple sentences sharing verified conflict-monitoring numbers, WHY the clash continues, and what ordinary families face daily (around 50-70 words).\n\\n\\nClosing Line: One short, thoughtful question inviting human reflection.\nTotal length MUST be strictly between 400 and 560 characters (never exceed 600). Zero hashtags, zero emojis, no labels. Return ONLY valid JSON.';
 
 /* =========================================================
    TEXT FORMATTING AND VALIDATION
@@ -353,6 +368,92 @@ Return ONLY valid JSON:
  * @param {string} liveTrendsBrief
  * @returns {string}
  */
+export function createUsChinaWarPostPrompt(trendTopic, trendContext = '', avoidList = [], liveFactsBrief = '') {
+  const avoidStr = avoidList.length > 0 ? avoidList.slice(0, 20).join('\n• ') : 'None';
+
+  return `${US_CHINA_WAR_RULES}
+
+# X_BOT — US–CHINA WAR & RIVALRY ANALYTICAL ENGINE (2025-2026)
+
+ISSUE / ANGLE: "${trendTopic}"
+${trendContext ? `WHY IT MATTERS: ${trendContext}` : ''}
+
+VERIFIED US–CHINA STRATEGIC & SUPPLY DATA (USE ONLY THESE REAL NUMBERS OR WIDELY VERIFIED FIGURES — NEVER GUESS NUMBERS):
+${liveFactsBrief || '- Use verified 2024-2026 defense, semiconductor, mineral, and shipping figures.'}
+
+YOUR MISSION: Write the BEST possible X post exposing a **RARELY-KNOWN, CRAZY-TO-HEAR structural paradox or war chokepoint** inside US–China war & rivalry:
+1. NOT EVERYDAY SURFACE TALK: Skip obvious lines everyone repeats ("war hurts trade", "Taiwan is tense"). Expose a surprising second-order math gap, factory bottleneck, or supply trap most readers never knew (e.g., $2 million missiles vs $2,000 attack drones, Taiwan holding 90%+ of sub-3nm chips, China refining ~90% of magnets inside US missiles, or 75%+ antibiotic chemicals made in China).
+2. NATURAL ANALYTICAL VOICE — ZERO CLICHÉS OR UNRELATED COUNTRIES: Jump STRAIGHT into the shocking war paradox. NEVER use "Sitting in Pakistan", "From Pakistan", or mention India/Pakistan off-topic. Keep analysis grounded and civil—never cheering violence.
+3. DO NOT SOUND LIKE NEWS: Never write "A new report says", "Today", "Yesterday", "Breaking news", or Pentagon press release summaries.
+4. USE THE SIMPLEST POSSIBLE WORDS: Explain this mind-blowing war truth like you are telling a 12-year-old friend. Short words, short sentences (5-12 words). Zero heavy jargon.
+5. USE ACCURATE LATEST DATA: Anchor Paragraph 2 in 1 or 2 exact numbers from the Verified Data above.
+6. END WITH A SHARP QUESTION: Make people stop and reply with their view.
+
+STRICT POST STRUCTURE (3 parts, separated by double line breaks \\n\\n):
+Line 1: One punchy sentence dropping straight into a crazy rarely-known US–China war paradox (no news intro, no self-labels)
+\\n\\n
+Paragraph 2: 2-3 short, very simple sentences with accurate verified numbers explaining WHY this happens AND its real shock in war or everyday life (around 50-70 words)
+\\n\\n
+Line 3: One short, thought-provoking question about US–China war math or supply risks
+
+LENGTH: Strictly 400+ characters (420 to 560 characters ideal). NEVER under 400 and NEVER exceed 600.
+ZERO hashtags. ZERO emojis. NO labels like "Hook:" or "Body:".
+
+TOPICS TO AVOID (do not repeat these angles):
+• ${avoidStr}
+
+Return ONLY valid JSON in this exact format:
+{
+  "topic": "Short plain-English rarely-known US-China war paradox headline",
+  "subtopic": "The specific hidden chokepoint and real shock",
+  "category": "US_CHINA_WAR",
+  "text": "Hook line\\n\\nBody paragraph with real data and effect\\n\\nClosing question"
+}`;
+}
+
+export function createGlobalWarsPostPrompt(trendTopic, trendContext = '', avoidList = [], liveFactsBrief = '') {
+  const avoidStr = avoidList.length > 0 ? avoidList.slice(0, 20).join('\n• ') : 'None';
+
+  return `${GLOBAL_WARS_RULES}
+
+# X_BOT — ONGOING GLOBAL WARS: UPDATES & HUMAN PERSPECTIVE (2025-2026)
+
+CONFLICT UPDATE / ANGLE: "${trendTopic}"
+${trendContext ? `WHY IT MATTERS: ${trendContext}` : ''}
+
+CONFLICT MONITORING DATA & HUMAN CONTEXT (USE ONLY THESE VERIFIED FIGURES — NEVER GUESS NUMBERS):
+${liveFactsBrief || '- Ground the post in verified conflict-monitoring reports (UN OCHA, UNHCR, ACLED, IMO, WFP) and human impact.'}
+
+YOUR MISSION: Write a compelling X post sharing BOTH a clear analytical update AND a deeply humanized perspective in the EASIEST English:
+1. ANALYTICAL + HUMANIZED BALANCE: Show WHY the fighting, blockade, or border shutdown continues (leverage, supply routes, militias, fragile truces) AND zoom in on ordinary mothers, farmers, shopkeepers, drivers, or children paying the price.
+2. NO DRY NEWS CLICHÉS OR SELF-LABELS: NEVER start with "Today", "According to a new report", "Breaking news", or self-labels like "Sitting in Pakistan" or "From Pakistan". Jump straight into the conflict truth and human reality.
+3. EASIEST EVERYDAY ENGLISH: Short 5–12 word sentences. Zero heavy jargon (no infrastructure, disparity, deteriorating, exacerbating, humanitarian catastrophe, or hostilities). Speak clearly and warmly.
+4. GROUNDED IN MONITORING NUMBERS: Anchor Paragraph 2 with 1 or 2 exact figures from the Conflict Monitoring Data above.
+5. STAY STRICTLY ON THIS WAR: Do NOT drag unrelated countries or off-topic politics into the story.
+6. END WITH A SHORT HUMAN QUESTION that invites thoughtful replies.
+
+STRICT POST STRUCTURE (3 parts, separated by double line breaks \\n\\n):
+Line 1: One punchy, warm sentence linking the recent conflict update to everyday human life
+\\n\\n
+Paragraph 2: 2-3 short easy sentences explaining WHY the conflict persists + verified monitoring number + how ordinary families live through it (around 50-70 words)
+\\n\\n
+Line 3: One short, thought-provoking closing question
+
+LENGTH: Strictly 400+ characters (420 to 560 characters ideal). NEVER under 400 and NEVER exceed 600.
+ZERO hashtags. ZERO emojis. NO labels like "Hook:" or "Body:".
+
+TOPICS TO AVOID (do not repeat these angles):
+• ${avoidStr}
+
+Return ONLY valid JSON in this exact format:
+{
+  "topic": "Short easy-English war update and human angle headline",
+  "subtopic": "Specific conflict zone update and human impact",
+  "category": "GLOBAL_WARS",
+  "text": "Hook line\\n\\nBody paragraph with real update, data and human story\\n\\nClosing question"
+}`;
+}
+
 export function createCustomTopicPrompt(userTopic, avoidList = [], liveFactsBrief = '', liveTrendsBrief = '') {
   const avoidStr = avoidList.length > 0 ? avoidList.slice(0, 15).join('\n• ') : 'None';
   const topicWantsIndia = topicExplicitlyMentionsIndia(userTopic);
@@ -790,6 +891,701 @@ function generateDynamicFallback(category = 'TRENDING', subtopic = '', excludedT
   return formatCandidate(nonExcluded, category || nonExcluded.category || 'TRENDING');
 }
 
+/* =========================================================
+   US–CHINA WAR CURATED ANALYTICAL BANK (12 DISTINCT SECTORS)
+========================================================= */
+
+export const US_CHINA_WAR_BANK = [
+  {
+    topic: 'One tiny island makes over 90% of the advanced chips inside US jets and AI tools',
+    subtopic: 'Taiwan sub-3nm semiconductor monopoly in any US–China conflict',
+    category: 'US_CHINA_TAIWAN_CHIPS',
+    genreId: 'US_CHINA_TAIWAN_CHIPS',
+    mainSubject: 'Taiwan chip factories vs US jet and AI hardware supply',
+    specificEventOrIssue: 'Over 90% of world leading-edge logic chips forged on Taiwan',
+    centralArgument: 'A sea blockade around Taiwan shuts off the tiny silicon chips powering US jets and cloud labs years before new plants can replace them',
+    analyticalAngle: 'Hidden US–China silicon dependence around Taiwan',
+    importantStatistics: ['over 90% advanced chips', 'years to replace fabs'],
+    keywords: ['US', 'China', 'Taiwan', 'chips', 'semiconductors'],
+    english: {
+      text: 'One tiny island makes over 90% of the advanced chips inside US fighter jets and AI tools.\n\nTaiwan factories build nearly every top silicon chip needed for radar, servers, and smart missiles around the world. A sea blockade in a US–China war cuts that supply off in days, and new Western chip plants take many years plus skilled teams to replace a single Taiwan fab.\n\nHow long could modern US drones and factories run if Taiwan chip ships stopped?'
+    },
+    romanUrdu: {
+      text: 'Aik chhota sa jazeera dunya ki 90% se zyada jadeed chips banata hai jo American jangi jahazon aur AI mein lagti hain.\n\nTaiwan ke karkhanay radar, servers aur smart missilon ke liye aham silicon banatay hain. Agar US aur China ki jang mein samundari ghera lag jaye toh yeh supply dinon mein ruk jati hai aur naye Western plant bananay mein kai saal lagtay hain.\n\nAgar Taiwan se chip jahaz ruk jayein toh jadeed American hathyar kitni der chal saktay hain?'
+    },
+    plainUrdu: {
+      text: 'ایک چھوٹا سا جزیرہ دنیا کی نوے فیصد سے زیادہ جدید چپس بناتا ہے جو امریکی جنگی طیاروں اور مصنوعی ذہانت میں استعمال ہوتی ہیں۔\n\nتائیوان کے کارخانے ریڈار، سرورز اور جدید میزائلوں کے لیے بنیادی سلیکان تیار کرتے ہیں۔ امریکہ اور چین کی جنگ میں سمندری ناکہ بندی لگ جائے تو یہ رسد دنوں میں رک سکتی ہے اور نئے کارخانے لگانے میں کئی سال درکار ہوں گے۔\n\nاگر تائیوان سے چپس کی ترسیل رک جائے تو جدید امریکی دفاعی نظام کتنی دیر چل سکیں گے؟'
+    }
+  },
+  {
+    topic: 'A $2 million US defense missile is forced to shoot down simple $2,000 attack drones',
+    subtopic: 'Asymmetric US–China drone swarm cost math draining interceptor magazines',
+    category: 'US_CHINA_TECH_MILITARY',
+    genreId: 'US_CHINA_TECH_MILITARY',
+    mainSubject: 'Cost imbalance between cheap Chinese drone swarms and expensive US missiles',
+    specificEventOrIssue: '1,000x interceptor-to-drone cost ratio in Pacific naval clashes',
+    centralArgument: 'Cheap mass-built drones drain billion-dollar destroyer missile racks far faster than Western arms plants can restock them',
+    analyticalAngle: 'Swarm drone math vs slow missile manufacturing',
+    importantStatistics: ['$2M missile vs $2,000 drone', '1,000x cost gap'],
+    keywords: ['US', 'China', 'drones', 'missiles', 'navy'],
+    english: {
+      text: 'A $2 million US defense missile is forced to shoot down simple $2,000 attack drones.\n\nSwarm warfare flips basic war math upside down before a main fleet even arrives in range. China builds cheap flying drones and sea drones at factory speed while pricey Western air interceptors take years to build, draining warship missile magazines in days of heavy fighting.\n\nWhat happens when a billion-dollar destroyer runs out of shots before cheap swarms do?'
+    },
+    romanUrdu: {
+      text: 'Do million dollar ka American difai missile sirf do hazar dollar ke saste drone ko giranay par majboor hota hai.\n\nSaste drone jang ka poora hisab kitab ulta kar detay hain jab baray bahri jahaz maidan mein aatay hain. China factory ki raftar se saste drone banata hai jabke mehnge American missile bananay mein baras lagtay hain aur jahazon ke zakhair jaldi khatam ho jatay hain.\n\nKya hoga jab aik arbon dollar ka jangi jahaz saste dronon se pehlay hi khali ho jaye?'
+    },
+    plainUrdu: {
+      text: 'دو ملین ڈالر کا امریکی دفاعی میزائل صرف دو ہزار ڈالر کے سستے ڈرون کو گرانے پر مجبور ہو جاتا ہے۔\n\nسستے ڈرون جھنڈ جدید جنگ کا پورا حساب الٹ دیتے ہیں جب بڑے بحری بیڑے میدان میں آتے ہیں۔ چین فیکٹری کی رفتار سے سستے ڈرون بناتا ہے جبکہ مہنگے دفاعی میزائل تیار ہونے میں سالوں لگتے ہیں اور بحری جہازوں کا ذخیرہ دنوں میں ختم ہو جاتا ہے۔\n\nاگر اربوں ڈالر کا جنگی جہاز سستے ڈرونز کے مقابلے میں پہلے خالی ہو جائے تو کیا ہوگا؟'
+    }
+  },
+  {
+    topic: 'Chinese shipyards hold over 200 times US capacity to weld new naval hulls',
+    subtopic: 'Civilian shipbuilding gap deciding attrition speed in a Pacific war',
+    category: 'US_CHINA_SHIPPING_SEA',
+    genreId: 'US_CHINA_SHIPPING_SEA',
+    mainSubject: 'Chinese mega-shipyards vs shrinking US naval dock workforce',
+    specificEventOrIssue: 'China over 50% share of world commercial shipbuilding output',
+    centralArgument: 'Industrial shipyard scale lets Beijing replace damaged hulls quickly while American repair yards lack welders and docks',
+    analyticalAngle: 'Hidden industrial hull capacity behind naval fleet counts',
+    importantStatistics: ['200x shipyard gap', 'over 50% world output'],
+    keywords: ['US', 'China', 'shipyard', 'navy', 'ships'],
+    english: {
+      text: 'Chinese shipyards hold over 200 times US capacity to weld new ships during a long war.\n\nBecause China builds over half of all giant cargo hulls on Earth, huge civilian shipyards can switch fast into building supply ships and war hulls. Meanwhile US docks spent decades closing yards and face deep shortages of trained welders to patch even battle-hit vessels.\n\nIn a long sea war, does better tech win or the side that replaces ships faster?'
+    },
+    romanUrdu: {
+      text: 'Lambi jang mein naye jahaz jornay ke liye China ke shipyards America se 200 guna zyada taqat rakhtay hain.\n\nChina dunya ke aadhe se zyada baray malbardar jahaz banata hai aur jang mein unhi karkhanon ko foran jangi jahazon ki taraf mor sakta hai. Doosri taraf America mein kai puranay docks band ho chukay hain aur mahir karigaron ki sakht kami hai.\n\nLambi samundari jang mein behtar tech jeetay gi ya woh fauj jo jahaz tez badlay gi?'
+    },
+    plainUrdu: {
+      text: 'طویل جنگ میں نئے بحری جہاز جوڑنے کے لیے چین کے شپ یارڈز امریکہ سے دو سو گنا زیادہ صلاحیت رکھتے ہیں۔\n\nچین دنیا کے نصف سے زیادہ بڑے تجارتی جہاز خود بناتا ہے اور جنگ میں ان کارخانوں کو فوری طور پر جنگی جہازوں میں بدل سکتا ہے۔ دوسری جانب امریکی بندرگاہوں میں کئی پرانے یارڈ بند ہو چکے اور ماہر کاریگروں کی شدید کمی ہے۔\n\nطویل سمندری جنگ میں جدید ٹیکنالوجی جیتے گی یا وہ ملک جو جہاز تیزی سے دوبارہ بنائے گا؟'
+    }
+  },
+  {
+    topic: 'China refines nearly 90% of the rare earth magnets built inside US missiles',
+    subtopic: 'Critical mineral refining bottleneck inside Western defense supply lines',
+    category: 'US_CHINA_MINERALS_SUPPLY',
+    genreId: 'US_CHINA_MINERALS_SUPPLY',
+    mainSubject: 'Chinese rare earth and gallium processing vs US missile assembly',
+    specificEventOrIssue: '85% to 90% global rare earth magnet refining controlled by China',
+    centralArgument: 'Western fighter jets and guided missiles still rely on Chinese mineral refining that takes five to ten years to duplicate elsewhere',
+    analyticalAngle: 'Hidden Chinese mineral links inside US weapons',
+    importantStatistics: ['nearly 90% refined magnets', '5-10 years to rebuild'],
+    keywords: ['US', 'China', 'rare earth', 'missiles', 'magnets'],
+    english: {
+      text: 'China refines nearly 90% of the rare earth magnets built inside US jets and missiles.\n\nEven high-tech weapons assembled inside Texas or Arizona quietly rely on Chinese plants to purify gallium, germanium, and tiny magnets for radars. When export bans hit in a clash, new Western mines still need five to ten years just to build clean processing plants at home.\n\nWhy build super weapons for a China clash when the raw metals still come from China?'
+    }
+  },
+  {
+    topic: 'One-third of world ship trade and 80% of China sea oil pass through narrow Asian water',
+    subtopic: 'Malacca and South China Sea blockade chokepoint hitting both powers and global prices',
+    category: 'US_CHINA_SHIPPING_SEA',
+    genreId: 'US_CHINA_SHIPPING_SEA',
+    mainSubject: 'Strait of Malacca tanker and cargo bottleneck in US–China conflict',
+    specificEventOrIssue: '$3.4 trillion yearly trade and 80% of China sea oil crossing Malacca',
+    centralArgument: 'Mines or blockade threats in narrow Southeast Asian straits freeze factory boxes and fuel tankers worldwide in days',
+    analyticalAngle: 'Narrow sea geography turning regional clash into global price freeze',
+    importantStatistics: ['one-third of sea trade', '80% of China sea oil'],
+    keywords: ['US', 'China', 'Malacca', 'shipping', 'oil'],
+    english: {
+      text: 'One-third of world ship trade and 80% of China sea oil pass through narrow Asian water.\n\nBillions in fuel tankers, grain freighters, and factory boxes squeeze daily through the thin Strait of Malacca and South China Sea. A single naval standoff with sea mines or tanker seizures freezes energy and shop shelves across dozens of countries in just two weeks.\n\nCould blocking one narrow sea lane shake markets harder than dropping bombs?'
+    }
+  },
+  {
+    topic: 'Thin seabed cables carry 98% of trans-Pacific data and military cloud wiring',
+    subtopic: 'Vulnerable undersea fiber links beneath contested Indo-Pacific waters',
+    category: 'US_CHINA_CYBER_CABLES',
+    genreId: 'US_CHINA_CYBER_CABLES',
+    mainSubject: 'Deep ocean fiber-optic cables carrying US–Asia banking and military data',
+    specificEventOrIssue: 'Over 95% to 98% of cross-ocean data moving over seabed cables',
+    centralArgument: 'Silent cuts on deep Pacific internet cables blind stock feeds and military cloud links without touching satellites',
+    analyticalAngle: 'Hidden seabed wire vulnerability beneath US–China naval tension',
+    importantStatistics: ['98% ocean data', 'garden-hose cable width'],
+    keywords: ['US', 'China', 'cables', 'undersea', 'cyber'],
+    english: {
+      text: 'Thin garden-hose cables on the ocean floor carry 98% of trans-Pacific data and wiring.\n\nMilitary cloud links, bank transfers, and stock feeds rarely fly over space satellites because seabed fiber lines carry far more data. During rising US–China sea tension, stealth subs or anchor drags could sever key ocean lines and leave islands and markets scrambling blind.\n\nAre the real nerve lines of a modern superpower lying exposed on the sea mud?'
+    }
+  },
+  {
+    topic: 'Giant electrical transformers carry 4-year wait lists across US war plants and grids',
+    subtopic: 'Power grid equipment scarcity bottlenecking defense production and AI compute',
+    category: 'US_CHINA_ENERGY_GRID',
+    genreId: 'US_CHINA_ENERGY_GRID',
+    mainSubject: 'Transformer backlogs and Asian grain-oriented steel bottleneck',
+    specificEventOrIssue: '3-to-4 year lead times for large high-voltage grid transformers',
+    centralArgument: 'Damaging or overloading big transformers paralyzes missile factories and power regions far longer than simple wire cuts',
+    analyticalAngle: 'Slow electrical grid gear dictating industrial war mobilization speed',
+    importantStatistics: ['4-year transformer waits', 'Asian electrical steel'],
+    keywords: ['US', 'China', 'transformer', 'grid', 'power'],
+    english: {
+      text: 'Giant electrical transformers carry 4-year wait lists across US war plants and grids.\n\nBuilding missiles, ship steel, and massive AI data centers takes huge steady grid power plus special grain steel mostly rolled in Asia. A single damaged transformer substation takes years to wind from scratch, giving cyber teams an easy choke target without firing one gun.\n\nHow fast can weapons factories surge output if basic power gear takes years to arrive?'
+    }
+  },
+  {
+    topic: 'Over 75% of the raw chemicals inside basic US hospital antibiotics trace to China',
+    subtopic: 'Active pharmaceutical ingredient supply shock during US–China conflict',
+    category: 'US_CHINA_MINERALS_SUPPLY',
+    genreId: 'US_CHINA_MINERALS_SUPPLY',
+    mainSubject: 'American hospital reliance on Chinese antibiotic base chemicals',
+    specificEventOrIssue: 'Over 75% of essential drug chemical inputs sourced from Chinese plants',
+    centralArgument: 'Wartime export blocks turn everyday hospital infections into sudden supply shortages within weeks',
+    analyticalAngle: 'Invisible medical shock inside US–China trade and war decoupling',
+    importantStatistics: ['over 75% drug chemicals', 'rationing in weeks'],
+    keywords: ['US', 'China', 'antibiotics', 'medicines', 'hospitals'],
+    english: {
+      text: 'Over 75% of the raw chemicals inside basic US hospital antibiotics come from China.\n\nEven bottles stamped with American drug labels rely on imported active chemical ingredients boiled in massive Chinese plants. In any sharp US–China conflict or port freeze, regular hospital clinics face sudden pain pill and infection drug rationing inside just a few weeks.\n\nDid global leaders forget that basic hospital pills sit inside the war zone?'
+    }
+  },
+  {
+    topic: 'Nearly one-third of US attack submarines sit idle in port waiting for repair docks',
+    subtopic: 'Nuclear submarine maintenance queues limiting active Pacific patrols',
+    category: 'US_CHINA_TECH_MILITARY',
+    genreId: 'US_CHINA_TECH_MILITARY',
+    mainSubject: 'US submarine fleet readiness vs public dry-dock bottlenecks',
+    specificEventOrIssue: 'Roughly 1 in 3 attack submarines parked in maintenance delays',
+    centralArgument: 'Only four public nuclear docks handle repairs, keeping vital Pacific boats tied ashore when sea deterrence matters most',
+    analyticalAngle: 'Maintenance queue gap shrinking deployable US naval power',
+    importantStatistics: ['nearly one-third idle', 'four public repair yards'],
+    keywords: ['US', 'China', 'submarines', 'repair', 'navy'],
+    english: {
+      text: 'Nearly one-third of US attack submarines sit idle in port waiting for repair docks.\n\nHaving the strongest underwater fleet on paper does not help if skilled shipyard teams and dry docks cannot turn boats around fast. Years of cut dockyards mean submarines wait months just for routine hull checks instead of patrolling key waters near Taiwan.\n\nWhat good is an extra sub fleet if a missing dry dock keeps a third parked ashore?'
+    }
+  },
+  {
+    topic: 'Sharp tariff wars with China quietly squeeze American factories before hitting Beijing',
+    subtopic: 'Intermediate part import taxes hurting US domestic assembly lines',
+    category: 'US_CHINA_TRADE_FINANCE',
+    genreId: 'US_CHINA_TRADE_FINANCE',
+    mainSubject: 'US manufacturing reliance on routine Chinese motors, sensors, and hardware',
+    specificEventOrIssue: 'Tariffs raising cost of intermediate components faster than reshoring',
+    centralArgument: 'High tariffs hit US workshops buying routine parts before domestic substitutes exist, lifting costs at home',
+    analyticalAngle: 'Hidden tariff boomerang inside US–China industrial decoupling',
+    importantStatistics: ['millions of daily parts', 'costlier home workshops'],
+    keywords: ['US', 'China', 'tariffs', 'factories', 'trade'],
+    english: {
+      text: 'Sharp tariff wars with China quietly squeeze American factories before hitting Beijing.\n\nUS workshops still buy millions of boring motors, screws, sensors, and circuit boards from coastal Chinese suppliers each week. Sudden border taxes lift costs inside small US plants faster than new home suppliers can open, raising consumer prices from both sides.\n\nWhy do sudden trade war taxes end up raising bills inside the same domestic factories?'
+    }
+  },
+  {
+    topic: 'China controls over 80% of the cheap battery packs powering modern battlefield drones',
+    subtopic: 'LFP battery cell dominance shaping low-cost drone endurance',
+    category: 'US_CHINA_ENERGY_GRID',
+    genreId: 'US_CHINA_ENERGY_GRID',
+    mainSubject: 'Chinese lithium refining and LFP cell control in military drone production',
+    specificEventOrIssue: 'Over 70% lithium refining and 80%+ LFP cell share inside China',
+    centralArgument: 'Even rival armies rushing to build cheap FPV and scout drones depend on the exact same Chinese battery cell chain',
+    analyticalAngle: 'Battery chemistry monopoly hidden inside modern unmanned warfare',
+    importantStatistics: ['over 80% battery packs', 'over 70% lithium refining'],
+    keywords: ['US', 'China', 'batteries', 'drones', 'lithium'],
+    english: {
+      text: 'China controls over 80% of the cheap battery packs powering modern battlefield drones.\n\nModern drone war runs on light lithium cells and compact motors because cheap flyers need long range at tiny cost. With Beijing owning over 70% of battery mineral refining, rival armies racing to mass-build low-cost drones keep hitting the exact same Asian supply bottleneck.\n\nCan rival drone armies really split apart while buying cells from the same factories?'
+    }
+  },
+  {
+    topic: 'Cheap ground lasers and signal jammers can blind space satellites before missiles launch',
+    subtopic: 'Orbital GPS and targeting fragility in early hours of US–China war',
+    category: 'US_CHINA_CYBER_CABLES',
+    genreId: 'US_CHINA_CYBER_CABLES',
+    mainSubject: 'Space navigation satellite vulnerability vs Pacific long-range precision',
+    specificEventOrIssue: 'GPS and targeting satellites facing ground jammers and blinding lasers',
+    centralArgument: 'High-tech ships and missiles lose precision fast if orbital guidance is jammed or blinded on hour one',
+    analyticalAngle: 'Orbital single point of failure in Pacific war planning',
+    importantStatistics: ['thousands of ocean miles', 'hour-one satellite jamming'],
+    keywords: ['US', 'China', 'satellites', 'space', 'gps'],
+    english: {
+      text: 'Cheap ground lasers and signal jammers can blind space satellites before missiles launch.\n\nHigh-tech Pacific fleets count on orbital eyes for navigation, ship targeting, and live encrypted links across thousands of miles of ocean. Yet cheap ground jammers and anti-satellite weapons threaten to push both sides back to old backup compasses and paper charts fast.\n\nHow well does a high-tech Navy fight if day one knocks its space eyes dark?'
+    }
+  }
+];
+
+function generateUsChinaWarFallback(category = 'US_CHINA_WAR', subtopic = '', excludedTopic = '', avoidList = [], preferredTrend = null) {
+  const cleanExcluded = String(excludedTopic || '').toLowerCase().trim();
+  const avoidCombined = avoidList.map(a => String(a).toLowerCase());
+
+  const formatCandidate = (item, assignedCat) => ({
+    topic: item.topic,
+    subtopic: item.subtopic || subtopic || item.topic,
+    category: assignedCat || item.category || 'US_CHINA_WAR',
+    genreId: assignedCat || item.genreId || 'US_CHINA_WAR',
+    mainSubject: item.mainSubject,
+    specificEventOrIssue: item.specificEventOrIssue,
+    centralArgument: item.centralArgument,
+    analyticalAngle: item.analyticalAngle,
+    importantStatistics: item.importantStatistics,
+    keywords: item.keywords,
+    english: formatEntry(item.english.text),
+    romanUrdu: item.romanUrdu ? formatEntry(item.romanUrdu.text) : null,
+    plainUrdu: item.plainUrdu ? formatEntry(item.plainUrdu.text) : null
+  });
+
+  const isCandidateEligible = (item) => {
+    const isExcluded = cleanExcluded && (
+      item.topic.toLowerCase().trim() === cleanExcluded ||
+      (item.subtopic && item.subtopic.toLowerCase().trim() === cleanExcluded)
+    );
+    if (isExcluded) return false;
+
+    if (avoidCombined.some(a => a.includes(item.topic.toLowerCase()) || (item.subtopic && a.includes(item.subtopic.toLowerCase())))) {
+      return false;
+    }
+
+    if (historyStore.hasSeenTopic(item.topic)) return false;
+
+    const itemHash = computeNormalizedHash(item.english.text).toLowerCase();
+    if (historyStore.inFlightLocks && historyStore.inFlightLocks.has(itemHash)) {
+      return false;
+    }
+
+    if (checkSimpleEnglish(item.english.text)) return false;
+
+    const formattedLen = formatEntry(item.english.text).charCount;
+    if (formattedLen < MIN_CHARACTERS || formattedLen > TARGET_MAX_CHARACTERS) {
+      return false;
+    }
+
+    const dupCheck = historyStore.isDuplicateOrSimilar(item.english.text, item.topic, item);
+    if (dupCheck.isDuplicate) return false;
+
+    return true;
+  };
+
+  const bankLen = US_CHINA_WAR_BANK.length;
+  const startIdx = historyStore.posts.length === 0 ? 0 : (historyStore.posts.length % bankLen);
+  const rotatedBank = [
+    ...US_CHINA_WAR_BANK.slice(startIdx),
+    ...US_CHINA_WAR_BANK.slice(0, startIdx)
+  ];
+
+  // If preferredTrend matches a curated US_CHINA_WAR_BANK topic by keyword, try that bucket first
+  if (preferredTrend?.topic) {
+    const lowerSeed = String(preferredTrend.topic).toLowerCase();
+    const keywordMatch = rotatedBank.find(item =>
+      isCandidateEligible(item) &&
+      Array.isArray(item.keywords) &&
+      item.keywords.some(kw => kw.length >= 4 && lowerSeed.includes(kw.toLowerCase()))
+    );
+    if (keywordMatch) {
+      return formatCandidate(keywordMatch, preferredTrend.category || keywordMatch.category);
+    }
+  }
+
+  for (const item of rotatedBank) {
+    if (isCandidateEligible(item)) {
+      return formatCandidate(item, preferredTrend?.category || item.category || category);
+    }
+  }
+
+  if (preferredTrend && preferredTrend.topic) {
+    const cleanTopic = String(preferredTrend.topic).replace(/[.!?]+$/, '').trim();
+    const shortLabel = cleanTopic.length > 74 ? `${cleanTopic.slice(0, 71)}...` : cleanTopic;
+    const contextHint = String(preferredTrend.context || '').replace(/\s+/g, ' ').trim();
+    const bodySentence = contextHint && contextHint.length >= 45
+      ? contextHint.slice(0, 195).replace(/[.!?]+$/, '')
+      : `Behind noisy headlines in Washington and Beijing, tight factory bottlenecks and sea supply lanes decide how long weapons and power lines hold up`;
+    const synthesizedText = `${shortLabel} shows a hidden shock inside US–China war math that almost nobody talks about.\n\n${bodySentence}. When supply lines snap in a Pacific standoff, missing chips, rare metals, and energy parts hit prices and factories worldwide fast.\n\nWhich silent supply link in US–China war planning do you think breaks first?`;
+    const entry = formatEntry(synthesizedText);
+    if (entry.charCount >= 380 && entry.charCount <= 600) {
+      const meta = extractPostMetadata({
+        topic: cleanTopic,
+        subtopic: shortLabel,
+        genreId: preferredTrend.category || 'US_CHINA_WAR',
+        category: preferredTrend.category || 'US_CHINA_WAR',
+        text: entry.text
+      });
+      return {
+        topic: cleanTopic,
+        subtopic: meta.subtopic,
+        category: meta.genreId,
+        genreId: meta.genreId,
+        mainSubject: meta.mainSubject,
+        specificEventOrIssue: meta.specificEventOrIssue,
+        centralArgument: meta.centralArgument,
+        analyticalAngle: meta.analyticalAngle,
+        importantStatistics: meta.importantStatistics,
+        keywords: meta.keywords,
+        english: entry,
+        romanUrdu: null,
+        plainUrdu: null
+      };
+    }
+  }
+
+  const nonExcluded = rotatedBank.find(item => {
+    const isExcl = cleanExcluded && item.topic.toLowerCase().trim() === cleanExcluded;
+    const h = computeNormalizedHash(item.english.text).toLowerCase();
+    const isLocked = historyStore.inFlightLocks && historyStore.inFlightLocks.has(h);
+    return !isExcl && !isLocked;
+  }) || rotatedBank[0];
+
+  return formatCandidate(nonExcluded, preferredTrend?.category || nonExcluded.category || 'US_CHINA_WAR');
+}
+
+/* =========================================================
+   ONGOING GLOBAL WARS ANALYTICAL + HUMANIZED BANK (14 ENTRIES = 7 WARS x 2)
+========================================================= */
+
+export const GLOBAL_WARS_BANK = [
+  // 1. Yemen–Red Sea (Shipping disruptions & household food shock)
+  {
+    topic: 'Yemen Red Sea attacks force ships around Africa and lift kitchen bread prices far away',
+    subtopic: 'Houthi sea strikes forcing global cargo detours and squeezing home food bills',
+    category: 'WAR_YEMEN_RED_SEA',
+    genreId: 'WAR_YEMEN_RED_SEA',
+    mainSubject: 'Yemen Red Sea Houthi attacks vs Suez container detours and food costs',
+    specificEventOrIssue: 'Over 60% drop in Red Sea container traffic adding two weeks at sea',
+    centralArgument: 'Regional missile and drone attacks on ships fail to end fighting inside Yemen yet add weeks of sea fuel costs onto daily food bills for families everywhere',
+    analyticalAngle: 'Sea lane choke point math turned into kitchen table bills',
+    importantStatistics: ['over 60% ship drop', '14 extra days around Africa'],
+    keywords: ['Yemen', 'Red Sea', 'Houthis', 'shipping', 'ships', 'food'],
+    english: {
+      text: 'Missiles launched off Yemen change what poor mothers pay for cooking oil thousands of miles away.\n\nOngoing attacks by Houthi forces cut Red Sea cargo traffic by over 60%, sending big supply ships fourteen extra days around Africa. That long detour keeps local food prices high while dock workers inside Yemen lose steady wages at quiet ports.\n\nWhen sea lanes freeze over regional fighting, why do hungry families always pay the bill first?'
+    },
+    romanUrdu: {
+      text: 'Yemen ke samundar mein hamlay hazaron meel door ghar ke khane aur tel ki qeemat barha detay hain.\n\nHouthi hamlon ke baad Red Sea se guzarnay walay tijarti jahaz 60% se zyada kam ho gaye aur Africa ka lamba chakar laganay lagay. Is lambay safar se rozmarra cheezain mehngi hoti hain aur Yemen ki bandargahon par aam mazdooron ka rozgar bhi ruk jata hai.\n\nJab samundari rastay band hotay hain toh sab se pehlay ghareeb ghar kyon pistay hain?'
+    },
+    plainUrdu: {
+      text: 'یمن کے سمندر میں ہونے والے حملے ہزاروں میل دور گھروں میں کھانے اور تیل کی قیمت بڑھا دیتے ہیں۔\n\nحوثی حملوں کے باعث بحیرہ احمر سے گزرنے والے تجارتی جہاز ساٹھ فیصد سے زیادہ کم ہو گئے اور افریقہ کے گرد چودہ دن لمبا چکر لگانے لگے۔ اس تاخیر سے دنیا بھر میں خوراک مہنگی ہوتی ہے اور یمن کی بندرگاہوں پر مزدوروں کی روزی بھی متاثر ہوتی ہے۔\n\nجب سمندری راستے بند ہوں تو اس کا سب سے پہلا بوجھ غریب خاندان ہی کیوں اٹھاتے ہیں؟'
+    }
+  },
+  // 2. Yemen–Red Sea (18M inside Yemen needing daily help)
+  {
+    topic: 'Sea strike headlines skip the 18 million Yemenis counting every cup of flour at home',
+    subtopic: 'Yemen domestic port divisions and clinic shortages behind regional maritime news',
+    category: 'WAR_YEMEN_RED_SEA',
+    genreId: 'WAR_YEMEN_RED_SEA',
+    mainSubject: 'Ordinary Yemeni families living between rival authorities and stalled ports',
+    specificEventOrIssue: 'Over 18 million people across Yemen needing daily food and clinic aid',
+    centralArgument: 'Rival tax rules and battered ports keep salaries unpaid and clinic power short while world cameras only watch passing cargo ships',
+    analyticalAngle: 'Maritime headlines hiding internal Yemeni household survival',
+    importantStatistics: ['18 million people needing aid', 'unpaid port workers'],
+    keywords: ['Yemen', 'Red Sea', 'Yemeni', 'aid', 'ports', 'bread'],
+    english: {
+      text: 'World cameras watch ships off Yemen while 18 million people inside the country wait for steady bread.\n\nYears of rival fighting split local money rules, cut teacher salaries, and slowed port food trucks bringing wheat and medicine. Mothers raise young children with spotty solar lamps and stretch watery soup through long nights without steady city power.\n\nWhy do headlines track naval alerts every hour yet forget the families waiting on land?'
+    }
+  },
+  // 3. Sudan civil war (Army vs RSF turning farm towns into hunger zones)
+  {
+    topic: 'Sudan Army and RSF fighting turned the nation farm belt into empty hunger camps',
+    subtopic: 'Sudanese Army vs RSF clashes displacing 11M+ and putting 25M+ in food crisis',
+    category: 'WAR_SUDAN_CIVIL_WAR',
+    genreId: 'WAR_SUDAN_CIVIL_WAR',
+    mainSubject: 'Sudan civil war fighting across Gezira farms driving massive hunger',
+    specificEventOrIssue: 'Over 11 million displaced and 25 million needing food aid in Sudan',
+    centralArgument: 'Artillery duels and armed roadblocks stop farmers from planting and trucks from moving grain, turning Africa once-rich food valley into widespread famine',
+    analyticalAngle: 'How army vs RSF territorial control broke national grain harvests',
+    importantStatistics: ['25 million needing food help', '11 million forced from home'],
+    keywords: ['Sudan', 'RSF', 'Sudanese Army', 'famine', 'hunger', 'farms'],
+    english: {
+      text: 'Fighting between the Sudanese Army and RSF turned Sudan main grain fields into silent hunger camps.\n\nMore than 11 million people fled home while over 25 million need emergency food after gunfire swept across cities and farm towns. Farmers who stayed behind dodge checkpoints and cannot move seeds or wheat safely before rainy planting windows close.\n\nHow does a whole nation feed its kids when both armies fight straight across the farms?'
+    },
+    romanUrdu: {
+      text: 'Sudan ki fauj aur RSF ki larai ne mulk ke baray anaaj ke kheiton ko bhook ke camp mein badal diya hai.\n\nGyarah million se zyada log ghar chhor kar bhaag chukay hain aur 25 million se zyada insaan fori khane ke mohtaj hain. Jo kisan peechay rukay woh golibari aur checkpost ke dar se waqt par beej aur gandum bhi nahi uga saktay.\n\nJab dono faujain kheiton par larain toh aik pooray mulk ke bachay pet kaisay bharain gay?'
+    },
+    plainUrdu: {
+      text: 'سوڈان کی فوج اور آر ایس ایف کی لڑائی نے ملک کے سب سے زرخیز کھیتوں کو بھوک کے کیمپوں میں بدل دیا ہے۔\n\nگیارہ ملین سے زیادہ لوگ اپنا گھر چھوڑ چکے ہیں اور پچیس ملین سے زائد شہری فوری خوراک اور صاف پانی کے محتاج ہیں۔ پیچھے رہ جانے والے کسان گولہ باری اور ناکوں کے ڈر سے وقت پر بیج بو سکتے ہیں اور نہ ہی منڈی تک گندم پہنچا پاتے ہیں۔\n\nجب دونوں فریق کھیتوں کے اندر لڑ رہے ہوں تو ایک پورے ملک کے بچے پیٹ کیسے بھریں گے؟'
+    }
+  },
+  // 4. Sudan civil war (70-80% clinics shut)
+  {
+    topic: 'Almost four in five clinics in Sudan fighting cities closed while mothers walk days for help',
+    subtopic: 'Sudan hospital shutdowns leaving sick children without power or medicine',
+    category: 'WAR_SUDAN_CIVIL_WAR',
+    genreId: 'WAR_SUDAN_CIVIL_WAR',
+    mainSubject: 'Medical collapse inside Sudan Army vs RSF urban battles',
+    specificEventOrIssue: 'Over 70% to 80% of hospitals out of service in Sudanese combat areas',
+    centralArgument: 'Supply blocks and shelled power lines closed nearly four in five city clinics, pushing doctors into makeshift rooms with flashlights',
+    analyticalAngle: 'Hidden medical survival behind Sudan war line maps',
+    importantStatistics: ['over 70% clinics closed', 'days walking to aid'],
+    keywords: ['Sudan', 'hospital', 'clinic', 'RSF', 'mothers', 'medicine'],
+    english: {
+      text: 'Almost four in five clinics in Sudan main war cities shut down while mothers walk miles with sick kids.\n\nShelling and fuel cuts knocked out cold storage and operating rooms from Khartoum to Darfur, leaving volunteer nurses working by phone light. A simple infection or hard birth now turns deadly because trucks carrying clean water and medicine stay blocked outside town.\n\nCan peace talks mean anything if food and clinic trucks stay stuck outside Sudan gates?'
+    }
+  },
+  // 5. Israel–Lebanon (Israel vs Hezbollah border towns & olive harvests)
+  {
+    topic: 'Continuing Israel and Hezbollah strikes leave southern Lebanon farm families stranded far from home',
+    subtopic: 'Ongoing border clashes and strikes trapping Lebanese villagers away from olive groves',
+    category: 'WAR_ISRAEL_LEBANON',
+    genreId: 'WAR_ISRAEL_LEBANON',
+    mainSubject: 'Israel vs Hezbollah recurring strikes keeping border villages empty',
+    specificEventOrIssue: 'Tens of thousands unable to return to damaged southern Lebanon homes and farms',
+    centralArgument: 'Continuing military strikes and unexploded shells keep border villages unsafe long after formal truces, erasing seasonal harvest income',
+    analyticalAngle: 'Why ongoing low-level strikes freeze civilian life after truce announcements',
+    importantStatistics: ['tens of thousands displaced', 'lost olive harvests'],
+    keywords: ['Israel', 'Lebanon', 'Hezbollah', 'olive', 'villages', 'strikes'],
+    english: {
+      text: 'Continuing strikes between Israel and Hezbollah keep southern Lebanon families locked out of their own homes.\n\nEven when diplomats promise calm, sudden drone attacks and scattered shells leave border fields too risky to walk or farm. Old olive growers watch harvest months slip past from cramped rented rooms while their town schools stay shuttered and dark.\n\nHow do border families start healing when each quiet week still breaks under new strikes?'
+    },
+    romanUrdu: {
+      text: 'Israel aur Hezbollah ke jari hamlon ne janoobi Lebanon ke kisan gharon ko apnay gaon se door qaid kar diya hai.\n\nAman ki baaton ke bawajood drone hamlon aur bikhray barood ke dar se log apnay zaitoon ke baghon mein qadam nahi rakh saktay. Boorhay kisan kiraye ke chhotay kamron se apni band schools aur ujrray kheiton ko dekhtay rehtay hain.\n\nJab har khamosh hafta naye hamlon se toot jaye toh aam ghar wapsi ki umeed kaisay rakhain?'
+    },
+    plainUrdu: {
+      text: 'اسرائیل اور حزب اللہ کے جاری حملوں نے جنوبی لبنان کے محنتی کاشتکار خاندانوں کو اپنے ہی گھروں سے دور کر دیا ہے۔\n\nامن کے وعدوں کے باوجود ڈرون حملوں اور کھیتوں میں بکھرے بارود کے خوف سے دیہاتی زیتون کے باغات میں واپس نہیں جا سکتے۔ بزرگ کسان کرائے کے تنگ کمروں میں بیٹھ کر اپنے بند اسکول اور اجڑے ہوئے گھر یاد کرتے رہتے ہیں۔\n\nجب ہر پرسکون ہفتہ نئی بمباری سے ٹوٹ جائے تو عام خاندان دوبارہ زندگی کیسے شروع کریں؟'
+    }
+  },
+  // 6. Israel–Lebanon (Shattered shops, power lines & quiet grief)
+  {
+    topic: 'Behind Israel and Lebanon security alerts sit bakers and elders counting ruined stone walls',
+    subtopic: 'Small shops and town water lines broken across Lebanon conflict zones',
+    category: 'WAR_ISRAEL_LEBANON',
+    genreId: 'WAR_ISRAEL_LEBANON',
+    mainSubject: 'Everyday shopkeepers and elders facing slow rebuilding along the Blue Line',
+    specificEventOrIssue: 'Tens of thousands of damaged homes and broken village power grids',
+    centralArgument: 'Military tension keeps repair crews and power engineers out of border towns, leaving civilians bearing silent financial ruin',
+    analyticalAngle: 'Security buffer zones creating permanent economic pause for town families',
+    importantStatistics: ['thousands of damaged homes', 'broken village power'],
+    keywords: ['Israel', 'Lebanon', 'Hezbollah', 'shops', 'power', 'homes'],
+    english: {
+      text: 'Behind every security alert between Israel and Hezbollah sit bakers and elders counting ruined walls.\n\nAcross border towns, broken water pipes, damaged homes, and missing power keep small shops closed even far from frontline hills. Families who spent forty years building simple stone houses now live off shared loans with no clear date to go back safely.\n\nWhy do talks measure border lines first and leave rebuilding ordinary homes for last?'
+    }
+  },
+  // 7. Myanmar civil war (Military vs resistance groups, 3.5M fleeing)
+  {
+    topic: 'Myanmar military airstrikes keep 3.5 million fleeing even as resistance groups hold roads',
+    subtopic: 'Myanmar civil war air power vs resistance road control trapping rural families',
+    category: 'WAR_MYANMAR_CIVIL_WAR',
+    genreId: 'WAR_MYANMAR_CIVIL_WAR',
+    mainSubject: 'Myanmar junta air raids vs resistance territorial gains displacing villagers',
+    specificEventOrIssue: 'Over 3.5 million internally displaced across Myanmar combat zones',
+    centralArgument: 'When the army loses ground highways to resistance fighters, it answers with jet strikes on towns, forcing families into forest shelters',
+    analyticalAngle: 'Ground losses triggering heavier air strikes against civilian towns',
+    importantStatistics: ['over 3.5 million displaced', 'blocked rice highways'],
+    keywords: ['Myanmar', 'military', 'resistance', 'airstrikes', 'villagers', 'rice'],
+    english: {
+      text: 'Myanmar military jets bomb rural towns harder whenever resistance groups win control over local roads.\n\nOver 3.5 million people now live outside their homes, sleeping beside forest trenches while broken bridges stop rice and fever pills from reaching villages. Parents teach children to listen for plane engines during school lessons under bamboo roofs.\n\nHow long can children keep learning inside mud shelters while jets circle overhead?'
+    },
+    romanUrdu: {
+      text: 'Myanmar mein jab muzahimati giroh sarakon par qabza kartay hain toh fauj gaaon par hawai hamlay tez kar deti hai.\n\nSaaray teen million se zyada log ghar chhor kar jangalon aur kachay thikanon mein sonay par majboor hain kyunkay tootay pul chawal aur bukhar ki dawai bhi rok detay hain. Maan baap bachon ko jahaaz ki awaz sun kar chhupnay ke tareeqay sikha rahay hain.\n\nAasman se girte bamon ke neechay bachay kitni der mitti ke thikanon mein parh saktay hain?'
+    },
+    plainUrdu: {
+      text: 'میانمار میں جب مزاحمتی گروہ سڑکوں کا کنٹرول سنبھالتے ہیں تو فوج دیہی بستیوں پر فضائی حملے مزید تیز کر دیتی ہے۔\n\nساڑھے تین ملین سے زیادہ لوگ گھر چھوڑ کر جنگلوں میں پناہ لینے پر مجبور ہیں اور ٹوٹے پلوں کی وجہ سے چاول اور بخار کی دوا بھی نہیں پہنچتی۔ والدین بچوں کو بانس کی چھتوں تلے جہاز کی آواز سن کر چھپنے کی مشق کراتے ہیں۔\n\nآسمان سے برستے بموں کے سائے میں معصوم بچے مٹی کے خیموں میں کب تک پڑھ سکیں گے؟'
+    }
+  },
+  // 8. Myanmar civil war (Forced army drafts emptying towns)
+  {
+    topic: 'Forced army drafts push young Myanmar workers onto forest paths away from aging parents',
+    subtopic: 'Conscription and road collapse splitting families across Myanmar',
+    category: 'WAR_MYANMAR_CIVIL_WAR',
+    genreId: 'WAR_MYANMAR_CIVIL_WAR',
+    mainSubject: 'Myanmar youth fleeing military draft amid civil war',
+    specificEventOrIssue: 'Half the country pushed toward poverty as youth leave work towns',
+    centralArgument: 'Desperate troop shortages drive forced military drafts that empty farms and shops of young earners overnight',
+    analyticalAngle: 'Troop draft policies accelerating economic collapse in Myanmar towns',
+    importantStatistics: ['half population in poverty', 'nighttime border flight'],
+    keywords: ['Myanmar', 'military', 'resistance', 'youth', 'draft', 'parents'],
+    english: {
+      text: 'Forced army drafts now push young Myanmar workers out of family homes under cover of dark.\n\nTo plug front-line troop losses against resistance fighters, soldiers knock on village doors taking teenagers while elders beg for time. Half the country faces steep poverty as bright students and mechanics leave empty shops behind just to avoid holding a rifle.\n\nWhat kind of future stays left when a war scares every young builder out of the country?'
+    }
+  },
+  // 9. DR Congo conflict (Renewed rebel fighting & 7M displaced)
+  {
+    topic: 'Renewed DR Congo fighting pushes 7 million people into muddy eastern plastic camps',
+    subtopic: 'Government vs rebel M23 clashes overwhelming camps around Goma and Kivu',
+    category: 'WAR_DR_CONGO',
+    genreId: 'WAR_DR_CONGO',
+    mainSubject: 'Eastern DR Congo rebel advances displacing millions of families',
+    specificEventOrIssue: 'Over 7 million displaced inside DR Congo with crowded rain camps',
+    centralArgument: 'Weak army control and shifting rebel alliances around busy trade towns push millions repeatedly from camp to camp with scarce water or safety',
+    analyticalAngle: 'Repeating displacement cycles trapped around eastern trade roads',
+    importantStatistics: ['over 7 million displaced', 'muddy camp shelters'],
+    keywords: ['DR Congo', 'Congo', 'rebel', 'M23', 'camps', 'Goma'],
+    english: {
+      text: 'Renewed fighting between DR Congo forces and rebel groups left over 7 million people homeless.\n\nFamilies around Goma walk for days carrying cooking pots in heavy rain, crowding under thin plastic sheets where clean water runs low fast. Each fresh rebel advance pushes the exact same mothers out of one camp and straight into another crowded hillside.\n\nWhy does one of Africa largest wars leave millions fleeing the same roads year after year?'
+    },
+    romanUrdu: {
+      text: 'DR Congo mein sarkari fauj aur baghi girohon ki nayi larai ne 7 million se zyada logon ko be-ghar kar diya hai.\n\nGoma ke aas paas khandan barish mein bartan utha kar dinon tak paidal chaltay hain aur phati plastic ke neechay saaf pani ko tarastay hain. Har nayi jharap unhi maaon ko aik bharay camp se nikal kar doosray kachay camp mein dhakel deti hai.\n\nDunya ki itni bari jang mein lakhon log har saal wahi sarakain kyon chhor kar bhaagtay hain?'
+    },
+    plainUrdu: {
+      text: 'جمہوریہ کانگو میں سرکاری فوج اور باغی گروہوں کی نئی لڑائی نے سات ملین سے زیادہ عام لوگوں کو بے گھر کر دیا ہے۔\n\nگوما کے گرد خاندان تیز بارش میں برتن اور بستر اٹھائے کئی دن پیدل چلتے ہیں اور پھٹی پلاسٹک کی چھت تلے صاف پانی کو ترستے ہیں۔ ہر نئی جھڑپ انہی ماؤں اور معصوم بچوں کو ایک بھرے کیمپ سے نکال کر دوسرے کیمپ کی طرف دھکیل دیتی ہے۔\n\nاتنی بڑی جنگ میں لاکھوں خاندان سال بہ سال انہی سڑکوں پر در بدر کیوں بھٹک رہے ہیں؟'
+    }
+  },
+  // 10. DR Congo conflict (Coltan & phones vs miner families)
+  {
+    topic: 'Smartphones worldwide run on DR Congo minerals while miners dig beside active rebel lines',
+    subtopic: 'Coltan and cobalt mines funding armed clashes beside displaced Congolese families',
+    category: 'WAR_DR_CONGO',
+    genreId: 'WAR_DR_CONGO',
+    mainSubject: 'Global phone mineral demand meeting DR Congo rebel taxation and poverty',
+    specificEventOrIssue: 'Critical battery and phone metals mined near Kivu combat zones',
+    centralArgument: 'Armed groups tax mineral roads to buy fresh weapons while poor diggers crawl into wet shafts just to buy school shoes and cornmeal',
+    analyticalAngle: 'Hidden link between global phone metals and eastern Congo fighting',
+    importantStatistics: ['critical phone metals', 'tiny daily miner pay'],
+    keywords: ['DR Congo', 'Congo', 'coltan', 'cobalt', 'miners', 'rebel'],
+    english: {
+      text: 'Smartphones worldwide run on DR Congo minerals while local miners dig beside active rebel lines.\n\nRival armed groups tax dirt mineral trucks in eastern hills to buy rifles, turning rich hills into endless fighting zones around Kivu. Fathers crawl down wet shafts for tiny daily cash to feed children while world tech firms cash billions cleanly far away.\n\nHow long can modern phones shine while the families digging their metals live beside gunfire?'
+    }
+  },
+  // 11. Ethiopia–Tigray (Renewed tensions leaving 1M+ stranded)
+  {
+    topic: 'Renewed Ethiopia and Tigray clashes freeze return plans for over a million waiting families',
+    subtopic: 'Federal vs Tigrayan tension stalling peace promises and home returns',
+    category: 'WAR_ETHIOPIA_TIGRAY',
+    genreId: 'WAR_ETHIOPIA_TIGRAY',
+    mainSubject: 'Renewed hostilities between federal and Tigrayan forces trapping displaced people',
+    specificEventOrIssue: 'Over 1 million displaced still waiting outside home villages amid new tension',
+    centralArgument: 'Disputed border land and stalled fighter disarmament let fresh clashes spark before burned villages and schools ever reopened',
+    analyticalAngle: 'Fragile truce unraveling before displaced citizens reach home',
+    importantStatistics: ['over 1 million waiting', 'stalled peace steps'],
+    keywords: ['Ethiopia', 'Tigray', 'Tigrayan', 'federal', 'truce', 'hostilities'],
+    english: {
+      text: 'Renewed tensions between Ethiopia federal forces and Tigrayan fighters keep over a million families stuck away from home.\n\nPeace papers promised clean roads and safe returns, yet unpaid teachers and disputed farmland leave armed groups glaring across hills again. Families in tin school shelters watch planting rains pass while fearing another full storm of gunfire.\n\nWhy are ordinary Ethiopian families always last to feel safety after leaders sign truce papers?'
+    },
+    romanUrdu: {
+      text: 'Ethiopia ki markazi fauj aur Tigray ke darmiyan taza kashidagi ne 10 lakh se zyada logon ki ghar wapsi rok di hai.\n\nAman ke kaghzat mein saaf sarakon ka wada tha magar zameen ke jhagrron aur ruki tankhwahon se phir hathyar tanay huay hain. School ki chhaton mein rehnay walay ghar barish ka mausam guzarta dekh kar nayi jang se dartay hain.\n\nJab baray leader aman par dastakhat kar dain toh bhi aam logon ko sukoon sab se aakhir mein kyon milta hai?'
+    },
+    plainUrdu: {
+      text: 'ایتھوپیا کی وفاقی فوج اور تیگرائی قوتوں کے درمیان تازہ کشیدگی نے دس لاکھ سے زیادہ خاندانوں کی گھر واپسی روک دی ہے۔\n\nامن معاہدوں میں کھلی سڑکوں کا وعدہ کیا گیا تھا مگر زمین کے تنازعات اور بند تنخواہوں کے باعث بندوقیں پھر تنی ہوئی ہیں۔ اسکولوں کے عارضی کیمپوں میں مقیم لوگ بارشوں کا موسم گزرتا دیکھ کر نئی جنگ سے خوفزدہ ہیں۔\n\nجب رہنما امن کاغذات پر دستخط کر بھی دیں تب بھی عام شہریوں کو تحفظ سب سے آخر میں کیوں ملتا ہے؟'
+    }
+  },
+  // 12. Ethiopia–Tigray (Silent clinic shortages & forgotten scars)
+  {
+    topic: 'Quiet medicine shortages hurt Ethiopian mothers long after global cameras leave Tigray',
+    subtopic: 'Post-war clinic gaps and renewed hostilities draining northern family savings',
+    category: 'WAR_ETHIOPIA_TIGRAY',
+    genreId: 'WAR_ETHIOPIA_TIGRAY',
+    mainSubject: 'Broken local clinics and grain shortages during renewed Ethiopia–Tigray strife',
+    specificEventOrIssue: 'Millions needing food and medicine aid across disrupted northern roads',
+    centralArgument: 'Disrupted banks and checkpoint delays strip clinics of basic malaria and birth kits just as renewed hostilities block fresh aid convoys',
+    analyticalAngle: 'Hidden lingering war pain when media attention shifts elsewhere',
+    importantStatistics: ['millions needing food aid', 'blocked northern roads'],
+    keywords: ['Ethiopia', 'Tigray', 'clinics', 'mothers', 'food', 'peace'],
+    english: {
+      text: 'Quiet medicine shortages hurt Ethiopian mothers long after global television crews leave Tigray.\n\nBroken clinics and blocked northern banks leave small towns without malaria pills or clean bandages while renewed clashes stall aid trucks on mountain roads. Grandmothers sell single goats and borrow grain from neighbors just to keep hungry kids standing through the week.\n\nWhat happens to forgotten war survivors when world news moves on before food arrives?'
+    }
+  },
+  // 13. Pakistan–Afghanistan (Border clashes shutting Torkham & Chaman)
+  {
+    topic: 'Pakistan and Afghanistan border clashes shut gates and strand sick travelers and fruit trucks',
+    subtopic: 'Torkham and Chaman security closures halting trade and medical travel',
+    category: 'WAR_PAKISTAN_AFGHANISTAN',
+    genreId: 'WAR_PAKISTAN_AFGHANISTAN',
+    mainSubject: 'Cross-border clashes closing frontier gates for workers and patients',
+    specificEventOrIssue: 'Thousands of cargo trucks and travelers stranded during border security shutdowns',
+    centralArgument: 'Cross-border militant attacks trigger gate closures between security forces, freezing daily trade and medical trips for connected border families',
+    analyticalAngle: 'Security gate closures hitting poor porters and patients on both sides',
+    importantStatistics: ['thousands of stuck trucks', 'rotting fruit crates'],
+    keywords: ['Pakistan', 'Afghanistan', 'border', 'Torkham', 'Chaman', 'trucks'],
+    english: {
+      text: 'Border clashes between Pakistan and Afghanistan shut busy crossing gates and leave sick patients stuck outside.\n\nEach round of security tension at Torkham or Chaman halts thousands of cargo trucks, rotting crates of fresh grapes and tomatoes under desert sun. Poor daily porters lose bread money overnight while old patients wait in dust trying to reach city clinics.\n\nHow do border towns survive when cross-border security gates keep snapping shut without warning?'
+    },
+    romanUrdu: {
+      text: 'Pakistan aur Afghanistan ki sarhad par jharpon se baray darwazay band ho jatay hain aur mareez bahar phans jatay hain.\n\nTorkham ya Chaman band honay par hazaron tijarti truck dhoop mein kharay rehtay hain aur taaza angoor aur tamatar gal jatay hain. Ghareeb mazdooron ki roz ki kamai foran ruk jati hai aur boorhay mareez shehar ke hospital pohnchnay ka intezar kartay hain.\n\nJab sarhadi darwazay achanak band hon toh dono taraf ke ghareeb qasbay kaisay guzara karain?'
+    },
+    plainUrdu: {
+      text: 'پاکستان اور افغانستان کی سرحد پر جھڑپوں کے باعث گزرگاہیں بند ہو جاتی ہیں اور بیمار مسافر باہر پھنس جاتے ہیں۔\n\nتورخم یا چمن بند ہونے پر ہزاروں مال بردار ٹرک دھوپ میں کھڑے رہتے ہیں اور تازہ پھل و سبزیاں خراب ہو جاتی ہیں۔ غریب مزدوروں کی یومیہ مزدوری فوراً رک جاتی ہے اور بزرگ مریض علاج کے لیے راستہ کھلنے کا انتظار کرتے رہتے ہیں۔\n\nجب سرحدی گزرگاہیں بار بار بند ہوں تو دونوں طرف کے غریب قصبے روزگار کیسے چلائیں؟'
+    }
+  },
+  // 14. Pakistan–Afghanistan (Frontier towns between militant raids and curfews)
+  {
+    topic: 'Cross-border militant raids force frontier families into curfews and quiet shop shutdowns',
+    subtopic: 'Frontier security operations and militant tensions along Pakistan–Afghanistan valleys',
+    category: 'WAR_PAKISTAN_AFGHANISTAN',
+    genreId: 'WAR_PAKISTAN_AFGHANISTAN',
+    mainSubject: 'Ordinary families caught between militant raids and border security operations',
+    specificEventOrIssue: 'Recurring border skirmishes, curfews, and phone blackouts in frontier towns',
+    centralArgument: 'Militant hideouts across rough mountain valleys trigger heavy security operations and internet cuts that squeeze small local shops and students',
+    analyticalAngle: 'Human daily cost inside frontier security operations and blackouts',
+    importantStatistics: ['hundreds of border skirmishes', 'curfews and blackouts'],
+    keywords: ['Pakistan', 'Afghanistan', 'border', 'militant', 'security', 'curfew'],
+    english: {
+      text: 'Cross-border militant raids keep frontier families living between sudden curfews and shuttered markets.\n\nArmed fighters slip through steep mountain passes between Afghanistan and Pakistan, forcing border troops into long sweeps and mobile signal cuts. Small bakers, taxi drivers, and school children lose days of work and quiet sleep every time night gunfire echoes across valley hills.\n\nWho measures the quiet weariness of border towns caught year after year in security crossfire?'
+    }
+  }
+];
+
+function generateGlobalWarsFallback(category = 'GLOBAL_WARS', subtopic = '', excludedTopic = '', avoidList = [], preferredTrend = null) {
+  const cleanExcluded = String(excludedTopic || '').toLowerCase().trim();
+  const avoidCombined = avoidList.map(a => String(a).toLowerCase());
+
+  const formatCandidate = (item, assignedCat) => ({
+    topic: item.topic,
+    subtopic: item.subtopic || subtopic || item.topic,
+    category: assignedCat || item.category || 'GLOBAL_WARS',
+    genreId: assignedCat || item.genreId || 'GLOBAL_WARS',
+    mainSubject: item.mainSubject,
+    specificEventOrIssue: item.specificEventOrIssue,
+    centralArgument: item.centralArgument,
+    analyticalAngle: item.analyticalAngle,
+    importantStatistics: item.importantStatistics,
+    keywords: item.keywords,
+    english: formatEntry(item.english.text),
+    romanUrdu: item.romanUrdu ? formatEntry(item.romanUrdu.text) : null,
+    plainUrdu: item.plainUrdu ? formatEntry(item.plainUrdu.text) : null
+  });
+
+  const isCandidateEligible = (item) => {
+    const isExcluded = cleanExcluded && (
+      item.topic.toLowerCase().trim() === cleanExcluded ||
+      (item.subtopic && item.subtopic.toLowerCase().trim() === cleanExcluded)
+    );
+    if (isExcluded) return false;
+
+    if (avoidCombined.some(a => a.includes(item.topic.toLowerCase()) || (item.subtopic && a.includes(item.subtopic.toLowerCase())))) {
+      return false;
+    }
+
+    if (historyStore.hasSeenTopic(item.topic)) return false;
+
+    const itemHash = computeNormalizedHash(item.english.text).toLowerCase();
+    if (historyStore.inFlightLocks && historyStore.inFlightLocks.has(itemHash)) {
+      return false;
+    }
+
+    if (checkSimpleEnglish(item.english.text)) return false;
+
+    const formattedLen = formatEntry(item.english.text).charCount;
+    if (formattedLen < MIN_CHARACTERS || formattedLen > TARGET_MAX_CHARACTERS) {
+      return false;
+    }
+
+    const dupCheck = historyStore.isDuplicateOrSimilar(item.english.text, item.topic, item);
+    if (dupCheck.isDuplicate) return false;
+
+    return true;
+  };
+
+  const bankLen = GLOBAL_WARS_BANK.length;
+  const startIdx = historyStore.posts.length === 0 ? 0 : (historyStore.posts.length % bankLen);
+  const rotatedBank = [
+    ...GLOBAL_WARS_BANK.slice(startIdx),
+    ...GLOBAL_WARS_BANK.slice(0, startIdx)
+  ];
+
+  // Match preferredTrend by warCategory / category first so all 7 wars rotate cleanly
+  const targetWarCat = preferredTrend?.warCategory || (String(preferredTrend?.category || '').startsWith('WAR_') ? preferredTrend.category : '');
+  if (targetWarCat) {
+    const categoryMatch = rotatedBank.find(item => item.category === targetWarCat && isCandidateEligible(item));
+    if (categoryMatch) {
+      return formatCandidate(categoryMatch, preferredTrend?.category || categoryMatch.category);
+    }
+  }
+
+  if (preferredTrend?.topic) {
+    const lowerSeed = String(preferredTrend.topic).toLowerCase();
+    const keywordMatch = rotatedBank.find(item =>
+      isCandidateEligible(item) &&
+      Array.isArray(item.keywords) &&
+      item.keywords.some(kw => kw.length >= 4 && lowerSeed.includes(kw.toLowerCase()))
+    );
+    if (keywordMatch) {
+      return formatCandidate(keywordMatch, preferredTrend.category || keywordMatch.category);
+    }
+  }
+
+  for (const item of rotatedBank) {
+    if (isCandidateEligible(item)) {
+      return formatCandidate(item, preferredTrend?.category || item.category || category);
+    }
+  }
+
+  const nonExcluded = rotatedBank.find(item => {
+    const isExcl = cleanExcluded && item.topic.toLowerCase().trim() === cleanExcluded;
+    const h = computeNormalizedHash(item.english.text).toLowerCase();
+    const isLocked = historyStore.inFlightLocks && historyStore.inFlightLocks.has(h);
+    return !isExcl && !isLocked;
+  }) || rotatedBank[0];
+
+  return formatCandidate(nonExcluded, preferredTrend?.category || nonExcluded.category || 'GLOBAL_WARS');
+}
+
 const AI_TREND_BANK = [
   {
     subtopic: 'Why 95% AI agent accuracy collapses to 36% over a 20-step workflow',
@@ -964,12 +1760,16 @@ async function callWithSimplify(callFn, prompt, ...args) {
    UP TO 5 ATTEMPTS WITH STRICT CONTENT-LEVEL UNIQUE CHECKS
 ========================================================= */
 
-export async function generateEnglishPost(customTopic = '', excludedTopic = '', excludedContext = null, isUserForcedTopic = false) {
+export async function generateEnglishPost(customTopic = '', excludedTopic = '', excludedContext = null, isUserForcedTopic = false, options = {}) {
   const geminiKey = process.env.GEMINI_API_KEY;
   const cfToken = process.env.CLOUDFLARE_API_TOKEN || config.cloudflareApiToken;
   const cfAccountId = process.env.CLOUDFLARE_ACCOUNT_ID || config.cloudflareAccountId;
   const xaiKey = process.env.GROK_API_KEY || process.env.XAI_API_KEY;
   const groqKey = process.env.GROQ_API_KEY;
+
+  const activeFocusMode = botSettings.normalizeFocusMode(options?.focusMode) || botSettings.getFocusMode();
+  const isUsChinaModeDefault = activeFocusMode === FOCUS_MODES.US_CHINA_WAR;
+  const isGlobalWarsModeDefault = activeFocusMode === FOCUS_MODES.GLOBAL_WARS;
 
   const cleanExcluded = String(excludedTopic || '').toLowerCase().trim();
 
@@ -1008,7 +1808,9 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
   }
   const allUsedTopics = Array.from(new Set([...recordedTopics, ...mongoTopics]));
 
-  const chosenCategory = isUserForcedTopic ? 'CUSTOM_TOPIC' : 'TRENDING';
+  const chosenCategory = isUserForcedTopic
+    ? 'CUSTOM_TOPIC'
+    : (isGlobalWarsModeDefault ? 'GLOBAL_WARS' : (isUsChinaModeDefault ? 'US_CHINA_WAR' : 'TRENDING'));
 
   // Fetch India live facts lazily (only when an India-focused topic is active)
   let cachedLiveSnapshot = null;
@@ -1020,6 +1822,34 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
       return formatFactsBrief(topicStr, cachedLiveSnapshot);
     } catch (e) {
       console.warn(`[Pipeline] Live India data integration fallback: ${e.message}`);
+      return '';
+    }
+  };
+
+  // Fetch US–China live facts lazily (only when US_CHINA_WAR mode is active)
+  let cachedUsChinaSnapshot = null;
+  const getUsChinaFactsOnce = async (topicStr) => {
+    try {
+      if (!cachedUsChinaSnapshot) {
+        cachedUsChinaSnapshot = await getLiveUsChinaFactsSnapshot();
+      }
+      return formatUsChinaFactsBrief(topicStr, cachedUsChinaSnapshot);
+    } catch (e) {
+      console.warn(`[Pipeline] Live US–China data integration fallback: ${e.message}`);
+      return '';
+    }
+  };
+
+  // Fetch Global Ongoing Wars conflict-monitoring data lazily (only when GLOBAL_WARS mode is active)
+  let cachedGlobalWarsSnapshot = null;
+  const getGlobalWarsFactsOnce = async (topicStr) => {
+    try {
+      if (!cachedGlobalWarsSnapshot) {
+        cachedGlobalWarsSnapshot = await getLiveGlobalWarsSnapshot();
+      }
+      return formatGlobalWarsFactsBrief(topicStr, cachedGlobalWarsSnapshot);
+    } catch (e) {
+      console.warn(`[Pipeline] Live Global Wars data integration fallback: ${e.message}`);
       return '';
     }
   };
@@ -1062,7 +1892,7 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
           const candidateTrend = await pickUnusedTrendingTopic(
             allUsedTopics,
             attempt > 2 && pickTry === 0,
-            { avoidTopics: sessionAvoidTopics, attempt: attempt + pickTry }
+            { avoidTopics: sessionAvoidTopics, attempt: attempt + pickTry, focusMode: activeFocusMode }
           );
           const candidateSeedKey = `seed:${normalizeText(candidateTrend.topic)}`;
           if (historyStore.acquireLock(candidateSeedKey)) {
@@ -1076,12 +1906,22 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
           }
         } catch (e) {
           console.warn(`[Pipeline] Topic fetch failed: ${e.message}. Using fallback.`);
-          chosenTopic = customTopic.trim() || 'Young Indians finish college and still cannot find steady jobs';
+          chosenTopic = customTopic.trim() || (
+            isGlobalWarsModeDefault
+              ? 'Sudan Army and RSF fighting turned the nation farm belt into empty hunger camps'
+              : (isUsChinaModeDefault
+                  ? 'One tiny island makes over 90% of advanced chips inside US jets and AI tools'
+                  : 'Young Indians finish college and still cannot find steady jobs')
+          );
           break;
         }
       }
       if (!pickedTrend && !chosenTopic) {
-        chosenTopic = 'Global tech and economic shifts reshaping everyday work';
+        chosenTopic = isGlobalWarsModeDefault
+          ? 'Sudan Army and RSF fighting turned the nation farm belt into empty hunger camps'
+          : (isUsChinaModeDefault
+              ? 'One tiny island makes over 90% of advanced chips inside US jets and AI tools'
+              : 'Global tech and economic shifts reshaping everyday work');
       }
     }
 
@@ -1089,22 +1929,37 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
     lastPickedTrend = pickedTrend;
 
     try {
+      const isGlobalWarsTrend = !isForcedCustom && (
+        isGlobalWarsModeDefault ||
+        pickedTrend?.isGlobalWarsTopic === true ||
+        String(pickedTrend?.category || '').startsWith('WAR_') ||
+        pickedTrend?.category === 'GLOBAL_WARS_DATA'
+      );
+      const isUsChinaTrend = !isForcedCustom && !isGlobalWarsTrend && (
+        isUsChinaModeDefault ||
+        pickedTrend?.isUsChinaWarTopic === true ||
+        String(pickedTrend?.category || '').startsWith('US_CHINA_')
+      );
       const isIndiaTrend = isForcedCustom
         ? !isForcedNeutralMode
-        : Boolean(
+        : (!isUsChinaTrend && !isGlobalWarsTrend && Boolean(
             pickedTrend?.isIndiaTopic === true ||
             topicExplicitlyMentionsIndia(chosenTopic) ||
             String(pickedTrend?.source || '').includes('india')
-          );
-      const isNeutralMode = isForcedCustom ? isForcedNeutralMode : !isIndiaTrend;
+          ));
+      const isNeutralMode = isForcedCustom ? isForcedNeutralMode : (!isIndiaTrend && !isUsChinaTrend && !isGlobalWarsTrend);
 
       let liveFactsBrief = '';
       let customTrendItems = forcedTrendItems;
       let liveTrendsBrief = forcedTrendsBrief;
 
-      if (!isForcedCustom && isNeutralMode && chosenTopic) {
+      if (isGlobalWarsTrend && chosenTopic) {
+        liveFactsBrief = await getGlobalWarsFactsOnce(chosenTopic);
+      } else if (isUsChinaTrend && chosenTopic) {
+        liveFactsBrief = await getUsChinaFactsOnce(chosenTopic);
+      } else if (!isForcedCustom && isNeutralMode && chosenTopic) {
         liveTrendsBrief = trendContext ? `- ${trendContext}` : '';
-      } else if (!isNeutralMode && chosenTopic) {
+      } else if (isIndiaTrend && chosenTopic) {
         liveFactsBrief = await getIndiaFactsOnce(chosenTopic);
       }
 
@@ -1113,15 +1968,42 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
         : chosenTopic;
 
       let prompt = '';
+      let activeSystemPrompt = DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT;
+      let polishMode = 'INDIA';
+
       if (isForcedCustom) {
         prompt = createCustomTopicPrompt(attemptTopic, avoidList, liveFactsBrief, liveTrendsBrief);
+        activeSystemPrompt = isNeutralMode ? CUSTOM_TOPIC_SYSTEM_PROMPT : DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT;
+        polishMode = isNeutralMode ? 'CUSTOM_NEUTRAL' : 'INDIA';
+      } else if (isGlobalWarsTrend) {
+        prompt = createGlobalWarsPostPrompt(attemptTopic, trendContext, avoidList, liveFactsBrief);
+        activeSystemPrompt = GLOBAL_WARS_SYSTEM_PROMPT;
+        polishMode = 'GLOBAL_WARS';
+      } else if (isUsChinaTrend) {
+        prompt = createUsChinaWarPostPrompt(attemptTopic, trendContext, avoidList, liveFactsBrief);
+        activeSystemPrompt = US_CHINA_WAR_SYSTEM_PROMPT;
+        polishMode = 'US_CHINA_WAR';
       } else if (isIndiaTrend) {
         prompt = createTrendingPostPrompt(attemptTopic, trendContext, avoidList, liveFactsBrief);
+        activeSystemPrompt = DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT;
+        polishMode = 'INDIA';
       } else {
         prompt = createDailyTrendPostPrompt(attemptTopic, trendContext, avoidList, liveTrendsBrief);
+        activeSystemPrompt = CUSTOM_TOPIC_SYSTEM_PROMPT;
+        polishMode = 'CUSTOM_NEUTRAL';
       }
 
-      const activeSystemPrompt = isNeutralMode ? CUSTOM_TOPIC_SYSTEM_PROMPT : DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT;
+      const isPakAfghanWarTopic = isGlobalWarsTrend && (
+        pickedTrend?.category === 'WAR_PAKISTAN_AFGHANISTAN' ||
+        pickedTrend?.warCategory === 'WAR_PAKISTAN_AFGHANISTAN' ||
+        /\b(pakistan|afghanistan|torkham|chaman)\b/i.test(chosenTopic)
+      );
+      const disallowUnrelatedIndiaPakistan = isNeutralMode || isUsChinaTrend || (isGlobalWarsTrend && !isPakAfghanWarTopic);
+      const disallowUnrelatedIndiaOnly = isGlobalWarsTrend && isPakAfghanWarTopic;
+
+      const hasOffTopicCountryDrift = (text = '') =>
+        (disallowUnrelatedIndiaPakistan && OFF_TOPIC_COUNTRY_REGEX.test(text)) ||
+        (disallowUnrelatedIndiaOnly && INDIA_MENTION_REGEX.test(text));
 
       let candidate = null;
       let providerName = '';
@@ -1129,19 +2011,24 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
       /* ---------------- TIER 1. CLOUDFLARE WORKERS AI (PRIMARY + 2-PASS POLISH/EXPAND) ---------------- */
       if (cfToken && cfAccountId && !candidate) {
         try {
-          console.log(`[Cloudflare AI] Generating post for ${isNeutralMode ? (isForcedCustom ? 'custom topic trends' : 'daily global trend') : 'India reality trend'}: "${chosenTopic}"...`);
+          const modeDesc = isGlobalWarsTrend
+            ? 'ongoing global war update'
+            : (isUsChinaTrend
+                ? 'US–China war trend'
+                : (isNeutralMode ? (isForcedCustom ? 'custom topic trends' : 'daily global trend') : 'India reality trend'));
+          console.log(`[Cloudflare AI] Generating post for ${modeDesc}: "${chosenTopic}"...`);
           const res = await callWithSimplify(callCloudflareAI, prompt, null, activeSystemPrompt);
           let validated = validateAIResponse(res, chosenTopic, chosenCategory, '', 120);
 
           const audit = auditDraftForSimplification(validated.english.text);
-          const offTopicCountryDrift = isNeutralMode && OFF_TOPIC_COUNTRY_REGEX.test(validated.english.text);
+          const offTopicCountryDrift = hasOffTopicCountryDrift(validated.english.text);
           if (audit.needsPolish || validated.english.charCount < MIN_CHARACTERS || offTopicCountryDrift) {
             console.log(`[Cloudflare AI] Pass 2 polish triggered (${[...audit.reasons, ...(offTopicCountryDrift ? ['off_topic_country_mention'] : [])].join(', ')})...`);
             try {
               const polished = await polishWithCloudflareAI(
                 validated,
                 isNeutralMode ? (liveTrendsBrief || liveFactsBrief) : liveFactsBrief,
-                isNeutralMode
+                polishMode
               );
               if (polished) {
                 validated = polished;
@@ -1154,19 +2041,23 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
           if (validated.english.charCount < MIN_CHARACTERS) {
             throw new Error(`Cloudflare AI post still under ${MIN_CHARACTERS} chars (${validated.english.charCount} chars)`);
           }
-          if (!isNeutralMode && hasSelfAnnouncingLocationCliche(validated.english.text)) {
+          if (hasSelfAnnouncingLocationCliche(validated.english.text)) {
             throw new Error(`Cloudflare AI post still contains banned self-announcing location cliché`);
           }
-          if (isNeutralMode && OFF_TOPIC_COUNTRY_REGEX.test(validated.english.text)) {
-            throw new Error(`Cloudflare AI trend post mentioned India/Pakistan off-topic`);
+          if (hasOffTopicCountryDrift(validated.english.text)) {
+            throw new Error(`Cloudflare AI post mentioned unrelated India/Pakistan off-topic`);
           }
 
           candidate = validated;
-          providerName = isForcedCustom && isNeutralMode
-            ? 'Cloudflare Workers AI (Custom Topic + Polish)'
-            : (isNeutralMode
-                ? 'Cloudflare Workers AI (Daily Trend + Polish)'
-                : 'Cloudflare Workers AI (Verified India Data + Polish)');
+          providerName = isGlobalWarsTrend
+            ? 'Cloudflare Workers AI (Global Wars Monitor + Human Story + Polish)'
+            : (isUsChinaTrend
+                ? 'Cloudflare Workers AI (US–China War Data + Polish)'
+                : (isForcedCustom && isNeutralMode
+                    ? 'Cloudflare Workers AI (Custom Topic + Polish)'
+                    : (isNeutralMode
+                        ? 'Cloudflare Workers AI (Daily Trend + Polish)'
+                        : 'Cloudflare Workers AI (Verified India Data + Polish)')));
           console.log(`[Cloudflare AI] ✓ Success! (${candidate.english.charCount} chars)`);
         } catch (err) {
           console.warn(`[Cloudflare AI] ${err.message}. Trying next tier...`);
@@ -1178,8 +2069,8 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
         try {
           const res = await callWithSimplify(callGemini, prompt, geminiKey);
           const validated = validateAIResponse(res, chosenTopic, chosenCategory, '');
-          if (isNeutralMode && OFF_TOPIC_COUNTRY_REGEX.test(validated.english.text)) {
-            throw new Error('Gemini output drifted off-topic into India/Pakistan');
+          if (hasOffTopicCountryDrift(validated.english.text)) {
+            throw new Error('Gemini output drifted off-topic into unrelated India/Pakistan');
           }
           candidate = validated;
           providerName = 'Google Gemini Free API';
@@ -1194,8 +2085,8 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
         try {
           const res = await callWithSimplify(callXai, prompt, 'grok-2-latest', activeSystemPrompt);
           const validated = validateAIResponse(res, chosenTopic, chosenCategory, '');
-          if (isNeutralMode && OFF_TOPIC_COUNTRY_REGEX.test(validated.english.text)) {
-            throw new Error('xAI output drifted off-topic into India/Pakistan');
+          if (hasOffTopicCountryDrift(validated.english.text)) {
+            throw new Error('xAI output drifted off-topic into unrelated India/Pakistan');
           }
           candidate = validated;
           providerName = 'xAI Grok API';
@@ -1210,8 +2101,8 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
         try {
           const res = await callWithSimplify(callGroq, prompt, groqKey, activeSystemPrompt);
           const validated = validateAIResponse(res, chosenTopic, chosenCategory, '');
-          if (isNeutralMode && OFF_TOPIC_COUNTRY_REGEX.test(validated.english.text)) {
-            throw new Error('Groq output drifted off-topic into India/Pakistan');
+          if (hasOffTopicCountryDrift(validated.english.text)) {
+            throw new Error('Groq output drifted off-topic into unrelated India/Pakistan');
           }
           candidate = validated;
           providerName = 'Groq Cloud API (Free)';
@@ -1221,14 +2112,22 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
         }
       }
 
-      /* ---------------- TIER 5. FALLBACK (CUSTOM-TOPIC TREND BANK OR DAILY/INDIA BANK) ---------------- */
+      /* ---------------- TIER 5. FALLBACK (CUSTOM / GLOBAL WARS / US-CHINA WAR / INDIA BANK) ---------------- */
       if (!candidate) {
         const fallback = isForcedNeutralMode
           ? buildCustomTopicFallback(chosenTopic, attempt, customTrendItems)
-          : generateDynamicFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend);
+          : (isGlobalWarsModeDefault && !isForcedCustom
+              ? generateGlobalWarsFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)
+              : (isUsChinaModeDefault && !isForcedCustom
+                  ? generateUsChinaWarFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)
+                  : generateDynamicFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)));
         if (fallback) {
           candidate = fallback;
-          providerName = isForcedNeutralMode ? 'Custom Topic Fallback' : 'Engagement Fallback Bank';
+          providerName = isForcedNeutralMode
+            ? 'Custom Topic Fallback'
+            : (isGlobalWarsModeDefault && !isForcedCustom
+                ? 'Global Wars Conflict Monitor Bank'
+                : (isUsChinaModeDefault && !isForcedCustom ? 'US–China War Fallback Bank' : 'Engagement Fallback Bank'));
           console.log(`[Fallback Bank] Serving post for: "${candidate.topic}"`);
         }
       }
@@ -1344,12 +2243,20 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
   // If all retry attempts collided with history, guarantee a fresh post appropriate to the mode
   const guaranteedFallback = isForcedNeutralMode
     ? buildCustomTopicFallback(lastChosenTopic, MAX_ATTEMPTS + 1, forcedTrendItems)
-    : generateDynamicFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend);
+    : (isGlobalWarsModeDefault && !isForcedCustom
+        ? generateGlobalWarsFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)
+        : (isUsChinaModeDefault && !isForcedCustom
+            ? generateUsChinaWarFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)
+            : generateDynamicFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)));
   if (guaranteedFallback) {
     console.log(`[Pipeline] Retries exhausted. Serving guaranteed fresh fallback: "${guaranteedFallback.topic}"`);
     return {
       ...guaranteedFallback,
-      provider: isForcedNeutralMode ? 'Custom Topic Fallback' : 'Engagement Fallback Bank'
+      provider: isForcedNeutralMode
+        ? 'Custom Topic Fallback'
+        : (isGlobalWarsModeDefault && !isForcedCustom
+            ? 'Global Wars Conflict Monitor Bank'
+            : (isUsChinaModeDefault && !isForcedCustom ? 'US–China War Fallback Bank' : 'Engagement Fallback Bank'))
     };
   }
 
@@ -1368,7 +2275,7 @@ export async function generateRomanUrduFromEnglish(englishPost, topic = '') {
   const xaiKey = process.env.GROK_API_KEY || process.env.XAI_API_KEY;
   const groqKey = process.env.GROQ_API_KEY;
 
-  const isIndiaFocused = OFF_TOPIC_COUNTRY_REGEX.test(`${topic} ${englishPost?.text || ''}`);
+  const isIndiaFocused = INDIA_MENTION_REGEX.test(`${topic} ${englishPost?.text || ''}`);
   const translationSystemPrompt = isIndiaFocused ? DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT : CUSTOM_TOPIC_SYSTEM_PROMPT;
 
   const prompt = isIndiaFocused
@@ -1394,7 +2301,7 @@ RULES:
 {
   "text": "Line 1 hook\\n\\nBody paragraph\\n\\nConclusion line"
 }`
-    : `Translate this custom-topic post accurately into natural, conversational Roman Urdu. Stay 100% on the topic of the English post and DO NOT mention India, Indians, or Pakistan.
+    : `Translate this post accurately into natural, conversational Roman Urdu. Stay 100% on the topic of the English post and DO NOT bring in unrelated countries like India or Pakistan.
 
 ENGLISH POST:
 "${englishPost.text}"
@@ -1471,7 +2378,7 @@ RULES:
   }
 
   if (!romanEntry) {
-    const found = FALLBACK_BANK.find(
+    const found = [...FALLBACK_BANK, ...US_CHINA_WAR_BANK, ...GLOBAL_WARS_BANK].find(
       item => item.topic === topic || (item.english && item.english.text === englishPost.text)
     );
     if (found && found.romanUrdu && found.romanUrdu.text) {
@@ -1500,7 +2407,7 @@ export async function generatePlainUrduFromEnglish(englishPost, topic = '') {
   const xaiKey = process.env.GROK_API_KEY || process.env.XAI_API_KEY;
   const groqKey = process.env.GROQ_API_KEY;
 
-  const isIndiaFocused = OFF_TOPIC_COUNTRY_REGEX.test(`${topic} ${englishPost?.text || ''}`);
+  const isIndiaFocused = INDIA_MENTION_REGEX.test(`${topic} ${englishPost?.text || ''}`);
   const translationSystemPrompt = isIndiaFocused ? DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT : CUSTOM_TOPIC_SYSTEM_PROMPT;
 
   const prompt = isIndiaFocused
@@ -1527,7 +2434,7 @@ RULES:
 {
   "text": "اردو ہک لائن\\n\\nاردو باڈی پیراگراف\\n\\nاردو اختتامی لائن"
 }`
-    : `Translate this custom-topic post accurately into simple everyday Urdu script (اردو). Stay 100% on the topic of the English post and DO NOT mention India, Indians, or Pakistan.
+    : `Translate this post accurately into simple everyday Urdu script (اردو). Stay 100% on the topic of the English post and DO NOT bring in unrelated countries like India or Pakistan.
 
 ENGLISH POST:
 "${englishPost.text}"
@@ -1605,7 +2512,7 @@ RULES:
   }
 
   if (!urduEntry) {
-    const found = FALLBACK_BANK.find(
+    const found = [...FALLBACK_BANK, ...US_CHINA_WAR_BANK, ...GLOBAL_WARS_BANK].find(
       item => item.topic === topic || (item.english && item.english.text === englishPost.text)
     );
     if (found && found.plainUrdu && found.plainUrdu.text) {
@@ -1687,14 +2594,25 @@ function safeJsonParse(rawText) {
   }
 }
 
-async function polishWithCloudflareAI(candidate, liveFactsBrief = '', isCustomNeutralMode = false) {
+async function polishWithCloudflareAI(candidate, liveFactsBrief = '', polishModeOrFlag = false) {
+  const resolvedMode = polishModeOrFlag === true
+    ? 'CUSTOM_NEUTRAL'
+    : (polishModeOrFlag === false ? 'INDIA' : String(polishModeOrFlag || 'INDIA'));
+  const isCustomNeutralMode = resolvedMode === 'CUSTOM_NEUTRAL';
+  const isUsChinaMode = resolvedMode === 'US_CHINA_WAR';
+  const isGlobalWarsMode = resolvedMode === 'GLOBAL_WARS';
+
   const currentLen = candidate.english.charCount || candidate.english.text.length;
   const lengthInstruction = currentLen < MIN_CHARACTERS
     ? `CRITICAL LENGTH FIX: The current draft is only ${currentLen} characters, which is TOO SHORT (under the strict ${MIN_CHARACTERS}-character minimum). Expand Paragraph 2 by adding one clear everyday effect sentence in simple words so the final post is strictly between 420 and 560 characters.`
     : `LENGTH: Strictly 400+ characters (420 to 560 characters ideal, NEVER under 400 and NEVER over 600). ZERO hashtags, ZERO emojis, NO labels.`;
 
-  const polishPrompt = isCustomNeutralMode
-    ? `Rewrite this X post so it sounds like a sharp insider revealing a RARELY-KNOWN, CRAZY-TO-HEAR analytical insight inside live trends of "${(candidate.topic || '').replace(/"/g, "'")}" using the simplest everyday words.
+  let polishPrompt = '';
+  let sysPrompt = DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT;
+
+  if (isCustomNeutralMode) {
+    sysPrompt = CUSTOM_TOPIC_SYSTEM_PROMPT;
+    polishPrompt = `Rewrite this X post so it sounds like a sharp insider revealing a RARELY-KNOWN, CRAZY-TO-HEAR analytical insight inside live trends of "${(candidate.topic || '').replace(/"/g, "'")}" using the simplest everyday words.
 
 CURRENT DRAFT (${currentLen} chars):
 "${candidate.english.text}"
@@ -1720,8 +2638,71 @@ Return ONLY valid JSON:
   "subtopic": "${(candidate.subtopic || '').replace(/"/g, "'")}",
   "category": "CUSTOM_TOPIC",
   "text": "Rewritten hook\\n\\nRewritten body\\n\\nRewritten question"
-}`
-    : `Rewrite this X post so it sounds naturally like **a Pakistani talking about Indians** and revealing a RARELY-KNOWN, CRAZY-TO-HEAR analytical paradox in India, using the simplest words.
+}`;
+  } else if (isGlobalWarsMode) {
+    sysPrompt = GLOBAL_WARS_SYSTEM_PROMPT;
+    polishPrompt = `Rewrite this X post about an ongoing war update so it combines sharp analysis with a warm, humanized perspective in the EASIEST possible everyday English.
+
+CURRENT DRAFT (${currentLen} chars):
+"${candidate.english.text}"
+
+VERIFIED CONFLICT MONITORING DATA TO KEEP ACCURATE:
+${liveFactsBrief || '- Keep verified UN, ACLED, UNHCR, or border-monitoring numbers accurate.'}
+
+STRICT REWRITE RULES:
+1. ANALYTICAL + HUMANIZED STORY: Explain BOTH why the war update/blockade keeps going AND show real human families, farmers, mothers, or travelers caught on the ground. Remove any cliché openers like "Sitting in Pakistan" or "From Pakistan".
+2. NOT DRY NEWS BULLETINS: Remove newspaper leads ("According to a new report...", "Today...", "Breaking news...", "Yesterday...").
+3. EASIEST EVERYDAY WORDS: Replace every long or stiff word (infrastructure, disparity, demographic, inflation, macroeconomic, expenditure, deteriorating, exacerbating, proliferation, unprecedented, hostilities) with warm, simple words any 12-year-old understands.
+4. SHORT SENTENCES: 5 to 12 words per sentence.
+5. EXACT 3-PART LAYOUT separated by \\n\\n:
+   Line 1: Warm punchy hook tying the war update to ordinary human life.
+   \\n\\n
+   Paragraph 2: 2-3 short easy sentences with verified numbers + analytical cause + real human impact.
+   \\n\\n
+   Line 3: Short, thoughtful closing question.
+6. ${lengthInstruction}
+
+Return ONLY valid JSON:
+{
+  "topic": "${(candidate.topic || '').replace(/"/g, "'")}",
+  "subtopic": "${(candidate.subtopic || '').replace(/"/g, "'")}",
+  "category": "${candidate.category || 'GLOBAL_WARS'}",
+  "text": "Rewritten hook\\n\\nRewritten body\\n\\nRewritten question"
+}`;
+  } else if (isUsChinaMode) {
+    sysPrompt = US_CHINA_WAR_SYSTEM_PROMPT;
+    polishPrompt = `Rewrite this X post so it exposes a RARELY-KNOWN, CRAZY-TO-HEAR analytical paradox about US–China war, chips, defense math, or supply chains using the simplest everyday words.
+
+CURRENT DRAFT (${currentLen} chars):
+"${candidate.english.text}"
+
+VERIFIED DATA TO KEEP ACCURATE:
+${liveFactsBrief || '- Keep verified US–China defense, chip, mineral, or shipping numbers accurate.'}
+
+STRICT REWRITE RULES:
+1. STAY 100% ON US–CHINA WAR & RIVALRY: Remove any unrelated India/Pakistan mentions or self-announcing clichés like "Sitting in Pakistan" or "From Pakistan". Jump straight into the shocking fact!
+2. NOT OBVIOUS EVERYDAY TALK OR NEWS: Remove obvious surface lines and newspaper phrases ("A report says", "Today", "Yesterday", "Latest news"). Keep one surprising, counter-intuitive analytical truth front and center.
+3. HIDDEN WAR CHOKEPOINT + REAL SHOCK: Explain WHY the hidden bottleneck happens and what shock it causes in battle or daily prices.
+4. SIMPLEST POSSIBLE WORDS: Replace every long or fancy word (like infrastructure, disparity, demographic, inflation, macroeconomic, expenditure, deteriorating, unprecedented) with tiny everyday words a 12-year-old uses.
+5. SHORT SENTENCES: 5 to 12 words per sentence.
+6. EXACT 3-PART LAYOUT separated by \\n\\n:
+   Line 1: Punchy hook sentence jumping straight into a crazy rarely-known US–China war paradox.
+   \\n\\n
+   Paragraph 2: 2-3 simple sentences with the accurate latest number + hidden mechanism + real shock.
+   \\n\\n
+   Line 3: Short, sharp closing question.
+7. ${lengthInstruction}
+
+Return ONLY valid JSON:
+{
+  "topic": "${(candidate.topic || '').replace(/"/g, "'")}",
+  "subtopic": "${(candidate.subtopic || '').replace(/"/g, "'")}",
+  "category": "${candidate.category || 'US_CHINA_WAR'}",
+  "text": "Rewritten hook\\n\\nRewritten body\\n\\nRewritten question"
+}`;
+  } else {
+    sysPrompt = DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT;
+    polishPrompt = `Rewrite this X post so it sounds naturally like **a Pakistani talking about Indians** and revealing a RARELY-KNOWN, CRAZY-TO-HEAR analytical paradox in India, using the simplest words.
 
 CURRENT DRAFT (${currentLen} chars):
 "${candidate.english.text}"
@@ -1750,8 +2731,9 @@ Return ONLY valid JSON:
   "category": "${candidate.category || 'TRENDING'}",
   "text": "Rewritten hook\\n\\nRewritten body\\n\\nRewritten question"
 }`;
+  }
 
-  const polishedRes = await callCloudflareAI(polishPrompt, null, isCustomNeutralMode ? CUSTOM_TOPIC_SYSTEM_PROMPT : DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT);
+  const polishedRes = await callCloudflareAI(polishPrompt, null, sysPrompt);
   return validateAIResponse(polishedRes, candidate.topic, candidate.category, candidate.subtopic, MIN_CHARACTERS);
 }
 
