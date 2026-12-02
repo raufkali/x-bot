@@ -10,7 +10,8 @@ import {
   MUSSAWER_SAFI_EVERGREEN_TOPICS,
   hasWeakFillerOpener,
   classifyMussawerBeat,
-  auditMussawerStyle
+  auditMussawerStyle,
+  parseMussawerRss
 } from '../src/utils/mussawerStyle.js';
 import {
   auditDraftForSimplification,
@@ -21,10 +22,14 @@ import {
   INDIA_EXTENDED_TREND_BANK,
   MUSSAWER_SAFI_BANK,
   formatSafiEntry,
+  cleanWholeWordPhrase,
+  hasPromptInstructionLeakage,
+  splitSentences,
   generateEnglishPost,
   generateRomanUrduFromEnglish,
   generatePlainUrduFromEnglish
 } from '../src/generator/aiService.js';
+import { parseDailyCategoryRss } from '../src/generator/trendFetcher.js';
 import { whatsappWorkflow } from '../src/whatsapp/workflow.js';
 import { startServer } from '../src/whatsapp/server.js';
 import { postScheduler } from '../src/utils/scheduler.js';
@@ -435,3 +440,79 @@ test('WhatsApp Option 4 -> 5, direct "mode safi", Main Menu isolation, and HTTP 
     restoreTestEnv(snap);
   }
 });
+
+test('Regression: RSS feeds strip "- news" and wildlife noise, and fallback synthesis never leaks prompt context or truncates mid-word', async () => {
+  const snap = snapshotTestEnv();
+  try {
+    // 1. RSS cleaning + noise rejection for Mongabay wildlife & trailing "- news"
+    const rssXml = `<rss version="2.0"><channel>
+      <item><title>On India’s islands in the stream, farmers and elephants try to get along - news</title></item>
+      <item><title>Coaching fees in Kota rise steeply while engineering seat odds shrink - news - The Hindu</title></item>
+    </channel></rss>`;
+    const parsed = parseDailyCategoryRss(rssXml, { category: 'INDIA_EDUCATION_MIGRATION', source: 'daily_rss_india_education' });
+    assert.equal(parsed.length, 1, 'Wildlife elephant headline should be filtered out');
+    assert.equal(parsed[0].topic, 'Coaching fees in Kota rise steeply while engineering seat odds shrink');
+    assert.equal(hasPromptInstructionLeakage(parsed[0].context), false, 'RSS context must never embed prompt instructions');
+
+    const safiXml = `<rss version="2.0"><channel>
+      <item><title>Global South capitals push back against climate summit double standards - news</title></item>
+    </channel></rss>`;
+    const parsedSafi = parseMussawerRss(safiXml, { id: 'SAFI_CLIMATE_WEST_HYPOCRISY', label: 'Climate & West Hypocrisy' });
+    assert.equal(parsedSafi.length, 1);
+    assert.equal(parsedSafi[0].topic, 'Global South capitals push back against climate summit double standards');
+    assert.equal(hasPromptInstructionLeakage(parsedSafi[0].context), false);
+
+    // 2. Whole-word phrase truncation & sentence splitting guard
+    const truncatedPhrase = cleanWholeWordPhrase("On India's islands in the stream, farmers and elephants try to get along - news", 52);
+    assert.equal(truncatedPhrase.includes('...'), false);
+    assert.equal(truncatedPhrase.endsWith('alon'), false);
+
+    const splitEllipsis = splitSentences('Some headline phrase... keeps running smoothly.');
+    assert.equal(splitEllipsis.length, 1, 'Mid-sentence ellipsis followed by lowercase must not split across paragraphs');
+
+    // 3. Exhaust ALL 16 curated India banks and force offline synthesis from a long live trend topic
+    botSettings.setFocusMode(FOCUS_MODES.INDIA, 'regression_test');
+    historyStore.posts = [...FALLBACK_BANK, ...INDIA_EXTENDED_TREND_BANK].map((item, idx) => ({
+      id: idx + 1,
+      topic: item.topic,
+      subtopic: item.subtopic,
+      seedTopic: item.topic,
+      englishText: item.english.text,
+      createdAt: new Date().toISOString()
+    }));
+    historyStore.seedTopics = new Set(historyStore.posts.map(p => p.topic.toLowerCase()));
+    historyStore.rebuildIndexes();
+
+    delete process.env.CLOUDFLARE_API_TOKEN;
+    delete process.env.CLOUDFLARE_ACCOUNT_ID;
+    config.cloudflareApiToken = '';
+    config.cloudflareAccountId = '';
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.GROK_API_KEY;
+    delete process.env.XAI_API_KEY;
+    delete process.env.GROQ_API_KEY;
+
+    const synthesized = await generateEnglishPost('', '', null, false, {
+      focusMode: FOCUS_MODES.INDIA,
+      selectedTrend: {
+        topic: 'Indian gig riders face rising fuel bills and harsh loan penalties across crowded metro routes',
+        context: 'Live India daily trend (Mint): Explain the surprising hidden cause and real effect on everyday Indians—never write like a news bulletin.',
+        category: 'INDIA_TECH_SCAMS_GIG',
+        source: 'daily_rss_india_tech_gig',
+        isIndiaTopic: true
+      }
+    });
+
+    const text = synthesized.english.text;
+    assert.equal(synthesized.topic, 'Indian gig riders face rising fuel bills and harsh loan penalties across crowded metro routes');
+    assert.ok(synthesized.english.charCount >= 400 && synthesized.english.charCount <= 600, `Unexpected length: ${synthesized.english.charCount}`);
+    assert.equal(hasPromptInstructionLeakage(text), false, `Prompt leaked into synthesized post: ${text}`);
+    assert.equal(text.includes('...'), false, `Unexpected dangling ellipsis in synthesized post: ${text}`);
+    assert.equal(hasWeakFillerOpener(text), false);
+    assert.equal(auditDraftForSimplification(text).needsPolish, false);
+    assert.equal(text.split(/\n\s*\n/).length, 3, 'Must preserve exact 3-paragraph layout');
+  } finally {
+    restoreTestEnv(snap);
+  }
+});
+

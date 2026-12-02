@@ -370,15 +370,21 @@ export function parseMussawerRss(xml = '', beatMeta = {}) {
     let publisher = '';
     const dashIdx = cleanTitle.lastIndexOf(' - ');
     if (dashIdx > 15) {
-      publisher = cleanTitle.slice(dashIdx + 3).trim();
-      cleanTitle = cleanTitle.slice(0, dashIdx).trim();
+      const tail = cleanTitle.slice(dashIdx + 3).trim();
+      if (/^(?:news|opinion|editorial|explainer|analysis|video|podcast)$/i.test(tail)) {
+        cleanTitle = cleanTitle.slice(0, dashIdx).trim();
+      } else {
+        publisher = tail;
+        cleanTitle = cleanTitle.slice(0, dashIdx).trim();
+      }
     }
+    cleanTitle = cleanTitle.replace(/\s*[-–|]\s*(?:news|opinion|editorial|explainer|analysis|video|podcast)\s*$/i, '').replace(/[.!?]+$/, '').trim();
     if (cleanTitle.length < 22) continue;
 
     const category = classifyMussawerBeat(cleanTitle, publisher, defaultCat);
     results.push({
       topic: cleanTitle,
-      context: `Narrative & IR beat (${beatMeta.label || category}${publisher ? ` via ${publisher}` : ''}): ${cleanTitle}. Expose the PR slogan vs ground reality using @MussawerSafi's bold thesis-contrast and antithesis rhythm.`,
+      context: `${beatMeta.label || category}${publisher ? ` (${publisher})` : ''}: ${cleanTitle}`,
       source: `daily_rss_${category.toLowerCase()}`,
       category,
       isIndiaTopic: false,

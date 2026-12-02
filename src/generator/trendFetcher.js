@@ -245,7 +245,26 @@ function decodeXmlEntities(str = '') {
     .trim();
 }
 
-const NOISE_AND_NEWS_CEREMONY_PATTERN = /\b(lottery|karunya|sambad|satta|matka|dream11|player props|betting odds|ipl score|live score|cricket score|match highlights|box office|horoscope|rashifal|panchang|admit card|exam result|answer key|weather today|gold rate today|petrol price today|bigg boss|bollywood|trailer release|inaugurat|flagged off|platinum jubilee|addresses rally|birthday wishes|wedding|76ers vs|bucks vs|lakers vs|celtics vs|knicks vs|warriors vs|nfl|nba|premier league|champions league|fantasy picks)\b/i;
+const TRAILING_SECTION_TAG_PATTERN = /\s*[-–|]\s*(?:news|opinion|editorial|explainer|analysis|video|podcast|live updates?|photos?|gallery)\s*$/i;
+
+function cleanRssHeadline(rawTitle = '') {
+  let cleanTitle = decodeXmlEntities(rawTitle);
+  let publisher = '';
+  const dashIdx = cleanTitle.lastIndexOf(' - ');
+  if (dashIdx > 15) {
+    const tail = cleanTitle.slice(dashIdx + 3).trim();
+    if (/^(?:news|opinion|editorial|explainer|analysis|video|podcast|live updates?)$/i.test(tail)) {
+      cleanTitle = cleanTitle.slice(0, dashIdx).trim();
+    } else {
+      publisher = tail;
+      cleanTitle = cleanTitle.slice(0, dashIdx).trim();
+    }
+  }
+  cleanTitle = cleanTitle.replace(TRAILING_SECTION_TAG_PATTERN, '').replace(/[.!?]+$/, '').trim();
+  return { cleanTitle, publisher };
+}
+
+const NOISE_AND_NEWS_CEREMONY_PATTERN = /\b(lottery|karunya|sambad|satta|matka|dream11|player props|betting odds|ipl score|live score|cricket score|match highlights|box office|horoscope|rashifal|panchang|admit card|exam result|answer key|weather today|gold rate today|petrol price today|bigg boss|bollywood|trailer release|inaugurat|flagged off|platinum jubilee|addresses rally|birthday wishes|wedding|76ers vs|bucks vs|lakers vs|celtics vs|knicks vs|warriors vs|nfl|nba|premier league|champions league|fantasy picks|elephants?|tigers?|leopards?|wildlife|bird sanctuary|national park|tiger reserve|forest reserve|zoo|movie review|film review|recipe|astrology|zodiac|archery|head coach|olympics?|paralympics?|recurve|appointed)\b/i;
 
 export function classifyTrendCategory(title = '', context = '', defaultCategory = 'INDIA_ECONOMY_DEBT') {
   const combined = `${title} ${context}`.toLowerCase();
@@ -296,13 +315,17 @@ export function parseGoogleTrendsRss(xml = '', geo = 'IN') {
     ].filter(Boolean);
 
     const category = classifyTrendCategory(cleanTitle, newsTitle, 'INDIA_ECONOMY_DEBT');
-    const topicText = newsTitle && newsTitle.length >= 22 && newsTitle.length <= 120
-      ? newsTitle
+    const { cleanTitle: parsedTopicText } = cleanRssHeadline(newsTitle || cleanTitle);
+    const topicText = newsTitle && parsedTopicText.length >= 22 && parsedTopicText.length <= 120
+      ? parsedTopicText
       : `${cleanTitle} in India: hidden cost on ordinary families`;
+    if (!/[a-zA-Z]{3,}/.test(topicText) || /[\u0900-\u097F]/.test(topicText)) {
+      continue;
+    }
 
     trends.push({
       topic: topicText,
-      context: contextParts.join('. ') + '. Focus on the hidden structural downside or everyday impact on ordinary Indians, not a stiff news summary.',
+      context: contextParts.join('. '),
       source: `google_trends_${String(geo).toLowerCase()}`,
       category,
       isIndiaTopic: true
@@ -324,13 +347,7 @@ export function parseDailyCategoryRss(xml = '', categoryMeta = {}) {
     const rawTitle = (item.match(/<title><!\[CDATA\[(.*?)\]\]><\/title>/) || item.match(/<title>([\s\S]*?)<\/title>/))?.[1];
     if (!rawTitle) continue;
 
-    let cleanTitle = decodeXmlEntities(rawTitle);
-    let publisher = '';
-    const dashIdx = cleanTitle.lastIndexOf(' - ');
-    if (dashIdx > 15) {
-      publisher = cleanTitle.slice(dashIdx + 3).trim();
-      cleanTitle = cleanTitle.slice(0, dashIdx).trim();
-    }
+    const { cleanTitle, publisher } = cleanRssHeadline(rawTitle);
 
     if (cleanTitle.length < 20 || NOISE_AND_NEWS_CEREMONY_PATTERN.test(cleanTitle)) {
       continue;
@@ -340,7 +357,7 @@ export function parseDailyCategoryRss(xml = '', categoryMeta = {}) {
 
     trends.push({
       topic: cleanTitle,
-      context: `Live India daily trend${publisher ? ` (${publisher})` : ''}: ${cleanTitle}. Explain the surprising hidden cause and real effect on everyday Indians—never write like a news bulletin.`,
+      context: publisher ? `Reported by ${publisher}` : 'Live India daily trend',
       source: categoryMeta.source || 'daily_rss_india',
       category: resolvedCategory,
       isIndiaTopic: true
@@ -400,13 +417,14 @@ export function parseUsChinaGoogleTrendsRss(xml = '', geo = 'US') {
     if (!US_CHINA_RELEVANCE_PATTERN.test(combined)) continue;
 
     const category = classifyUsChinaCategory(cleanTitle, newsTitle, 'US_CHINA_TECH_MILITARY');
-    const topicText = newsTitle && newsTitle.length >= 22 && newsTitle.length <= 125
-      ? newsTitle
+    const { cleanTitle: parsedTopicText } = cleanRssHeadline(newsTitle || cleanTitle);
+    const topicText = newsTitle && parsedTopicText.length >= 22 && parsedTopicText.length <= 125
+      ? parsedTopicText
       : `US–China rivalry spotlight on ${cleanTitle}`;
 
     trends.push({
       topic: topicText,
-      context: `Live US–China search signal (${geo}${traffic ? `, ${traffic}` : ''}). Expose the rarely-known war, chip, or supply-chain paradox behind it—not a news summary.`,
+      context: `US–China search signal (${geo}${traffic ? `, ${traffic}` : ''})`,
       source: `google_trends_uschina_${String(geo).toLowerCase()}`,
       category,
       isIndiaTopic: false,
@@ -426,13 +444,7 @@ export function parseUsChinaCategoryRss(xml = '', categoryMeta = {}) {
     const rawTitle = (item.match(/<title><!\[CDATA\[(.*?)\]\]><\/title>/) || item.match(/<title>([\s\S]*?)<\/title>/))?.[1];
     if (!rawTitle) continue;
 
-    let cleanTitle = decodeXmlEntities(rawTitle);
-    let publisher = '';
-    const dashIdx = cleanTitle.lastIndexOf(' - ');
-    if (dashIdx > 15) {
-      publisher = cleanTitle.slice(dashIdx + 3).trim();
-      cleanTitle = cleanTitle.slice(0, dashIdx).trim();
-    }
+    const { cleanTitle, publisher } = cleanRssHeadline(rawTitle);
 
     if (cleanTitle.length < 20 || NOISE_AND_NEWS_CEREMONY_PATTERN.test(cleanTitle)) {
       continue;
@@ -442,7 +454,7 @@ export function parseUsChinaCategoryRss(xml = '', categoryMeta = {}) {
 
     trends.push({
       topic: cleanTitle,
-      context: `Live US–China conflict trend${publisher ? ` (${publisher})` : ''}: ${cleanTitle}. Expose the surprising hidden chokepoint or war math underneath—never write like a news bulletin.`,
+      context: publisher ? `Reported by ${publisher}` : 'Live US–China strategic update',
       source: categoryMeta.source || 'daily_rss_uschina',
       category: resolvedCategory,
       isIndiaTopic: false,
@@ -492,13 +504,7 @@ export function parseGlobalWarsCategoryRss(xml = '', categoryMeta = {}) {
     const rawTitle = (item.match(/<title><!\[CDATA\[(.*?)\]\]><\/title>/) || item.match(/<title>([\s\S]*?)<\/title>/))?.[1];
     if (!rawTitle) continue;
 
-    let cleanTitle = decodeXmlEntities(rawTitle);
-    let publisher = '';
-    const dashIdx = cleanTitle.lastIndexOf(' - ');
-    if (dashIdx > 15) {
-      publisher = cleanTitle.slice(dashIdx + 3).trim();
-      cleanTitle = cleanTitle.slice(0, dashIdx).trim();
-    }
+    const { cleanTitle, publisher } = cleanRssHeadline(rawTitle);
 
     if (cleanTitle.length < 20 || NOISE_AND_NEWS_CEREMONY_PATTERN.test(cleanTitle)) {
       continue;
@@ -508,7 +514,7 @@ export function parseGlobalWarsCategoryRss(xml = '', categoryMeta = {}) {
 
     trends.push({
       topic: cleanTitle,
-      context: `Conflict monitor update${publisher ? ` (${publisher})` : ''}: ${cleanTitle}. Explain the deeper analytical reason and the real human impact on ordinary families in easy English.`,
+      context: publisher ? `Conflict monitor update via ${publisher}` : 'Recent conflict monitoring update',
       source: categoryMeta.source || 'daily_rss_global_wars',
       category: resolvedCategory,
       isIndiaTopic: false,
@@ -577,7 +583,7 @@ const DAILY_CATEGORY_QUERIES = [
     hl: 'en-IN',
     gl: 'IN',
     ceid: 'IN:en',
-    query: 'India (farmers OR "crop loss" OR coaching OR "exam stress" OR "brain drain" OR passport) when:3d'
+    query: 'India ("farmer debt" OR "crop loss" OR coaching OR "exam stress" OR "brain drain" OR passport) when:3d'
   }
 ];
 
@@ -2033,13 +2039,7 @@ export async function fetchCustomTopicTrends(topic = '', options = {}) {
       const rawTitle = (item.match(/<title><!\[CDATA\[(.*?)\]\]><\/title>/) || item.match(/<title>([\s\S]*?)<\/title>/))?.[1];
       if (!rawTitle) continue;
 
-      let cleanTitle = decodeXmlEntities(rawTitle);
-      let publisher = '';
-      const dashIdx = cleanTitle.lastIndexOf(' - ');
-      if (dashIdx > 15) {
-        publisher = cleanTitle.slice(dashIdx + 3).trim();
-        cleanTitle = cleanTitle.slice(0, dashIdx).trim();
-      }
+      const { cleanTitle, publisher } = cleanRssHeadline(rawTitle);
 
       if (cleanTitle.length < 18) continue;
       if (NOISE_AND_NEWS_CEREMONY_PATTERN.test(cleanTitle)) continue;

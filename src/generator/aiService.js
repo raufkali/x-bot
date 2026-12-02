@@ -109,13 +109,46 @@ export const MUSSAWER_SAFI_SYSTEM_PROMPT = IMPORTED_MUSSAWER_SAFI_SYSTEM_PROMPT;
    TEXT FORMATTING AND VALIDATION
 ========================================================= */
 
+const TRAILING_RSS_NOISE_REGEX = /\s*[-–|]\s*(?:news|opinion|editorial|explainer|analysis|video|podcast|live updates?)\s*$/i;
+
+export function cleanWholeWordPhrase(rawText = '', maxChars = 58) {
+  let clean = String(rawText || '')
+    .replace(/\s+/g, ' ')
+    .replace(TRAILING_RSS_NOISE_REGEX, '')
+    .replace(/[.!?…]+$/, '')
+    .trim();
+  if (!clean) return '';
+  if (clean.length <= maxChars) return clean;
+  const slice = clean.slice(0, maxChars + 1);
+  const lastSpace = slice.lastIndexOf(' ');
+  let trimmed = (lastSpace > 18 ? slice.slice(0, lastSpace) : clean.slice(0, maxChars)).trim();
+  trimmed = trimmed.replace(/[,;:\-–—]+$/, '').trim();
+  trimmed = trimmed.replace(/\b(?:the|a|an|to|for|of|in|on|and|or|with|by|as|at|into|from|try)$/i, '').trim();
+  return trimmed.replace(/[,;:\-–—]+$/, '').trim();
+}
+
+export const PROMPT_INSTRUCTION_LEAK_REGEX = /\b(?:Explain the surprising hidden|Expose the surprising hidden|Expose the rarely-known|Focus on the hidden structural|never write like a news bulletin|Explain the deeper analytical reason|Live India daily trend|Live US–China conflict trend|Live US–China search signal|Narrative & IR beat)\b/i;
+
+export function hasPromptInstructionLeakage(text = '') {
+  const s = String(text || '');
+  if (!s) return false;
+  if (PROMPT_INSTRUCTION_LEAK_REGEX.test(s)) return true;
+  if (/\.\.\.\s*\n\s*\n\s*[a-z]/.test(s)) return true;
+  return false;
+}
+
 /**
  * Splits text into sentences cleanly without splitting on decimal numbers (e.g. 1.5 or 8.7)
+ * or mid-sentence ellipses continuing into lowercase words.
  */
 export function splitSentences(text) {
   if (!text || typeof text !== 'string') return [];
-  const matches = text.match(/(?:[^\.!\?۔؟]|\b\d+\.\d+\b)+[\.!\?۔؟]+(?:\s+|$)|.+$/gu);
-  return matches ? matches.map(s => s.trim()).filter(Boolean) : [text.trim()];
+  const SENTINEL = '\uE000';
+  const protectedText = text.replace(/\.\.\.(\s+[a-z])/g, `${SENTINEL}$1`);
+  const matches = protectedText.match(/(?:[^\.!\?۔؟]|\b\d+\.\d+\b)+[\.!\?۔؟]+(?:\s+|$)|.+$/gu);
+  return matches
+    ? matches.map(s => s.replaceAll(SENTINEL, '...').trim()).filter(Boolean)
+    : [text.trim()];
 }
 
 /**
@@ -247,6 +280,9 @@ function validateAIResponse(res, chosenTopic, chosenCategory = 'TRENDING', chose
   }
   if (entry.charCount < minCharacters) {
     throw new Error(`AI post is too short (${entry.charCount} chars, minimum ${minCharacters}+ required)`);
+  }
+  if (hasPromptInstructionLeakage(entry.text)) {
+    throw new Error('AI post leaked internal prompt directives or broken ellipsis fragment');
   }
 
   const topic = typeof res.topic === 'string' && res.topic.trim() ? res.topic.trim() : chosenTopic;
@@ -555,6 +591,9 @@ function validateSafiResponse(res, chosenTopic, chosenCategory = 'SAFI_EMPIRE_GE
   }
   if (entry.charCount < minCharacters) {
     throw new Error(`@MussawerSafi essay is too short (${entry.charCount} chars, min ${minCharacters})`);
+  }
+  if (hasPromptInstructionLeakage(entry.text)) {
+    throw new Error('@MussawerSafi essay leaked internal prompt directives or broken fragment');
   }
 
   const topic = typeof res.topic === 'string' && res.topic.trim() ? res.topic.trim() : chosenTopic;
@@ -1257,24 +1296,58 @@ function generateDynamicFallback(category = 'TRENDING', subtopic = '', excludedT
     }
   }
 
-  // If all 16 curated India banks were used, synthesize an India-focused post directly from today's preferredTrend
+  // If all 16 curated India banks were used, synthesize a clean India-focused post tied to the category (never leaking trend.context or slicing mid-word)
   if (preferredTrend && preferredTrend.topic) {
-    const cleanTopic = String(preferredTrend.topic).replace(/[.!?]+$/, '').trim();
-    const shortLabel = cleanTopic.length > 74 ? `${cleanTopic.slice(0, 71)}...` : cleanTopic;
-    const contextHint = String(preferredTrend.context || '').replace(/\s+/g, ' ').trim();
-    const bodySentence = contextHint && contextHint.length >= 45
-      ? contextHint.slice(0, 195).replace(/[.!?]+$/, '')
-      : `Behind headline buzz in India, rising everyday bills and weak public support push ordinary workers into tighter financial trouble`;
-    const synthesizedText = `${shortLabel} keeps squeezing everyday Indian families far harder than loud headlines admit.\n\n${bodySentence}. When basic costs jump faster than wages, small shop owners and working Indian households cut savings and borrow just to manage daily life.\n\nHow long can India spotlight big numbers while regular families carry this hidden daily cost?`;
+    const cleanTopic = String(preferredTrend.topic).replace(TRAILING_RSS_NOISE_REGEX, '').replace(/[.!?]+$/, '').trim();
+    const shortLabel = cleanWholeWordPhrase(cleanTopic, 52);
+    const cat = String(preferredTrend.category || category || 'TRENDING').toUpperCase();
+
+    const INDIA_CATEGORY_SYNTHESIS = {
+      INDIA_JOBS_YOUTH: {
+        body: 'World Bank 2025 data puts 71.6% of workers in fragile jobs with zero formal contracts or sick pay. Young graduates collect expensive degrees. Regular hiring keeps shrinking. Millions end up chasing crowded exams just to hold a basic desk.',
+        closing: 'How long can India sell growth slogans while degrees lead young workers to empty queues?'
+      },
+      INDIA_ECONOMY_DEBT: {
+        body: 'World Bank data shows 34% of federal tax money pays old bond interest before funding one school or hospital ward. Stock charts climb fast. Kitchen budgets keep tightening. Everyday households end up borrowing just to survive normal monthly bills.',
+        closing: 'Who really wins in India when tax receipts soar while ordinary family savings disappear?'
+      },
+      INDIA_HEALTH_FOOD: {
+        body: 'Crowded public wards push Indian families to pay 43.9% of medical bills straight from their own pockets, while 35.5% of young kids still miss basic nutrition. Private clinics shine. Village beds wait. One serious illness wipes out years of savings.',
+        closing: 'What good is shiny growth talk if one sick week can bankrupt an ordinary Indian home?'
+      },
+      INDIA_CITIES_AIR_WATER: {
+        body: 'Glossy expressways and metro launches grab cameras, yet cities rely on daily water tankers while winter smog climbs past 15 times safe limits. Shiny towers go up. Clean taps run dry. Working families breathe dirty air and pay steep rents.',
+        closing: 'How long can big city skylines hide dry taps, flooded lanes, and toxic air in India?'
+      },
+      INDIA_TECH_SCAMS_GIG: {
+        body: 'App platforms promise flexible work and instant cash in India, yet delivery riders burn fuel on fine-heavy routes while instant phone loans charge steep fees. Apps sell speed online. Street workers carry every accident risk and debt notice alone.',
+        closing: 'Why does fast app convenience in India always shift the sharpest cost onto riders?'
+      },
+      INDIA_EDUCATION_MIGRATION: {
+        body: 'Crowded Indian coaching towns charge huge fees for seats with under 1% odds while small-town families mortgage land to keep going. Parents sell gold. Safe jobs stay scarce. Top young doctors and builders leave the country seeking steady rules.',
+        closing: 'If honest opportunity keeps shrinking at home, who stays behind to build India tomorrow?'
+      },
+      INDIA_FARM_ENERGY: {
+        body: 'World Bank figures show 90.4% of drawn freshwater feeds thirsty cash crops, leaving under 10% for Indian homes while small growers face erratic rain and steep debt. Coal still powers 72% of the grid while rural feeders face long cuts.',
+        closing: 'How long can subsidized cash crops drain dry Indian wells while villages wait on tankers?'
+      }
+    };
+
+    const spec = INDIA_CATEGORY_SYNTHESIS[cat] || INDIA_CATEGORY_SYNTHESIS.INDIA_ECONOMY_DEBT;
+    const topicAnchor = shortLabel && shortLabel.length >= 16
+      ? `Debate over ${shortLabel.toLowerCase()} is no longer surface news — it shows India's deeper street squeeze.`
+      : 'Loud headline numbers in India are no longer progress — they hide rising pressure on ordinary homes.';
+    const synthesizedText = `${topicAnchor}\n\n${spec.body}\n\n${spec.closing}`;
     const entry = formatEntry(synthesizedText);
-    if (entry.charCount >= 380 && entry.charCount <= 600) {
-      const meta = extractPostMetadata({
-        topic: cleanTopic,
-        subtopic: shortLabel,
-        genreId: preferredTrend.category || category || 'TRENDING',
-        category: preferredTrend.category || category || 'TRENDING',
-        text: entry.text
-      });
+    const meta = extractPostMetadata({
+      topic: cleanTopic,
+      subtopic: shortLabel || cleanTopic,
+      genreId: preferredTrend.category || category || 'TRENDING',
+      category: preferredTrend.category || category || 'TRENDING',
+      text: entry.text
+    });
+    const dupCheck = historyStore.isDuplicateOrSimilar(entry.text, cleanTopic, meta);
+    if (!dupCheck.isDuplicate && entry.charCount >= MIN_CHARACTERS && entry.charCount <= 600 && !hasPromptInstructionLeakage(entry.text)) {
       return {
         topic: cleanTopic,
         subtopic: meta.subtopic,
@@ -1587,22 +1660,56 @@ function generateUsChinaWarFallback(category = 'US_CHINA_WAR', subtopic = '', ex
   }
 
   if (preferredTrend && preferredTrend.topic) {
-    const cleanTopic = String(preferredTrend.topic).replace(/[.!?]+$/, '').trim();
-    const shortLabel = cleanTopic.length > 74 ? `${cleanTopic.slice(0, 71)}...` : cleanTopic;
-    const contextHint = String(preferredTrend.context || '').replace(/\s+/g, ' ').trim();
-    const bodySentence = contextHint && contextHint.length >= 45
-      ? contextHint.slice(0, 195).replace(/[.!?]+$/, '')
-      : `Behind noisy headlines in Washington and Beijing, tight factory bottlenecks and sea supply lanes decide how long weapons and power lines hold up`;
-    const synthesizedText = `${shortLabel} shows a hidden shock inside US–China war math that almost nobody talks about.\n\n${bodySentence}. When supply lines snap in a Pacific standoff, missing chips, rare metals, and energy parts hit prices and factories worldwide fast.\n\nWhich silent supply link in US–China war planning do you think breaks first?`;
+    const cleanTopic = String(preferredTrend.topic).replace(TRAILING_RSS_NOISE_REGEX, '').replace(/[.!?]+$/, '').trim();
+    const shortLabel = cleanWholeWordPhrase(cleanTopic, 52);
+    const cat = String(preferredTrend.category || category || 'US_CHINA_TECH_MILITARY').toUpperCase();
+
+    const US_CHINA_CATEGORY_SYNTHESIS = {
+      US_CHINA_TAIWAN_CHIPS: {
+        body: 'Taiwan plants forge over 90% of sub-3nm logic chips powering US fighter jets, radar systems, and AI data centers. One sea blockade stops shipments in days, while replacement chip fabs abroad need many years and vast cash to match output.',
+        closing: 'Which modern defense system runs long if Taiwan chip lanes lock shut in a Pacific war?'
+      },
+      US_CHINA_SHIPPING_SEA: {
+        body: 'Chinese commercial shipyards outbuild American docks by huge margins while US Navy repair yards face years-long maintenance queues. Speeches stress sea power. Hull numbers tell the truth. Damaged warships wait months for dry-dock space.',
+        closing: 'Can any Pacific fleet hold long sea lanes when ship repair yards sit backed up for years?'
+      },
+      US_CHINA_MINERALS_SUPPLY: {
+        body: 'Chinese firms process roughly 90% of rare-earth magnets inside radar arrays, guided bombs, and fighter motors. Western factories talk supply safety yet still rely on rival refiners for essential metals needed before assembly even begins.',
+        closing: 'What happens to missile output if rare magnet exports stop cold in a US–China clash?'
+      },
+      US_CHINA_CYBER_CABLES: {
+        body: 'Deep undersea fiber lines carry nearly all global banking and military messages across contested ocean floors. Cutting quiet seabed cables breaks cloud traffic and command links far faster than noisy headline hacks ever manage.',
+        closing: 'How ready are world markets if deep Pacific fiber cables go dark at the same time?'
+      },
+      US_CHINA_ENERGY_GRID: {
+        body: 'Large power transformers wait years for delivery because special electrical steel supply stays concentrated in China. AI labs demand more megawatts. Old grids face storm strain. Replacing blown heavy transformers slows down fast.',
+        closing: 'Why race on fast chips if power grid transformers take four years just to replace?'
+      },
+      US_CHINA_TRADE_FINANCE: {
+        body: 'Steep tariffs aim at Beijing factories, yet small American builders still buy routine bolts, sensors, and circuit boards from China first. Trade walls lift local costs fast long before domestic parts factories finish opening.',
+        closing: 'Who carries the bill first when border tariff walls rise faster than local parts exist?'
+      },
+      US_CHINA_TECH_MILITARY: {
+        body: 'Cheap mass-built attack drones cost a tiny fraction of two-million-dollar warship defense interceptors. Big salvos drain magazine racks in days while complex rocket assembly lines need months to refill depleted sea crates.',
+        closing: 'Can costly interceptor missiles win a war of math against cheap mass drone swarms?'
+      }
+    };
+
+    const spec = US_CHINA_CATEGORY_SYNTHESIS[cat] || US_CHINA_CATEGORY_SYNTHESIS.US_CHINA_TECH_MILITARY;
+    const hook = shortLabel && shortLabel.length >= 16
+      ? `Friction over ${shortLabel.toLowerCase()} is no longer routine rivalry — it exposes a hidden supply trap in US–China war math.`
+      : 'US–China war talk is no longer about speeches — it turns on tight factory bottlenecks nobody prices in.';
+    const synthesizedText = `${hook}\n\n${spec.body}\n\n${spec.closing}`;
     const entry = formatEntry(synthesizedText);
-    if (entry.charCount >= 380 && entry.charCount <= 600) {
-      const meta = extractPostMetadata({
-        topic: cleanTopic,
-        subtopic: shortLabel,
-        genreId: preferredTrend.category || 'US_CHINA_WAR',
-        category: preferredTrend.category || 'US_CHINA_WAR',
-        text: entry.text
-      });
+    const meta = extractPostMetadata({
+      topic: cleanTopic,
+      subtopic: shortLabel || cleanTopic,
+      genreId: preferredTrend.category || 'US_CHINA_WAR',
+      category: preferredTrend.category || 'US_CHINA_WAR',
+      text: entry.text
+    });
+    const dupCheck = historyStore.isDuplicateOrSimilar(entry.text, cleanTopic, meta);
+    if (!dupCheck.isDuplicate && entry.charCount >= MIN_CHARACTERS && entry.charCount <= 600 && !hasPromptInstructionLeakage(entry.text)) {
       return {
         topic: cleanTopic,
         subtopic: meta.subtopic,
@@ -2137,8 +2244,8 @@ function generateIndianPoliticsFallback(category = 'POLITICS_MODI_GOVT', subtopi
     !preferredTrend.storyId?.startsWith('pol_')
   ) {
     const beatTag = '#IndianPolitics';
-    const rawTitle = String(preferredTrend.topic || '').replace(/[.!?]+$/, '').trim();
-    const shortHeadline = rawTitle.length > 130 ? `${rawTitle.slice(0, 127)}...` : rawTitle;
+    const rawTitle = String(preferredTrend.topic || '').replace(TRAILING_RSS_NOISE_REGEX, '').replace(/[.!?]+$/, '').trim();
+    const shortHeadline = cleanWholeWordPhrase(rawTitle, 128);
     const sourcesCount = preferredTrend.credibleSourceCount || 2;
     const candidateCopy = `${shortHeadline}. Confirmed across ${sourcesCount} credible news outlets with differing party claims under review. What accountability comes next? ${preferredTrend.primarySourceUrl} ${beatTag}`;
     const entry = formatPoliticalEntry(candidateCopy, preferredTrend.primarySourceUrl, beatTag);
@@ -2521,8 +2628,8 @@ const CREATOR_MARKETING_TREND_BANK = [
 ];
 
 function buildCustomTopicFallback(userTopic, attempt = 1, liveTrendItems = []) {
-  const cleanTopic = String(userTopic || 'your topic').replace(/\s+/g, ' ').trim();
-  const shortLabel = cleanTopic.length > 68 ? `${cleanTopic.slice(0, 65)}...` : cleanTopic;
+  const cleanTopic = String(userTopic || 'your topic').replace(TRAILING_RSS_NOISE_REGEX, '').replace(/\s+/g, ' ').trim();
+  const shortLabel = cleanWholeWordPhrase(cleanTopic, 64) || cleanTopic;
   const lower = cleanTopic.toLowerCase();
 
   let selectedText = '';
@@ -2561,8 +2668,8 @@ function buildCustomTopicFallback(userTopic, attempt = 1, liveTrendItems = []) {
   } else if (Array.isArray(liveTrendItems) && liveTrendItems.length > 0) {
     // 2. Synthesize second-order analytical commentary from live RSS headlines for any arbitrary custom topic
     const trendItem = liveTrendItems[(Math.max(1, attempt) - 1) % liveTrendItems.length];
-    const headline = String(trendItem.title || '').replace(/[.!?]+$/, '').trim();
-    const shortHeadline = headline.length > 96 ? `${headline.slice(0, 93)}...` : headline;
+    const headline = String(trendItem.title || '').replace(TRAILING_RSS_NOISE_REGEX, '').replace(/[.!?]+$/, '').trim();
+    const shortHeadline = cleanWholeWordPhrase(headline, 86);
     selectedSubtopic = shortHeadline || `Hidden bottleneck inside ${shortLabel}`;
     selectedText = [
       `Surface chatter around ${shortLabel} misses the sharper mechanism already shifting ground reality: ${shortHeadline}.`,
