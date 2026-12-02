@@ -201,9 +201,10 @@ export class WhatsAppClient {
     const english = post.english || post;
     const body = english.fullPost || english.text;
     const isStandard280 = Boolean(english.isStandard280 || english.maxChars === 280 || String(post.category || '').startsWith('POLITICS_'));
+    const rawCount = english.charCount || english.weightedCount || body.length;
     const lengthLabel = isStandard280
       ? `${english.weightedCount || english.charCount || body.length}/280 X weighted chars`
-      : `${english.charCount || english.weightedCount || body.length} characters`;
+      : (english.isLongFormX ? `${rawCount} characters (Long-Form X Essay)` : `${rawCount} characters`);
     const verifiedLine = post.credibleSourceCount
       ? `\n_Verified across ${post.credibleSourceCount}+ credible news sources_`
       : '';

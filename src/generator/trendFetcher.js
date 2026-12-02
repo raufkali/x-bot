@@ -37,6 +37,12 @@ import {
   buildPoliticsTopicsFromVerifiedStories,
   classifyPoliticalBeat
 } from '../integrations/indianPoliticsService.js';
+import {
+  MUSSAWER_SAFI_BEATS,
+  MUSSAWER_SAFI_EVERGREEN_TOPICS,
+  classifyMussawerBeat,
+  getLiveMussawerBeatsSnapshot
+} from '../utils/mussawerStyle.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -92,6 +98,8 @@ const POLITICS_CATEGORY_ORDER = [
   'POLITICS_PUBLIC_REACTION'
 ];
 
+const SAFI_CATEGORY_ORDER = MUSSAWER_SAFI_BEATS.map(b => b.id);
+
 const CATEGORY_LABELS = {
   INDIA_JOBS_YOUTH: 'India Jobs & Youth',
   INDIA_ECONOMY_DEBT: 'India Debt & Prices',
@@ -127,7 +135,15 @@ const CATEGORY_LABELS = {
   POLITICS_ELECTIONS_PROMISES: 'Elections & Promises',
   POLITICS_RIGHTS_MINORITIES: 'Human Rights & Minorities',
   POLITICS_FOREIGN_POLICY: 'India–Pakistan & Foreign Policy',
-  POLITICS_PUBLIC_REACTION: 'Public Reaction'
+  POLITICS_PUBLIC_REACTION: 'Public Reaction',
+  SAFI_MEDIA_PROPAGANDA: 'Media & State Narratives',
+  SAFI_CLIMATE_WEST_HYPOCRISY: 'Global South & Climate Justice',
+  SAFI_CRICKET_DIPLOMACY: 'Cricket & Nationalism',
+  SAFI_CAPITALISM_RIGHTS: 'Rights, Feminism & Reality',
+  SAFI_SOUTH_ASIA_SECURITY: 'South Asia Security',
+  SAFI_DEMOCRACY_POWER: 'State Power & Dissent',
+  SAFI_EMPIRE_GEOPOLITICS: 'Empire & Geopolitics',
+  SAFI_ECONOMIC_ILLUSION: 'GDP vs Street Economy'
 };
 
 /* =========================================================
@@ -1468,17 +1484,28 @@ export function interleaveTrendsByCategory(rawTrends = [], options = {}) {
     ? options.daySeed
     : Math.floor(Date.now() / 86_400_000);
 
-  const inferredPolitics =
-    options.focusMode === FOCUS_MODES.INDIAN_POLITICS ||
+  const inferredSafi =
+    options.focusMode === FOCUS_MODES.MUSSAWER_SAFI ||
     rawTrends.some(
       t => t && (
-        t.isIndianPoliticsTopic === true ||
-        String(t.category || '').startsWith('POLITICS_')
+        t.isMussawerSafiTopic === true ||
+        String(t.category || '').startsWith('SAFI_')
+      )
+    );
+
+  const inferredPolitics =
+    !inferredSafi && (
+      options.focusMode === FOCUS_MODES.INDIAN_POLITICS ||
+      rawTrends.some(
+        t => t && (
+          t.isIndianPoliticsTopic === true ||
+          String(t.category || '').startsWith('POLITICS_')
+        )
       )
     );
 
   const inferredGlobalWars =
-    !inferredPolitics && (
+    !inferredSafi && !inferredPolitics && (
       options.focusMode === FOCUS_MODES.GLOBAL_WARS ||
       rawTrends.some(
         t => t && (
@@ -1490,26 +1517,32 @@ export function interleaveTrendsByCategory(rawTrends = [], options = {}) {
     );
 
   const inferredUsChina =
-    !inferredPolitics && !inferredGlobalWars && (
+    !inferredSafi && !inferredPolitics && !inferredGlobalWars && (
       options.focusMode === FOCUS_MODES.US_CHINA_WAR ||
       rawTrends.some(t => t && (t.isUsChinaWarTopic === true || String(t.category || '').startsWith('US_CHINA_')))
     );
 
-  const activeCategoryOrder = inferredPolitics
-    ? POLITICS_CATEGORY_ORDER
-    : (inferredGlobalWars
-        ? GLOBAL_WARS_CATEGORY_ORDER
-        : (inferredUsChina ? US_CHINA_CATEGORY_ORDER : CATEGORY_ORDER));
-  const dataCategoryKey = inferredPolitics
-    ? 'POLITICS_BASELINE_DATA'
-    : (inferredGlobalWars
-        ? 'GLOBAL_WARS_DATA'
-        : (inferredUsChina ? 'US_CHINA_DATA' : 'INDIA_DATA'));
-  const defaultCategoryKey = inferredPolitics
-    ? 'POLITICS_PUBLIC_REACTION'
-    : (inferredGlobalWars
-        ? 'WAR_SUDAN_CIVIL_WAR'
-        : (inferredUsChina ? 'US_CHINA_TECH_MILITARY' : 'INDIA_ECONOMY_DEBT'));
+  const activeCategoryOrder = inferredSafi
+    ? SAFI_CATEGORY_ORDER
+    : (inferredPolitics
+        ? POLITICS_CATEGORY_ORDER
+        : (inferredGlobalWars
+            ? GLOBAL_WARS_CATEGORY_ORDER
+            : (inferredUsChina ? US_CHINA_CATEGORY_ORDER : CATEGORY_ORDER)));
+  const dataCategoryKey = inferredSafi
+    ? 'SAFI_DATA'
+    : (inferredPolitics
+        ? 'POLITICS_BASELINE_DATA'
+        : (inferredGlobalWars
+            ? 'GLOBAL_WARS_DATA'
+            : (inferredUsChina ? 'US_CHINA_DATA' : 'INDIA_DATA')));
+  const defaultCategoryKey = inferredSafi
+    ? 'SAFI_EMPIRE_GEOPOLITICS'
+    : (inferredPolitics
+        ? 'POLITICS_PUBLIC_REACTION'
+        : (inferredGlobalWars
+            ? 'WAR_SUDAN_CIVIL_WAR'
+            : (inferredUsChina ? 'US_CHINA_TECH_MILITARY' : 'INDIA_ECONOMY_DEBT')));
 
   const deduped = [];
   for (const raw of rawTrends) {
@@ -1521,22 +1554,25 @@ export function interleaveTrendsByCategory(rawTrends = [], options = {}) {
     if (deduped.some(existing => topicsOverlap(existing.topic, topic))) {
       continue;
     }
-    const category = raw.category || (inferredPolitics
-      ? classifyPoliticalBeat(topic, raw.context || '')
-      : (inferredGlobalWars
-          ? classifyGlobalWarCategory(topic, raw.context || '')
-          : (inferredUsChina
-              ? classifyUsChinaCategory(topic, raw.context || '')
-              : classifyTrendCategory(topic, raw.context || ''))));
+    const category = raw.category || (inferredSafi
+      ? classifyMussawerBeat(topic, raw.context || '')
+      : (inferredPolitics
+          ? classifyPoliticalBeat(topic, raw.context || '')
+          : (inferredGlobalWars
+              ? classifyGlobalWarCategory(topic, raw.context || '')
+              : (inferredUsChina
+                  ? classifyUsChinaCategory(topic, raw.context || '')
+                  : classifyTrendCategory(topic, raw.context || '')))));
 
     deduped.push({
       ...raw,
       topic,
       category,
-      isIndiaTopic: raw.isIndiaTopic !== undefined ? Boolean(raw.isIndiaTopic) : (!inferredUsChina && !inferredGlobalWars && !inferredPolitics),
+      isIndiaTopic: raw.isIndiaTopic !== undefined ? Boolean(raw.isIndiaTopic) : (!inferredUsChina && !inferredGlobalWars && !inferredPolitics && !inferredSafi),
       isUsChinaWarTopic: raw.isUsChinaWarTopic !== undefined ? Boolean(raw.isUsChinaWarTopic) : inferredUsChina,
       isGlobalWarsTopic: raw.isGlobalWarsTopic !== undefined ? Boolean(raw.isGlobalWarsTopic) : inferredGlobalWars,
-      isIndianPoliticsTopic: raw.isIndianPoliticsTopic !== undefined ? Boolean(raw.isIndianPoliticsTopic) : inferredPolitics
+      isIndianPoliticsTopic: raw.isIndianPoliticsTopic !== undefined ? Boolean(raw.isIndianPoliticsTopic) : inferredPolitics,
+      isMussawerSafiTopic: raw.isMussawerSafiTopic !== undefined ? Boolean(raw.isMussawerSafiTopic) : inferredSafi
     });
   }
 
@@ -1664,6 +1700,30 @@ export async function getTrendingTopics(forceRefresh = false, options = {}) {
   }
 
   const recentUsed = historyStore.getRecentSeedTopics(25);
+
+  if (activeFocusMode === FOCUS_MODES.MUSSAWER_SAFI) {
+    console.log('[TrendFetcher] Researching @MussawerSafi style narrative & IR beats...');
+    let snapshot = null;
+    try {
+      snapshot = await getLiveMussawerBeatsSnapshot(forceRefresh);
+    } catch (e) {
+      console.warn(`[TrendFetcher] @MussawerSafi beats warning: ${e.message}`);
+    }
+
+    const liveTopics = Array.isArray(snapshot?.liveTopics) ? snapshot.liveTopics : [];
+    const combined = [...liveTopics, ...MUSSAWER_SAFI_EVERGREEN_TOPICS];
+    const final = interleaveTrendsByCategory(combined, {
+      maxItems: 24,
+      focusMode: FOCUS_MODES.MUSSAWER_SAFI
+    });
+
+    if (final.length > 0) {
+      writeCache(final, FOCUS_MODES.MUSSAWER_SAFI);
+      console.log(`[TrendFetcher] ✓ Prepared ${final.length} @MussawerSafi narrative topics (${liveTopics.length} live signals)`);
+    }
+
+    return final.length > 0 ? final : MUSSAWER_SAFI_EVERGREEN_TOPICS.slice(0, 8);
+  }
 
   if (activeFocusMode === FOCUS_MODES.INDIAN_POLITICS) {
     console.log('[TrendFetcher] Researching multi-source verified Indian political news across 10 beats...');
@@ -1837,20 +1897,23 @@ export async function getTrendingTopics(forceRefresh = false, options = {}) {
  */
 export async function pickUnusedTrendingTopic(usedTopics = [], forceRefresh = false, options = {}) {
   const activeFocusMode = botSettings.normalizeFocusMode(options.focusMode) || botSettings.getFocusMode();
+  const isSafiMode = activeFocusMode === FOCUS_MODES.MUSSAWER_SAFI;
   const isIndianPolitics = activeFocusMode === FOCUS_MODES.INDIAN_POLITICS;
   const isUsChina = activeFocusMode === FOCUS_MODES.US_CHINA_WAR;
   const isGlobalWars = activeFocusMode === FOCUS_MODES.GLOBAL_WARS;
-  const fallbacks = isIndianPolitics
-    ? buildPoliticsTopicsFromVerifiedStories(null)
-    : (isGlobalWars
-        ? GLOBAL_WARS_EVERGREEN_FALLBACKS
-        : (isUsChina ? US_CHINA_EVERGREEN_FALLBACKS : EVERGREEN_FALLBACKS));
+  const fallbacks = isSafiMode
+    ? MUSSAWER_SAFI_EVERGREEN_TOPICS
+    : (isIndianPolitics
+        ? buildPoliticsTopicsFromVerifiedStories(null)
+        : (isGlobalWars
+            ? GLOBAL_WARS_EVERGREEN_FALLBACKS
+            : (isUsChina ? US_CHINA_EVERGREEN_FALLBACKS : EVERGREEN_FALLBACKS)));
 
   const trends = await getTrendingTopics(forceRefresh, { focusMode: activeFocusMode });
   const recentSeedHistory = historyStore.getRecentSeedTopics(40);
   const recentCategories = Array.isArray(options.recentCategories)
     ? options.recentCategories
-    : historyStore.getRecentCategories(isIndianPolitics ? 7 : (isGlobalWars ? 6 : 3));
+    : historyStore.getRecentCategories(isIndianPolitics ? 7 : (isGlobalWars || isSafiMode ? 6 : 3));
   const avoidTopics = Array.isArray(options.avoidTopics) ? options.avoidTopics : [];
 
   const allUsed = Array.from(new Set([
@@ -1881,11 +1944,13 @@ export async function pickUnusedTrendingTopic(usedTopics = [], forceRefresh = fa
   );
 
   const chosen = selected || fallbacks[historyStore.posts.length % fallbacks.length];
-  const fallbackCat = isIndianPolitics
-    ? 'POLITICS_MODI_GOVT'
-    : (isGlobalWars
-        ? 'WAR_SUDAN_CIVIL_WAR'
-        : (isUsChina ? 'US_CHINA_TECH_MILITARY' : 'INDIA_ECONOMY_DEBT'));
+  const fallbackCat = isSafiMode
+    ? 'SAFI_MEDIA_PROPAGANDA'
+    : (isIndianPolitics
+        ? 'POLITICS_MODI_GOVT'
+        : (isGlobalWars
+            ? 'WAR_SUDAN_CIVIL_WAR'
+            : (isUsChina ? 'US_CHINA_TECH_MILITARY' : 'INDIA_ECONOMY_DEBT')));
   console.log(`[TrendFetcher] Selected ${activeFocusMode} trend [${chosen.category || fallbackCat}]: "${chosen.topic}" (source: ${chosen.source})`);
   return chosen;
 }
@@ -1895,31 +1960,38 @@ export async function pickUnusedTrendingTopic(usedTopics = [], forceRefresh = fa
  */
 export function formatTrendsForWhatsApp(trends, focusMode = null, options = {}) {
   if (!trends || trends.length === 0) return '⚠️ No trending topics available right now.';
+  const isSafiMode =
+    focusMode === FOCUS_MODES.MUSSAWER_SAFI ||
+    (!focusMode && (trends.some(t => t?.isMussawerSafiTopic) || botSettings.isMussawerSafiMode()));
   const isIndianPolitics =
-    focusMode === FOCUS_MODES.INDIAN_POLITICS ||
-    (!focusMode && (trends.some(t => t?.isIndianPoliticsTopic) || botSettings.isIndianPoliticsMode()));
+    !isSafiMode && (
+      focusMode === FOCUS_MODES.INDIAN_POLITICS ||
+      (!focusMode && (trends.some(t => t?.isIndianPoliticsTopic) || botSettings.isIndianPoliticsMode()))
+    );
   const isGlobalWars =
-    !isIndianPolitics && (
+    !isSafiMode && !isIndianPolitics && (
       focusMode === FOCUS_MODES.GLOBAL_WARS ||
       (!focusMode && (trends.some(t => t?.isGlobalWarsTopic) || botSettings.isGlobalWarsMode()))
     );
   const isUsChina =
-    !isIndianPolitics && !isGlobalWars && (
+    !isSafiMode && !isIndianPolitics && !isGlobalWars && (
       focusMode === FOCUS_MODES.US_CHINA_WAR ||
       (!focusMode && (trends.some(t => t?.isUsChinaWarTopic) || botSettings.isUsChinaWarMode()))
     );
 
-  const header = isIndianPolitics
-    ? `📈 *Today's Indian Politics — Verified Multi-Source Stories*\n`
-    : (isGlobalWars
-        ? `📈 *Today's 7 Ongoing Wars — Conflict Monitor & Human Updates*\n`
-        : (isUsChina
-            ? `📈 *Today's US–China War & Rivalry Trending Topics — Fresh Mix*\n`
-            : `📈 *Today's India Trending Topics — Fresh Mix*\n`));
+  const header = isSafiMode
+    ? `📈 *Today's @MussawerSafi Beats — Narrative & IR Angles*\n`
+    : (isIndianPolitics
+        ? `📈 *Today's Indian Politics — Verified Multi-Source Stories*\n`
+        : (isGlobalWars
+            ? `📈 *Today's 7 Ongoing Wars — Conflict Monitor & Human Updates*\n`
+            : (isUsChina
+                ? `📈 *Today's US–China War & Rivalry Trending Topics — Fresh Mix*\n`
+                : `📈 *Today's India Trending Topics — Fresh Mix*\n`)));
 
   const lines = [header];
   trends.slice(0, 8).forEach((t, i) => {
-    const label = CATEGORY_LABELS[t.category] || (isIndianPolitics ? 'Indian Politics' : (isGlobalWars ? 'Ongoing War' : (isUsChina ? 'US–China War' : 'India Trend')));
+    const label = CATEGORY_LABELS[t.category] || (isSafiMode ? '@MussawerSafi Beat' : (isIndianPolitics ? 'Indian Politics' : (isGlobalWars ? 'Ongoing War' : (isUsChina ? 'US–China War' : 'India Trend'))));
     const verifiedBadge = isIndianPolitics && t.credibleSourceCount
       ? ` [${t.credibleSourceCount} sources]`
       : '';

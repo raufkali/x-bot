@@ -57,8 +57,8 @@ class WhatsAppWorkflowManager extends EventEmitter {
     if (modeSwitchMatch?.[1]) {
       return botSettings.normalizeFocusMode(modeSwitchMatch[1]);
     }
-    if (/^(?:india\s+mode|us[\s_-]*china(?:\s+war)?\s+mode|(?:ongoing\s+)?(?:global\s*)?wars?\s+mode|(?:indian\s+)?politic(?:s|al)(?:\s+news)?\s+mode)$/i.test(clean)) {
-      return botSettings.normalizeFocusMode(clean.replace(/\s+mode$/i, ''));
+    if (/^(?:india\s+mode|us[\s_-]*china(?:\s+war)?\s+mode|(?:ongoing\s+)?(?:global\s*)?wars?\s+mode|(?:indian\s+)?politic(?:s|al)(?:\s+news)?\s+mode|(?:mussawer(?:[\s_-]*safi)?|safi|narrative|ir[\s_-]*analyst)\s+(?:mode|style))$/i.test(clean)) {
+      return botSettings.normalizeFocusMode(clean.replace(/\s+(?:mode|style)$/i, ''));
     }
     return null;
   }
@@ -135,7 +135,7 @@ class WhatsAppWorkflowManager extends EventEmitter {
       `• *1* ➔ Generate post about today's trend\n` +
       `• *2* ➔ View today's trending topics\n` +
       `• *3* ➔ Write about a custom topic (or just type any topic directly!)\n` +
-      `• *4* ➔ ⚙️ Bot Settings (Switch: India / US–China / Global Wars / Politics)`
+      `• *4* ➔ ⚙️ Bot Settings (Switch: India / US–China / Global Wars / Politics / @MussawerSafi)`
     );
   }
 
@@ -153,6 +153,7 @@ class WhatsAppWorkflowManager extends EventEmitter {
       `• *2* ➔ 🌐 *US–China War Mode* (Daily US–China war, chips, defense & supply-chain paradoxes)\n` +
       `• *3* ➔ 🌍 *Ongoing Global Wars Mode* (7 ongoing wars: Yemen–Red Sea, Sudan, Israel–Lebanon, Myanmar, DR Congo, Ethiopia–Tigray, Pakistan–Afghanistan)\n` +
       `• *4* ➔ 🏛️ *Indian Politics News Bot* (Multi-source verified news across 10 beats, <=280 X chars + source links & hashtags)\n` +
+      `• *5* ➔ ✍️ *@MussawerSafi Style* (IR Analyst & Narrative Critique Essays — thesis-contrast & antithesis voice)\n` +
       `${backHint}`
     );
   }
@@ -580,7 +581,14 @@ ${versionObj.hashtags || ''}`).trim();
         return await this.applyFocusModeChange(FOCUS_MODES.INDIAN_POLITICS, fromNumber);
       }
 
-      const retrySettingsMsg = `⚠️ You are inside *Bot Settings*.\nReply *1* for India Mode, *2* for US–China War Mode, *3* for Ongoing Global Wars Mode, *4* for Indian Politics News Bot, or *0* to go back.\n\n${this.buildBotSettingsMessage()}`;
+      if (
+        input === '5' ||
+        /^(?:mussawer(?:[\s_-]*safi)?|safi|narrative|ir[\s_-]*analyst)(?:\s*(?:mode|style))?$/.test(input)
+      ) {
+        return await this.applyFocusModeChange(FOCUS_MODES.MUSSAWER_SAFI, fromNumber);
+      }
+
+      const retrySettingsMsg = `⚠️ You are inside *Bot Settings*.\nReply *1* for India Mode, *2* for US–China War Mode, *3* for Ongoing Global Wars Mode, *4* for Indian Politics News Bot, *5* for @MussawerSafi Style, or *0* to go back.\n\n${this.buildBotSettingsMessage()}`;
       if (whatsappClient.isConfigured() && fromNumber) {
         try { await whatsappClient.sendText(fromNumber, retrySettingsMsg); } catch (e) {}
       }

@@ -23,7 +23,8 @@ export const FOCUS_MODES = Object.freeze({
   INDIA: 'INDIA',
   US_CHINA_WAR: 'US_CHINA_WAR',
   GLOBAL_WARS: 'GLOBAL_WARS',
-  INDIAN_POLITICS: 'INDIAN_POLITICS'
+  INDIAN_POLITICS: 'INDIAN_POLITICS',
+  MUSSAWER_SAFI: 'MUSSAWER_SAFI'
 });
 
 export const MODE_METADATA = Object.freeze({
@@ -58,6 +59,14 @@ export const MODE_METADATA = Object.freeze({
     description: 'Autonomous multi-source-verified Indian political news reporting across Modi/BJP, Congress/Rahul, AAP, Parliament, probes, elections, rights, India–Pakistan & public reactions (<=280 X chars + source links & hashtags).',
     regionBias: 'Indian Politics (10 Beats, Multi-Source Verified)',
     persona: 'Independent, non-partisan political news researcher and X reporter distinguishing verified facts from allegations'
+  },
+  MUSSAWER_SAFI: {
+    id: 'MUSSAWER_SAFI',
+    shortLabel: '@MussawerSafi Style',
+    title: 'IR Analyst & Narrative Critique (@MussawerSafi Engine)',
+    description: 'Direct thesis-contrast essays modeled on @MussawerSafi: media/Bollywood propaganda, Global South vs West climate hypocrisy, cricket diplomacy, capitalism & rights, security & democracy (420–950 chars, parallel triplets & antithesis closers, 0 hashtags/emojis).',
+    regionBias: 'South Asia, IR Narratives, Media & Global South Security',
+    persona: 'Abdul Mussawer Safi (@MussawerSafi) — sharp thesis-contrast IR & narrative critic exposing PR slogans vs ground reality'
   }
 });
 
@@ -132,6 +141,24 @@ export function normalizeFocusMode(rawMode = '') {
     clean === 'political_news_bot'
   ) {
     return FOCUS_MODES.INDIAN_POLITICS;
+  }
+
+  if (
+    clean === '5' ||
+    clean === 'safi' ||
+    clean === 'mussawer' ||
+    clean === 'mussawer_safi' ||
+    clean === 'mussawersafi' ||
+    clean === '@mussawersafi' ||
+    clean === 'safi_mode' ||
+    clean === 'safi_style' ||
+    clean === 'mussawer_mode' ||
+    clean === 'narrative' ||
+    clean === 'ir_analyst' ||
+    clean === 'style' ||
+    clean === 'style_mode'
+  ) {
+    return FOCUS_MODES.MUSSAWER_SAFI;
   }
 
   return null;
@@ -218,6 +245,10 @@ class BotSettingsStore {
     return this.focusMode === FOCUS_MODES.INDIAN_POLITICS;
   }
 
+  isMussawerSafiMode() {
+    return this.focusMode === FOCUS_MODES.MUSSAWER_SAFI;
+  }
+
   isIndiaMode() {
     return this.focusMode === FOCUS_MODES.INDIA;
   }
@@ -232,7 +263,8 @@ class BotSettingsStore {
       MODE_METADATA.INDIA,
       MODE_METADATA.US_CHINA_WAR,
       MODE_METADATA.GLOBAL_WARS,
-      MODE_METADATA.INDIAN_POLITICS
+      MODE_METADATA.INDIAN_POLITICS,
+      MODE_METADATA.MUSSAWER_SAFI
     ];
   }
 
@@ -249,7 +281,7 @@ class BotSettingsStore {
   setFocusMode(rawMode, updatedBy = 'owner') {
     const targetMode = normalizeFocusMode(rawMode);
     if (!targetMode) {
-      throw new Error(`Invalid bot focus mode "${rawMode}". Supported modes: INDIA, US_CHINA_WAR, GLOBAL_WARS, INDIAN_POLITICS.`);
+      throw new Error(`Invalid bot focus mode "${rawMode}". Supported modes: INDIA, US_CHINA_WAR, GLOBAL_WARS, INDIAN_POLITICS, MUSSAWER_SAFI.`);
     }
 
     const previousMode = this.focusMode;

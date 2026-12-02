@@ -152,7 +152,7 @@ test('botSettings normalizes GLOBAL_WARS aliases, persists to disk, and keeps IN
     assert.equal(persisted.focusMode, FOCUS_MODES.GLOBAL_WARS);
 
     const modes = botSettings.listModes();
-    assert.deepEqual(modes.map(m => m.id), ['INDIA', 'US_CHINA_WAR', 'GLOBAL_WARS', 'INDIAN_POLITICS']);
+    assert.deepEqual(modes.map(m => m.id), ['INDIA', 'US_CHINA_WAR', 'GLOBAL_WARS', 'INDIAN_POLITICS', 'MUSSAWER_SAFI']);
   } finally {
     restoreTestEnv(snap);
   }

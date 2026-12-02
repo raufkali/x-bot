@@ -106,9 +106,10 @@ export class MenuController {
     console.log(`  ${ansi.emeraldText('2.')} US–China War Mode (Taiwan chips, drones/missiles, supply-chain paradoxes)`);
     console.log(`  ${ansi.emeraldText('3.')} Ongoing Global Wars Mode (7 ongoing wars — updates & human impact)`);
     console.log(`  ${ansi.emeraldText('4.')} Indian Politics News Bot (10 beats, multi-source verified, <=280 X chars + links)`);
+    console.log(`  ${ansi.emeraldText('5.')} @MussawerSafi Style (IR Analyst & Narrative Critique Essays)`);
     console.log(`  ${ansi.dimText('0. Back')}\n`);
 
-    const pick = await askQuestion(this.rl, `${ansi.emeraldText('Select focus mode')} [1-4, 0=Back]: `);
+    const pick = await askQuestion(this.rl, `${ansi.emeraldText('Select focus mode')} [1-5, 0=Back]: `);
     if (pick === '1' || pick.toLowerCase() === 'india') {
       botSettings.setFocusMode(FOCUS_MODES.INDIA, 'cli');
       console.log(ansi.emeraldText('✓ Focus mode switched to INDIA (India Trends).'));
@@ -134,6 +135,13 @@ export class MenuController {
       botSettings.setFocusMode(FOCUS_MODES.INDIAN_POLITICS, 'cli');
       console.log(ansi.emeraldText('✓ Focus mode switched to INDIAN_POLITICS (Indian Politics News).'));
       const genNow = await askQuestion(this.rl, 'Generate a new Indian Politics post now? (y/N): ');
+      if (genNow.toLowerCase() === 'y' || genNow.toLowerCase() === 'yes') {
+        await this.generateEnglish();
+      }
+    } else if (pick === '5' || /mussawer|safi/i.test(pick.trim())) {
+      botSettings.setFocusMode(FOCUS_MODES.MUSSAWER_SAFI, 'cli');
+      console.log(ansi.emeraldText('✓ Focus mode switched to MUSSAWER_SAFI (@MussawerSafi Style).'));
+      const genNow = await askQuestion(this.rl, 'Generate a new @MussawerSafi essay now? (y/N): ');
       if (genNow.toLowerCase() === 'y' || genNow.toLowerCase() === 'yes') {
         await this.generateEnglish();
       }

@@ -26,10 +26,20 @@ import {
   GLOBAL_WARS_RULES,
   INDIAN_POLITICS_RULES,
   INDIAN_POLITICS_SYSTEM_PROMPT as IMPORTED_INDIAN_POLITICS_SYSTEM_PROMPT,
+  MUSSAWER_SAFI_SYSTEM_PROMPT as IMPORTED_MUSSAWER_SAFI_SYSTEM_PROMPT,
   checkSimpleEnglish,
   auditDraftForSimplification,
-  hasSelfAnnouncingLocationCliche
+  hasSelfAnnouncingLocationCliche,
+  hasWeakFillerOpener,
+  auditMussawerStyle
 } from '../utils/simpleEnglish.js';
+import {
+  MUSSAWER_STYLE_RULES,
+  MUSSAWER_SAFI_EXEMPLARS,
+  MUSSAWER_SAFI_EVERGREEN_TOPICS,
+  getLiveMussawerBeatsSnapshot,
+  formatMussawerBrief
+} from '../utils/mussawerStyle.js';
 import {
   getLiveIndiaFactsSnapshot,
   formatFactsBrief
@@ -83,15 +93,17 @@ function topicExplicitlyMentionsIndia(topic = '') {
   return INDIA_MENTION_REGEX.test(String(topic || ''));
 }
 
-const DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT = 'You write high-impact X posts as a candid Pakistani observer talking naturally about Indians and India\'s RARELY-KNOWN, CRAZY-TO-HEAR structural paradoxes using the SIMPLEST everyday English (Grade 4-5 words). NEVER repeat obvious everyday talk ("traffic is bad", "prices are high"). NEVER announce where you sit or label yourself—STRICTLY BAN clichés like "Sitting in Pakistan", "From Pakistan", "Here in Pakistan", "As a Pakistani", or "Looking across the border". Jump straight into one shocking hidden link backed by verified numbers (e.g. 90% of water pumped to exported crops while cities buy tankers, or 34% of federal taxes paying only old debt interest). Keep commentary grounded, analytical, and civil (zero hate). NEVER sound like a news report. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy hook dropping straight into a crazy rarely-known fact about India/Indians (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short simple sentences explaining WHY this hidden paradox happens and the shock it causes ordinary Indians (around 50-70 words).\n\\n\\nClosing Line: One short, sharp question that makes people want to reply.\nTotal length MUST be strictly between 400 and 560 characters (never exceed 600). Zero hashtags, zero emojis, no labels. Return ONLY valid JSON.';
+const DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT = 'You write high-impact X posts as a candid Pakistani observer talking naturally about Indians and India\'s RARELY-KNOWN, CRAZY-TO-HEAR structural paradoxes using @MussawerSafi\'s sharp thesis-contrast cadence in the SIMPLEST everyday English (Grade 4-5 words). Open directly with a bold thesis inversion ("X is no longer Y — it is Z" / "Slogans sell X — data shows Y"). STRICTLY BAN weak bot fillers ("It sounds unreal", "Behind all the loud", "Few people know", "One crazy") and clichés ("Sitting in Pakistan", "From Pakistan", "Here in Pakistan", "As a Pakistani"). Jump straight into one shocking hidden link backed by verified numbers (e.g. 90% of water pumped to exported crops while cities buy tankers, or 34% of federal taxes paying only old debt interest). Keep commentary grounded, analytical, and civil (zero hate). NEVER sound like a news report. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy thesis-contrast hook dropping straight into a crazy rarely-known fact about India/Indians (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short simple parallel sentences explaining WHY this hidden paradox happens and the shock it causes ordinary Indians (around 50-70 words).\n\\n\\nClosing Line: One short, sharp antithesis question that makes people want to reply.\nTotal length MUST be strictly between 400 and 560 characters (never exceed 600). Zero hashtags, zero emojis, no labels. Return ONLY valid JSON.';
 
-const CUSTOM_TOPIC_SYSTEM_PROMPT = 'You act as a deep insider on X writing about RARELY-KNOWN, CRAZY-TO-HEAR ANALYTICAL INSIGHTS inside live trends of the exact topic entered by the user, using the SIMPLEST everyday English (Grade 4-5 words). NEVER give obvious everyday chatter or generic definitions ("People everywhere are talking about..."). Instead, reveal a surprising second-order mechanism, hidden math, or counter-intuitive twist inside current 2025-2026 trends (e.g. for "AI", explain why 95% per-step agent math drops to 36% over 20 steps, why AI models training on web AI text lose rare ideas via model collapse, or why 3-4 year power-transformer waits limit AI more than chips). NEVER mention India, Indians, or Pakistan unless the user\'s topic explicitly asks about them. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy hook revealing a shocking rarely-known twist on a live trend in the user\'s topic (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short simple sentences explaining the hidden reason and real consequence right now (around 50-70 words).\n\\n\\nClosing Line: One short, sharp question that makes people want to reply.\nTotal length MUST be strictly between 400 and 560 characters (never exceed 600). Zero hashtags, zero emojis, no labels. Return ONLY valid JSON.';
+const CUSTOM_TOPIC_SYSTEM_PROMPT = 'You act as a deep insider on X writing about RARELY-KNOWN, CRAZY-TO-HEAR ANALYTICAL INSIGHTS inside live trends of the exact topic entered by the user, using @MussawerSafi\'s bold thesis-contrast cadence in the SIMPLEST everyday English (Grade 4-5 words). Open with a direct thesis inversion ("X is no longer Y — it is Z"). STRICTLY BAN weak bot fillers ("It sounds unreal", "Few people know", "Most people assume", "People everywhere are talking about..."). Reveal a surprising second-order mechanism, hidden math, or counter-intuitive twist inside current 2025-2026 trends. NEVER mention India, Indians, or Pakistan unless the user\'s topic explicitly asks about them. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy thesis-contrast hook revealing a shocking rarely-known twist on a live trend in the user\'s topic (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short simple parallel sentences explaining the hidden reason and real consequence right now (around 50-70 words).\n\\n\\nClosing Line: One short, sharp question that makes people want to reply.\nTotal length MUST be strictly between 400 and 560 characters (never exceed 600). Zero hashtags, zero emojis, no labels. Return ONLY valid JSON.';
 
-export const US_CHINA_WAR_SYSTEM_PROMPT = 'You write sharp, high-impact X posts exposing RARELY-KNOWN, CRAZY-TO-HEAR analytical paradoxes about US–China war, military standoff, Taiwan chips, naval shipyards, supply chains, and sea chokepoints using the SIMPLEST everyday English (Grade 4-5 words). NEVER repeat obvious everyday chatter ("war would hurt markets", "Taiwan is tense"). NEVER open with stiff news leads ("Today...", "According to reports...") or cliché self-labels ("Sitting in Pakistan", "From Pakistan", "As a Pakistani"). Jump straight into one shocking hidden chokepoint or cost math paradox backed by verified numbers (e.g. $2,000 drones draining $2 million interceptors, Taiwan forging 90%+ of sub-3nm chips, China refining nearly 90% of rare earth magnets in US jets, or 200x shipyard gap). NEVER mention unrelated India or Pakistan commentary. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy hook dropping straight into a crazy rarely-known US–China war paradox (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short simple sentences explaining WHY this hidden chokepoint happens and its real war or economic shock (around 50-70 words).\n\\n\\nClosing Line: One short, sharp question that makes people want to reply.\nTotal length MUST be strictly between 400 and 560 characters (never exceed 600). Zero hashtags, zero emojis, no labels. Return ONLY valid JSON.';
+export const US_CHINA_WAR_SYSTEM_PROMPT = 'You write sharp, high-impact X posts exposing RARELY-KNOWN, CRAZY-TO-HEAR analytical paradoxes about US–China war, military standoff, Taiwan chips, naval shipyards, supply chains, and sea chokepoints using @MussawerSafi\'s sharp thesis-contrast cadence in the SIMPLEST everyday English (Grade 4-5 words). NEVER repeat obvious chatter ("war would hurt markets", "Taiwan is tense"). STRICTLY BAN weak fillers ("It sounds unreal", "Behind all the loud", "Few people know"), stiff news leads ("Today...", "According to reports..."), and clichés ("Sitting in Pakistan", "From Pakistan", "As a Pakistani"). Jump straight into one shocking hidden chokepoint or cost math paradox backed by verified numbers. NEVER mention unrelated India or Pakistan commentary. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy thesis-contrast hook dropping straight into a crazy rarely-known US–China war paradox (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short simple parallel sentences explaining WHY this hidden chokepoint happens and its real war or economic shock (around 50-70 words).\n\\n\\nClosing Line: One short, sharp question that makes people want to reply.\nTotal length MUST be strictly between 400 and 560 characters (never exceed 600). Zero hashtags, zero emojis, no labels. Return ONLY valid JSON.';
 
-export const GLOBAL_WARS_SYSTEM_PROMPT = 'You write sharp, deeply humane X posts about 7 ongoing wars (Yemen–Red Sea, Sudan civil war, Israel–Lebanon, Myanmar civil war, DR Congo conflict, Ethiopia–Tigray, Pakistan–Afghanistan) using recent conflict-monitoring updates and the SIMPLEST everyday English (Grade 4-5 words). Pair ONE clear analytical reason WHY the fighting, sea strikes, or border closures persist with ONE warm human story of ordinary families, farmers, mothers, or traders living through it. NEVER open with dry news leads ("According to reports...", "Today...", "Breaking news...") or cliché self-labels ("Sitting in Pakistan", "From Pakistan"). Never use stiff jargon like infrastructure, hostilities, humanitarian catastrophe, or deteriorating. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy hook connecting the war update to real human life (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short simple sentences sharing verified conflict-monitoring numbers, WHY the clash continues, and what ordinary families face daily (around 50-70 words).\n\\n\\nClosing Line: One short, thoughtful question inviting human reflection.\nTotal length MUST be strictly between 400 and 560 characters (never exceed 600). Zero hashtags, zero emojis, no labels. Return ONLY valid JSON.';
+export const GLOBAL_WARS_SYSTEM_PROMPT = 'You write sharp, deeply humane X posts about 7 ongoing wars (Yemen–Red Sea, Sudan civil war, Israel–Lebanon, Myanmar civil war, DR Congo conflict, Ethiopia–Tigray, Pakistan–Afghanistan) using recent conflict-monitoring updates, @MussawerSafi\'s stark thesis-contrast cadence, and the SIMPLEST everyday English (Grade 4-5 words). Pair ONE clear analytical reason WHY fighting persists with ONE warm human story of ordinary families living through it. NEVER open with dry news leads ("According to reports...", "Today...", "Breaking news..."), weak bot fillers, or self-labels ("Sitting in Pakistan"). Never use stiff jargon like infrastructure, hostilities, humanitarian catastrophe, or deteriorating. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy contrast hook connecting the war update to real human life (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short easy parallel sentences sharing verified conflict-monitoring numbers, WHY the clash continues, and what ordinary families face daily (around 50-70 words).\n\\n\\nClosing Line: One short, thoughtful question inviting human reflection.\nTotal length MUST be strictly between 400 and 560 characters (never exceed 600). Zero hashtags, zero emojis, no labels. Return ONLY valid JSON.';
 
 export const INDIAN_POLITICS_SYSTEM_PROMPT = `${IMPORTED_INDIAN_POLITICS_SYSTEM_PROMPT}\n\nOUTPUT REQUIREMENT:\n- Every standard X post MUST fit strictly within 280 weighted characters INCLUDING credible source URL (each URL counts as 23 chars on X) and 1-2 relevant trending hashtags.\n- Avoid unnecessary emojis (zero emojis).\n- Return ONLY valid JSON.`;
+
+export const MUSSAWER_SAFI_SYSTEM_PROMPT = IMPORTED_MUSSAWER_SAFI_SYSTEM_PROMPT;
 
 /* =========================================================
    TEXT FORMATTING AND VALIDATION
@@ -451,6 +463,134 @@ function validatePoliticalResponse(res, chosenTopic, chosenCategory = 'POLITICS_
   };
 }
 
+const SAFI_MIN_CHARACTERS = 420;
+const SAFI_MAX_CHARACTERS = 950;
+
+/**
+ * Formats an @MussawerSafi essay (420–950 chars, stacked micro-paragraphs, 0 hashtags/emojis/URLs).
+ */
+export function formatSafiEntry(rawText = '') {
+  let clean = String(rawText || '')
+    .replace(/\p{Extended_Pictographic}/gu, '')
+    .replace(/#[\p{L}\p{N}_]+/gu, '')
+    .replace(/https?:\/\/[^\s<>"{}|\\^`[\]]+/gi, '')
+    .replace(/^[ \t]*(?:Hook|Line 1|Paragraph 1|Part 1|Opening hook|Intro|Body|Paragraph 2|Part 2|Paragraph 3|Conclusion|Line 3|Part 3|Closing line|Closing|Essay)\s*:\s*/gim, '')
+    .replace(/^[ \t]*[-•*]\s+/gm, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+
+  let blocks = clean
+    .split(/\n\s*\n/)
+    .map(b => b.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+
+  if (blocks.length === 1) {
+    const lines = clean.split(/\n+/).map(l => l.trim()).filter(Boolean);
+    if (lines.length >= 2) {
+      blocks = lines;
+    } else {
+      const sentences = splitSentences(clean);
+      if (sentences.length >= 4) {
+        const splitAt = Math.max(2, Math.floor(sentences.length / 3));
+        const midAt = Math.max(splitAt + 1, sentences.length - 2);
+        blocks = [
+          sentences.slice(0, splitAt).join(' ').trim(),
+          sentences.slice(splitAt, midAt).join(' ').trim(),
+          sentences.slice(midAt).join(' ').trim()
+        ].filter(Boolean);
+      }
+    }
+  }
+
+  clean = blocks.join('\n\n').trim();
+  const count = calculateXCharacterCount(clean, { maxChars: SAFI_MAX_CHARACTERS });
+
+  return {
+    text: clean,
+    hashtags: '',
+    fullPost: clean,
+    charCount: count.charCount,
+    weightedCount: count.weightedCount,
+    maxChars: SAFI_MAX_CHARACTERS,
+    isLongFormX: true,
+    isOverLimit: count.isOverLimit,
+    isValidLength:
+      count.charCount >= SAFI_MIN_CHARACTERS &&
+      count.charCount <= SAFI_MAX_CHARACTERS &&
+      !count.isOverLimit
+  };
+}
+
+function validateSafiResponse(res, chosenTopic, chosenCategory = 'SAFI_EMPIRE_GEOPOLITICS', chosenSubtopic = '', minCharacters = 400) {
+  if (!res || typeof res !== 'object') {
+    throw new Error('Invalid AI @MussawerSafi response object');
+  }
+  const rawText = typeof res.text === 'string' ? res.text.trim() : '';
+  if (!rawText || rawText.length < 40) {
+    throw new Error('AI returned empty or overly short @MussawerSafi essay');
+  }
+
+  let entry = formatSafiEntry(rawText);
+  if (entry.charCount > SAFI_MAX_CHARACTERS) {
+    const blocks = entry.text.split(/\n\s*\n/).filter(Boolean);
+    while (blocks.length > 2 && blocks.join('\n\n').length > SAFI_MAX_CHARACTERS) {
+      if (blocks.length > 3) {
+        blocks.splice(blocks.length - 2, 1);
+      } else {
+        const midSentences = splitSentences(blocks[1]);
+        if (midSentences.length > 1) {
+          midSentences.pop();
+          blocks[1] = midSentences.join(' ').trim();
+        } else {
+          break;
+        }
+      }
+    }
+    entry = formatSafiEntry(blocks.join('\n\n'));
+  }
+
+  if (entry.isOverLimit || entry.charCount > SAFI_MAX_CHARACTERS) {
+    throw new Error(`@MussawerSafi essay exceeds max limit (${entry.charCount} chars, max ${SAFI_MAX_CHARACTERS})`);
+  }
+  if (entry.charCount < minCharacters) {
+    throw new Error(`@MussawerSafi essay is too short (${entry.charCount} chars, min ${minCharacters})`);
+  }
+
+  const topic = typeof res.topic === 'string' && res.topic.trim() ? res.topic.trim() : chosenTopic;
+  const subtopic = typeof res.subtopic === 'string' && res.subtopic.trim() ? res.subtopic.trim() : (chosenSubtopic || topic);
+  const category = typeof res.category === 'string' && res.category.trim() ? res.category.trim() : (chosenCategory || 'SAFI_EMPIRE_GEOPOLITICS');
+
+  const meta = extractPostMetadata({
+    topic,
+    subtopic,
+    genreId: category,
+    category,
+    text: entry.text,
+    mainSubject: res.mainSubject,
+    specificEventOrIssue: res.specificEventOrIssue,
+    centralArgument: res.centralArgument,
+    analyticalAngle: res.analyticalAngle,
+    importantStatistics: res.importantStatistics,
+    keywords: res.keywords
+  });
+
+  return {
+    topic,
+    subtopic: meta.subtopic,
+    category: meta.genreId,
+    genreId: meta.genreId,
+    mainSubject: meta.mainSubject,
+    specificEventOrIssue: meta.specificEventOrIssue,
+    centralArgument: meta.centralArgument,
+    analyticalAngle: meta.analyticalAngle,
+    importantStatistics: meta.importantStatistics,
+    keywords: meta.keywords,
+    normalizedText: meta.normalizedText,
+    english: entry
+  };
+}
+
 /* =========================================================
    PROMPT BUILDERS WITH RICH HISTORICAL AVOIDANCE CONTEXT
    (VIRAL, HIGH-IMPACT GEOPOLITICAL & SOCIAL COMMENTARY)
@@ -484,18 +624,18 @@ ${liveFactsBrief || '- Use verified 2024-2026 official India numbers (World Bank
 
 YOUR MISSION: Write the BEST possible X post **as a Pakistani talking about Indians**, revealing a **RARELY-KNOWN, CRAZY-TO-HEAR analytical truth** behind this India downside and its hidden effect on ordinary Indians:
 1. NOT EVERYDAY SURFACE TALK: Skip obvious lines everyone repeats ("things cost more", "traffic is bad"). Expose a surprising paradox or hidden mechanism most people have never heard before (e.g., sending 90% of water to exported rice while cities buy tankers, or 34% of federal taxes vanishing into old debt interest before paying one clinic).
-2. NATURAL VOICE — ZERO LOCATION CLICHÉS: Keep a candid Pakistani observer's perspective naturally in your direct, grounded tone about everyday Indians behind India's loud headlines, but NEVER announce yourself with cliché openers like "Sitting in Pakistan...", "From Pakistan...", "Here in Pakistan...", "As a Pakistani...", or "Looking across the border...". Jump STRAIGHT into the shocking fact or paradox. Keep it analytical and respectful—never abusive.
+2. NATURAL VOICE — ZERO LOCATION CLICHÉS OR WEAK BOT FILLERS: Keep a candid Pakistani observer's perspective naturally in your direct, grounded tone about everyday Indians behind India's loud headlines, but NEVER announce yourself with cliché openers like "Sitting in Pakistan...", "From Pakistan...", "Here in Pakistan...", "As a Pakistani...", or "Looking across the border...". STRICTLY BAN weak fillers like "It sounds unreal", "Behind all the loud", "Few people know", or "One crazy". Open with a sharp thesis-contrast claim ("X is no longer Y — it is Z" / "Headlines sell X — data shows Y"). Keep commentary analytical and respectful—never abusive.
 3. DO NOT SOUND LIKE NEWS: Never write "A new report says", "Today", "Yesterday", "PM X opened", or headline summaries.
 4. USE THE SIMPLEST POSSIBLE WORDS: Explain this mind-blowing analytical truth like you are telling a 12-year-old friend. Short words, short sentences (5-12 words). Zero heavy academic jargon.
 5. USE ACCURATE LATEST DATA: Anchor the middle paragraph in 1 or 2 exact numbers from the Verified Latest India Data above.
-6. END WITH A SHARP QUESTION: Make people stop and reply with their own view.
+6. PARALLEL CONTRAST & SHARP CLOSING QUESTION: Pair headline PR against street reality, then end with a sharp antithesis question that makes people reply.
 
 STRICT POST STRUCTURE (3 parts, separated by double line breaks \\n\\n):
-Line 1: One punchy sentence dropping straight into a crazy rarely-known India paradox (no news intro, no "Sitting in Pakistan" opener)
+Line 1: One punchy thesis-contrast sentence dropping straight into a crazy rarely-known India paradox (no news intro, no weak filler opener, no "Sitting in Pakistan" opener)
 \\n\\n
-Paragraph 2: 2-3 short, very simple sentences with accurate latest numbers explaining WHY this happens AND its real shock on everyday Indians (around 50-70 words)
+Paragraph 2: 2-3 short, very simple parallel sentences with accurate latest numbers explaining WHY this happens AND its real shock on everyday Indians (around 50-70 words)
 \\n\\n
-Line 3: One short, thought-provoking question about India/Indians
+Line 3: One short, razor-sharp contrast question about India/Indians
 
 LENGTH: Strictly 400+ characters (420 to 560 characters ideal). NEVER under 400 and NEVER exceed 600.
 ZERO hashtags. ZERO emojis. NO labels like "Hook:" or "Body:".
@@ -522,19 +662,19 @@ export function createDailyTrendPostPrompt(trendTopic, trendContext = '', avoidL
 TODAY'S TRENDING TOPIC: "${trendTopic}"
 ${trendContext ? `TREND CONTEXT: ${trendContext}` : ''}
 ${liveTrendsBrief ? `\nLIVE SIGNALS AROUND THIS TREND:\n${liveTrendsBrief}\n` : ''}
-YOUR MISSION: Write a sharp, scroll-stopping X post about this fresh daily trend, sharing ONE **rarely-known, counter-intuitive insight or hidden real-world effect**:
-1. NEVER write obvious surface talk or stiff newspaper leads ("According to reports...", "Today...", "People are talking about...").
-2. Reveal WHY this trend is happening underneath the surface and how it affects real people, jobs, prices, or builders right now.
+YOUR MISSION: Write a sharp, scroll-stopping X post about this fresh daily trend, sharing ONE **rarely-known, counter-intuitive insight or hidden real-world effect** in @MussawerSafi's thesis-contrast style:
+1. NEVER write obvious surface talk, stiff newspaper leads ("According to reports...", "Today..."), or weak bot fillers ("It sounds unreal", "Few people know", "Most people assume"). Open directly with a bold contrast claim.
+2. Reveal WHY this trend is happening underneath the surface and how it affects real people, jobs, prices, or builders right now using parallel contrast.
 3. USE THE SIMPLEST POSSIBLE WORDS: Short words, crisp 5-12 word sentences that a 12-year-old understands immediately.
 4. DO NOT drag unrelated countries (like India or Pakistan) into the post unless the trend topic itself is specifically about them.
-5. END WITH A SHARP QUESTION that invites replies.
+5. END WITH A SHARP CONTRAST QUESTION that invites replies.
 
 STRICT POST STRUCTURE (3 parts, separated by double line breaks \\n\\n):
-Line 1: One short punchy hook revealing a surprising twist in "${trendTopic.replace(/"/g, "'")}"
+Line 1: One short punchy thesis-contrast hook revealing a surprising twist in "${trendTopic.replace(/"/g, "'")}"
 \\n\\n
-Paragraph 2: 2-3 short simple sentences explaining the hidden cause and real everyday impact (around 50-70 words)
+Paragraph 2: 2-3 short simple parallel sentences explaining the hidden cause and real everyday impact (around 50-70 words)
 \\n\\n
-Line 3: One short, thought-provoking closing question
+Line 3: One short, razor-sharp closing question
 
 LENGTH: Strictly 400+ characters (420 to 560 characters ideal). NEVER under 400 and NEVER exceed 600.
 ZERO hashtags. ZERO emojis. NO labels like "Hook:" or "Body:".
@@ -574,18 +714,18 @@ ${liveFactsBrief || '- Use verified 2024-2026 defense, semiconductor, mineral, a
 
 YOUR MISSION: Write the BEST possible X post exposing a **RARELY-KNOWN, CRAZY-TO-HEAR structural paradox or war chokepoint** inside US–China war & rivalry:
 1. NOT EVERYDAY SURFACE TALK: Skip obvious lines everyone repeats ("war hurts trade", "Taiwan is tense"). Expose a surprising second-order math gap, factory bottleneck, or supply trap most readers never knew (e.g., $2 million missiles vs $2,000 attack drones, Taiwan holding 90%+ of sub-3nm chips, China refining ~90% of magnets inside US missiles, or 75%+ antibiotic chemicals made in China).
-2. NATURAL ANALYTICAL VOICE — ZERO CLICHÉS OR UNRELATED COUNTRIES: Jump STRAIGHT into the shocking war paradox. NEVER use "Sitting in Pakistan", "From Pakistan", or mention India/Pakistan off-topic. Keep analysis grounded and civil—never cheering violence.
+2. NATURAL ANALYTICAL VOICE — ZERO CLICHÉS OR WEAK BOT FILLERS: Jump STRAIGHT into the shocking war paradox with a bold thesis-contrast opener ("X is no longer Y — it is Z"). NEVER use weak fillers ("It sounds unreal", "Behind all the loud", "Few people know"), NEVER use "Sitting in Pakistan", "From Pakistan", or mention India/Pakistan off-topic. Keep analysis grounded and civil—never cheering violence.
 3. DO NOT SOUND LIKE NEWS: Never write "A new report says", "Today", "Yesterday", "Breaking news", or Pentagon press release summaries.
 4. USE THE SIMPLEST POSSIBLE WORDS: Explain this mind-blowing war truth like you are telling a 12-year-old friend. Short words, short sentences (5-12 words). Zero heavy jargon.
-5. USE ACCURATE LATEST DATA: Anchor Paragraph 2 in 1 or 2 exact numbers from the Verified Data above.
+5. USE ACCURATE LATEST DATA: Anchor Paragraph 2 in 1 or 2 exact numbers from the Verified Data above using sharp parallel contrast.
 6. END WITH A SHARP QUESTION: Make people stop and reply with their view.
 
 STRICT POST STRUCTURE (3 parts, separated by double line breaks \\n\\n):
-Line 1: One punchy sentence dropping straight into a crazy rarely-known US–China war paradox (no news intro, no self-labels)
+Line 1: One punchy thesis-contrast sentence dropping straight into a crazy rarely-known US–China war paradox (no news intro, no self-labels, no weak filler)
 \\n\\n
-Paragraph 2: 2-3 short, very simple sentences with accurate verified numbers explaining WHY this happens AND its real shock in war or everyday life (around 50-70 words)
+Paragraph 2: 2-3 short, very simple parallel sentences with accurate verified numbers explaining WHY this happens AND its real shock in war or everyday life (around 50-70 words)
 \\n\\n
-Line 3: One short, thought-provoking question about US–China war math or supply risks
+Line 3: One short, razor-sharp question about US–China war math or supply risks
 
 LENGTH: Strictly 400+ characters (420 to 560 characters ideal). NEVER under 400 and NEVER exceed 600.
 ZERO hashtags. ZERO emojis. NO labels like "Hook:" or "Body:".
@@ -617,16 +757,16 @@ ${liveFactsBrief || '- Ground the post in verified conflict-monitoring reports (
 
 YOUR MISSION: Write a compelling X post sharing BOTH a clear analytical update AND a deeply humanized perspective in the EASIEST English:
 1. ANALYTICAL + HUMANIZED BALANCE: Show WHY the fighting, blockade, or border shutdown continues (leverage, supply routes, militias, fragile truces) AND zoom in on ordinary mothers, farmers, shopkeepers, drivers, or children paying the price.
-2. NO DRY NEWS CLICHÉS OR SELF-LABELS: NEVER start with "Today", "According to a new report", "Breaking news", or self-labels like "Sitting in Pakistan" or "From Pakistan". Jump straight into the conflict truth and human reality.
+2. NO DRY NEWS CLICHÉS OR WEAK BOT FILLERS: NEVER start with "Today", "According to a new report", "Breaking news", "It sounds unreal", "Behind all the loud", or self-labels like "Sitting in Pakistan" or "From Pakistan". Open with a stark contrast pairing military leverage against everyday family life.
 3. EASIEST EVERYDAY ENGLISH: Short 5–12 word sentences. Zero heavy jargon (no infrastructure, disparity, deteriorating, exacerbating, humanitarian catastrophe, or hostilities). Speak clearly and warmly.
 4. GROUNDED IN MONITORING NUMBERS: Anchor Paragraph 2 with 1 or 2 exact figures from the Conflict Monitoring Data above.
 5. STAY STRICTLY ON THIS WAR: Do NOT drag unrelated countries or off-topic politics into the story.
-6. END WITH A SHORT HUMAN QUESTION that invites thoughtful replies.
+6. END WITH A SHORT HUMAN CONTRAST QUESTION that invites thoughtful replies.
 
 STRICT POST STRUCTURE (3 parts, separated by double line breaks \\n\\n):
-Line 1: One punchy, warm sentence linking the recent conflict update to everyday human life
+Line 1: One punchy contrast sentence linking the recent conflict update to everyday human life
 \\n\\n
-Paragraph 2: 2-3 short easy sentences explaining WHY the conflict persists + verified monitoring number + how ordinary families live through it (around 50-70 words)
+Paragraph 2: 2-3 short easy parallel sentences explaining WHY the conflict persists + verified monitoring number + how ordinary families live through it (around 50-70 words)
 \\n\\n
 Line 3: One short, thought-provoking closing question
 
@@ -688,6 +828,44 @@ Return ONLY valid JSON:
 }`;
 }
 
+export function createMussawerSafiPostPrompt(
+  trendTopic,
+  trendContext = '',
+  avoidList = [],
+  liveBrief = '',
+  beatCategory = 'SAFI_EMPIRE_GEOPOLITICS'
+) {
+  const avoidStr = avoidList.length > 0 ? avoidList.slice(0, 20).join('\n• ') : 'None';
+
+  return `${MUSSAWER_STYLE_RULES}
+
+# X_BOT — @MussawerSafi IR & NARRATIVE CRITIQUE ENGINE
+
+TOPIC / ANGLE: "${trendTopic}"
+BEAT CATEGORY: ${beatCategory}
+${trendContext ? `CONTEXT: ${trendContext}` : ''}
+
+LIVE NARRATIVE CONTEXT & EXEMPLARS (EMULATE RHYTHM ONLY — NEVER COPY SENTENCES VERBATIM):
+${liveBrief || '- Expose glossy PR claims against street reality using crisp thesis-contrast and parallel triplets.'}
+
+EXECUTION CHECKLIST:
+1. Opening Block: Drop immediately with a bold thesis-contrast statement ("X is no longer Y. It is Z." / "Earlier X made A. Now it makes B." / "If X is now treated as Y, where does this end?"). ZERO warm-up filler sentences.
+2. Middle Block(s): Use crisp category-colon or micro-Q&A punches AND three-part parallel ladders exposing who benefits, who pays, and what official image hides.
+3. Closing Block: Land a symmetric antithesis mic-drop ("Once taught X. Now teaches Y." / "Cannot claim X while remaining a prisoner of Y.") OR one piercing contrast question.
+4. Formatting: 2 to 4 short micro-paragraphs separated by \\n\\n. Total 420 to 900 characters. ZERO hashtags, ZERO emojis, ZERO links, ZERO labels.
+
+PREVIOUSLY COVERED TOPICS TO AVOID:
+• ${avoidStr}
+
+Return ONLY valid JSON:
+{
+  "topic": "Sharp thesis headline",
+  "subtopic": "PR slogan vs ground reality contrast",
+  "category": "${beatCategory}",
+  "text": "Opening thesis contrast\\n\\nRapid Q&A and parallel triplets\\n\\nSymmetric antithesis closer"
+}`;
+}
+
 export function createCustomTopicPrompt(userTopic, avoidList = [], liveFactsBrief = '', liveTrendsBrief = '') {
   const avoidStr = avoidList.length > 0 ? avoidList.slice(0, 15).join('\n• ') : 'None';
   const topicWantsIndia = topicExplicitlyMentionsIndia(userTopic);
@@ -705,15 +883,16 @@ YOUR MISSION: Act like a sharp insider on X who closely follows "${userTopic}" a
 ${topicWantsIndia
     ? '- Because the topic mentions India/Indians, keep the grounded cross-border perspective focused clearly on the topic.'
     : '- CRITICAL TOPIC BOUNDARY: Do NOT mention India, Indians, or Pakistan anywhere in this post. Completely ignore India and Pakistan and stick strictly to what the user asked for.'}
-- NOT a stiff news bulletin — share it like an eye-opening conversation with a smart friend on X.
+- Open directly with a sharp thesis inversion ("X is no longer Y — it is Z"). STRICTLY BAN weak bot openers ("It sounds unreal", "Few people know", "Most people assume", "One crazy").
+- NOT a stiff news bulletin — dissect it with crisp parallel contrast like a sharp insider essay on X.
 - Use the SIMPLEST possible words — short sentences (5-12 words), everyday English, zero academic jargon.
 
 STRICT POST STRUCTURE (3 parts, separated by double line breaks \\n\\n):
-Line 1: One short, scroll-stopping hook sentence revealing a surprising or rarely-known analytical twist inside current "${userTopic}" trends
+Line 1: One short, scroll-stopping thesis-contrast hook revealing a surprising or rarely-known analytical twist inside current "${userTopic}" trends
 \\n\\n
-Paragraph 2: 2-3 simple sentences explaining the hidden cause behind it and the unexpected impact right now (around 50-70 words)
+Paragraph 2: 2-3 simple parallel sentences explaining the hidden cause behind it and the unexpected impact right now (around 50-70 words)
 \\n\\n
-Line 3: A sharp closing question that makes people rethink "${userTopic}"
+Line 3: A sharp closing contrast question that makes people rethink "${userTopic}"
 
 LENGTH: Strictly 400+ characters (420 to 560 characters ideal). NEVER under 400 and NEVER exceed 600.
 ZERO hashtags. ZERO emojis.
@@ -748,10 +927,10 @@ export const FALLBACK_BANK = [
     importantStatistics: ['90.4% fresh water to farms', 'under 10% left for cities'],
     keywords: ['India', 'Indians', 'water', 'tankers', 'crops'],
     english: {
-      text: 'It sounds unreal until you check the numbers: India sends over 90% of its fresh water to crops while big cities run dry.\n\nWorld Bank figures show 90.4% of fresh water goes straight to rice and sugar crops pumped with free farm power. That leaves under 10% for every home, school, and shop, forcing millions of ordinary Indians to wait in line for pricey private water trucks.\n\nWhy drain underground water for crop exports while city Indians still buy water by the tank?'
+      text: 'India\'s water problem is no longer a dry monsoon — it is 90.4% of fresh water pumped straight to exported rice and sugar.\n\nWorld Bank numbers show free farm power drains rivers into fields while under 10% reaches every city home, school, and shop. Tech hubs brag about growth while ordinary Indians still line up behind pricey water trucks.\n\nWhen cities buy water by the tank, who really owns India\'s fresh water — thirsty citizens or cash crops?'
     },
-    romanUrdu: { text: 'Sun kar yaqeen nahi aata magar haqeeqat yeh hai ke India apna 90% se zyada taaza pani faslon ko deta hai aur baray shehar phir bhi pyasay rehtay hain.\n\nWorld Bank ke mutabiq 90.4% pani chawal aur gannay ki faslon mein muft bijli se lag jata hai. Gharon aur shehron ke liye 10% se kam bachta hai, jis se aam Bharti tanker ka mehnga pani khareednay par majboor hain.\n\nApnay shehron ko pyasa rakh kar itna pani baramad ki faslon par kyon bahaya jata hai?' },
-    plainUrdu: { text: 'سن کر یقین نہیں آتا مگر حقیقت یہ ہے کہ بھارت اپنا نوے فیصد سے زیادہ تازہ پانی کھیتوں کو دیتا ہے اور بڑے شہر پھر بھی پیاسے رہتے ہیں۔\n\nورلڈ بینک کے مطابق نوے اعشاریہ چار فیصد تازہ پانی مفت بجلی سے چاول اور گنے کی فصلوں میں لگ جاتا ہے۔ گھروں اور شہروں کے لیے دس فیصد سے کم بچتا ہے، جس سے عام بھارتی شہری ٹینکر کا مہنگا پانی خریدنے پر مجبور ہیں۔\n\nاپنے شہریوں کو ٹینکروں پر لگا کر اتنا زیرِ زمین پانی برآمدی فصلوں میں کیوں بہایا جاتا ہے؟' }
+    romanUrdu: { text: 'India mein pani ka masla sirf barish ki kami nahi raha — yeh 90.4% taaza pani chawal aur gannay ki faslon mein baha dene ka nateeja hai.\n\nWorld Bank ke mutabiq muft bijli se sara pani kheiton mein lag jata hai aur shehron ke liye 10% se kam bachta hai. Tech hub ki chamak ke neechay aam Bharti aaj bhi tanker ka mehnga pani khareednay par majboor hain.\n\nJab baray shehar tankon par chalain toh is pani ka asli haqdar kaun hai?' },
+    plainUrdu: { text: 'بھارت میں پانی کا بحران اب صرف بارش کی کمی نہیں رہا بلکہ چاول اور گنے کی برآمدی فصلوں میں نوے اعشاریہ چار فیصد تازہ پانی بہا دینے کا نتیجہ ہے۔\n\nورلڈ بینک کے مطابق مفت بجلی سے سارا پانی کھیتوں میں لگ جاتا ہے اور شہروں کے لیے دس فیصد سے کم بچتا ہے۔ ٹیک شہروں کی چمک کے پیچھے عام بھارتی آج بھی ٹینکر کا مہنگا پانی خریدنے پر مجبور ہیں۔\n\nجب بڑے شہر ٹینکروں پر زندہ ہوں تو ملک کے تازہ پانی کا اصل حقدار کون ہے؟' }
   },
 
   // F2. 34.0% of central tax revenue eaten strictly by old debt interest
@@ -767,10 +946,10 @@ export const FALLBACK_BANK = [
     importantStatistics: ['34.0% tax paid as debt interest', 'one-third gone to lenders'],
     keywords: ['India', 'Indians', 'tax', 'debt', 'loans'],
     english: {
-      text: 'Few people know a staggering budget secret in India: 34% of central tax money pays only interest on old loans.\n\nWorld Bank data shows bond lenders take over a third of federal taxes before a single rupee reaches teachers, nurses, or trains. Ordinary Indians still pay heavy taxes on milk, fuel, and soap every day while public wards stay packed.\n\nHow fast could daily Indian life change if one-third of taxes did not vanish to old debt?'
+      text: 'India\'s budget trap is no longer slow growth — 34% of federal taxes pay old debt interest before buying one clinic band-aid.\n\nWorld Bank figures show bond lenders claim a full third of tax cash while teachers, nurses, and rural clinics wait. Ordinary Indians pay daily tax on milk, soap, and fuel only to face packed public wards.\n\nHow fast would Indian daily life shift if one-third of taxes served citizens instead of lenders?'
     },
-    romanUrdu: { text: 'Bahut kam log India ke budget ka yeh hairat angez raaz jantay hain ke markazi tax ka 34% hissa sirf puranay qarz ke sood mein jata hai.\n\nWorld Bank ke mutabiq school, hospital ya train par aik rupiya kharch honay se pehlay aik tihai tax qarz dene walay le jatay hain. Aam Bharti doodh, tail aur sabun par roz bhari tax de kar bhi bheed bharay clinic dekhtay hain.\n\nAgar aik tihai tax puranay sood mein na jata toh aam Bharti zindagi kitni behtar hoti?' },
-    plainUrdu: { text: 'بہت کم لوگ بھارت کے بجٹ کا یہ حیران کن راز جانتے ہیں کہ مرکزی ٹیکس کا چونتیس فیصد حصہ صرف پرانے سرکاری قرضوں کے سود میں چلا جاتا ہے۔\n\nورلڈ بینک کے مطابق اسکول، نرس یا ٹرین پر ایک روپیہ خرچ ہونے سے پہلے ہی ایک تہائی ٹیکس قرض خواہ لے جاتے ہیں۔ عام بھارتی شہری دودھ، تیل اور صابن پر بھاری روزمرہ ٹیکس دے کر بھی بھیڑ بھرے سرکاری کلینک دیکھتے ہیں۔\n\nاگر اتنا بڑا ٹیکس پرانے سود کی نذر نہ ہوتا تو عام بھارتی زندگی کتنی بہتر ہوتی؟' }
+    romanUrdu: { text: 'India ke budget ka asli bojh kam kamai nahi raha — markazi tax ka 34% hissa sirf puranay qarz ke sood mein chala jata hai.\n\nWorld Bank ke mutabiq school, hospital ya train par aik rupiya kharch honay se pehlay aik tihai tax qarz dene walay le jatay hain. Aam Bharti doodh, tail aur sabun par roz tax de kar bhi bheed bharay clinic dekhtay hain.\n\nAgar aik tihai tax sood ki bajaye awam par lagta toh aam Bharti zindagi kitni badalti?' },
+    plainUrdu: { text: 'بھارت کے بجٹ کا اصل بحران کم آمدنی نہیں بلکہ یہ حقیقت ہے کہ مرکزی ٹیکس کا چونتیس فیصد حصہ صرف پرانے قرضوں کے سود میں چلا جاتا ہے۔\n\nورلڈ بینک کے مطابق اسکول، نرس یا ٹرین پر ایک روپیہ لگنے سے پہلے ہی ایک تہائی ٹیکس قرض خواہ لے جاتے ہیں۔ عام بھارتی دودھ، تیل اور صابن پر روز ٹیکس دے کر بھی بھیڑ بھرے سرکاری کلینک دیکھنے پر مجبور ہیں۔\n\nاگر ایک تہائی ٹیکس سود کے بجائے شہریوں پر خرچ ہوتا تو عام بھارتی زندگی کتنی بدلتی؟' }
   },
 
   // F3. 71.6% of Indian workers hold zero formal contracts or sick pay
@@ -786,10 +965,10 @@ export const FALLBACK_BANK = [
     importantStatistics: ['71.6% insecure workers', 'zero sick pay or pension'],
     keywords: ['India', 'Indians', 'workers', 'contracts', 'jobs'],
     english: {
-      text: 'Behind all the loud software hype in India, almost nobody mentions that 72% of Indian workers hold zero written contracts.\n\nWorld Bank 2025 numbers put 71.6% of working Indians in fragile daily jobs with no sick pay, no pension, and no layoff notice. One broken delivery bike or sudden fever cuts family money off overnight.\n\nWhy do shiny India boom stories skip the seven in ten everyday workers who lack basic job safety?'
+      text: 'India\'s job crisis is no longer hidden — 71.6% of working Indians hold zero written contracts, zero sick pay, and zero safety nets.\n\nWorld Bank 2025 data breaks the software boom myth wide open across cities and towns alike. Headlines sell tech miracles while seven in ten ordinary Indians see family pay stop on one bad fever or broken bike.\n\nCan glossy boom stories stay credible while seven in ten Indian workers stand one illness from zero pay?'
     },
-    romanUrdu: { text: 'India ki chamakdar tech surkhiyon ke peechay yeh baat koi nahi batata ke 72% Bharti mazdooron ke paas pakka contract tak nahi hai.\n\nWorld Bank 2025 ke mutabiq 71.6% kaam karnay walay Bharti bina bemari ki chhutti aur bina pension ke rozana rozgar par hain. Aik bukhar ya bike kharab honay par ghar ki kamai foran ruk jati hai.\n\nBari taraqqi ki kahaniyan un saat mein se das aam Bharti logon ko kyon bhool jati hain?' },
-    plainUrdu: { text: 'بھارت کی چمکدار ٹیک سرخیوں کے پیچھے یہ حقیقت کوئی نہیں بتاتا کہ بہتر فیصد بھارتی محنت کشوں کے پاس تحریری معاہدہ تک نہیں ہے۔\n\nورلڈ بینک کی دو ہزار پچیس کی فہرست کے مطابق اکہتر اعشاریہ چھ فیصد بھارتی کارکن بیماری کی چھٹی اور پنشن کے بغیر غیر محفوظ کام کرتے ہیں۔ ایک بخار یا بائیک خراب ہونے پر گھر کی آمدنی فوراً رک جاتی ہے۔\n\nبڑی ترقی کی کہانیاں ان دس میں سے سات عام بھارتی کارکنوں کا حال کیوں چھپا لیتی ہیں؟' }
+    romanUrdu: { text: 'India ka rozgar bohran ab chhupa nahi raha — 71.6% Bharti mazdoor bina pakkay contract, bina chhutti aur bina pension ke kaam kartay hain.\n\nWorld Bank 2025 ke aadad chamakdar tech daaway ke bilkul ulat tasveer dikhatay hain. Surkhiyan taraqqi bechti hain jabke saat mein se das aam Bharti aik bukhar ya bike kharab honay par ghar ki kamai kho bethtay hain.\n\nKya baray tech ishtehar un saat mein se das mehnat-kashon ki be-yaqeeni chhupa saktay hain?' },
+    plainUrdu: { text: 'بھارت میں روزگار کا بحران اب پوشیدہ نہیں رہا کیونکہ اکہتر اعشاریہ چھ فیصد بھارتی محنت کش بغیر تحریری معاہدے، بغیر چھٹی اور بغیر تحفظ کے کام کر رہے ہیں۔\n\nورلڈ بینک کے دو ہزار پچیس کے اعداد چمکدار ٹیک نعروں کے برعکس زمینی حقیقت دکھاتے ہیں۔ سرخیاں ترقی بیچتی ہیں جبکہ دس میں سے سات عام بھارتی ایک بخار پر گھر کی آمدنی کھو بیٹھتے ہیں۔\n\nکیا بڑے اشتہارات ان دس میں سے سات محنت کشوں کا عدم تحفظ چھپا سکتے ہیں؟' }
   },
 
   // F4. 35.5% of young Indian kids grow stunted while grain exports surge
@@ -805,10 +984,10 @@ export const FALLBACK_BANK = [
     importantStatistics: ['35.5% kids under 5 stunted', 'over 1 in 3 children'],
     keywords: ['India', 'Indians', 'kids', 'grain', 'food'],
     english: {
-      text: 'One crazy food paradox in India blows people away: over 35% of young Indian kids grow stunted while grain exports boom.\n\nWorld Bank data shows more than one in three Indian children under five stay too short for their age from weak protein diets and dirty water. Early hunger hurts brain growth and cuts lifetime pay for millions of workers.\n\nHow can a giant grain exporter still leave one in three little kids short on daily food?'
+      text: 'India\'s food paradox is no longer hunger alone — 35.5% of young Indian kids grow stunted even while grain exports surge.\n\nWorld Bank numbers show more than one in three Indian children under five miss basic protein and clean tap water. Silos stack record grain for buyers abroad while weak early growth quietly cuts lifetime pay at home.\n\nHow does a giant grain exporter answer why one in three little kids still stays underfed at home?'
     },
-    romanUrdu: { text: 'India ka yeh hairat angez tazad sun kar har koi chonk jata hai ke baray anaaj exports ke bawajood 35% se zyada chhotay bachay kamzor hain.\n\nWorld Bank ke mutabiq teen mein se aik Bharti bacha khalis ghiza aur saaf pani ki kami se qad mein peechay reh jata hai. Bachpan ki bhook un ke mustaqbil ki kamai kam karti hai.\n\nDunya ko anaaj bechnay wala mulk apnay hi teen mein se aik bachay ko poori ghiza kyon nahi de pata?' },
-    plainUrdu: { text: 'بھارت کا یہ حیران کن تضاد سن کر ہر کوئی چونک جاتا ہے کہ اناج برآمد کرنے کے باوجود پانچ سال سے کم عمر پینتیس فیصد سے زیادہ بچے کمزور نشوونما کا شکار ہیں۔\n\nورلڈ بینک کے مطابق تین میں سے ایک بھارتی بچہ متوازن غذا اور صاف پانی نہ ملنے سے عمر کے حساب سے چھوٹا رہ جاتا ہے۔ بچپن کی یہ کمی ان کی مستقبل کی کمائی گھٹا دیتی ہے۔\n\nدنیا کو اناج بیچنے والا ملک اپنے ہی تین میں سے ایک معصوم بچے کو پوری غذا کیوں نہیں دے پاتا؟' }
+    romanUrdu: { text: 'India ka ghiza tazad sirf kam anaaj ka nahi raha — baray anaaj exports ke darmiyan bhi 35.5% chhotay Bharti bachay qad mein kamzor hain.\n\nWorld Bank ke mutabiq teen mein se aik Bharti bacha khalis ghiza aur saaf pani ki kami se peechay reh jata hai. Gudaam bahar bechnay ke liye bharay hain magar ghar mein bhook bachon ki poori zindagi ki kamai ghatati hai.\n\nDunya ko anaaj bechnay wala mulk apnay hi teen mein se aik bachay ki bhook ka kya jawab dega?' },
+    plainUrdu: { text: 'بھارت میں خوراک کا تضاد صرف قلت کا نہیں رہا بلکہ ریکارڈ اناج برآمد کرنے کے باوجود پینتیس اعشاریہ پانچ فیصد کمسن بھارتی بچے نشوونما میں پیچھے ہیں۔\n\nورلڈ بینک کے مطابق پانچ سال سے کم عمر تین میں سے ایک بھارتی بچہ پروٹین اور صاف پانی سے محروم رہتا ہے۔ گودام بیرونی خریداروں کے لیے بھرے ہیں جبکہ گھر میں بھوک بچوں کا مستقبل کمزور کرتی ہے۔\n\nدنیا کو اناج بیچنے والا ملک اپنے تین میں سے ایک بچے کی محرومی کا کیا جواب دے گا؟' }
   },
 
   // F5. Just 1.6 hospital beds per 1,000 people & 43.9% medical bills from pockets
@@ -824,10 +1003,10 @@ export const FALLBACK_BANK = [
     importantStatistics: ['1.6 beds per 1,000 people', '43.9% paid from pockets'],
     keywords: ['India', 'Indians', 'hospital', 'beds', 'medical'],
     english: {
-      text: 'Behind shiny medical tourism ads, India actually has only 1.6 hospital beds for every 1,000 people.\n\nWorld Bank figures show packed public wards push ordinary Indians to pay nearly 44% of all medical costs from their own pockets. One sudden surgery forces working parents to pawn home gold or borrow costly app loans just to pay private clinics.\n\nWhat good is booming private healthcare when one sickness still breaks ordinary Indian savers?'
+      text: 'India sells medical tourism ads abroad while offering just 1.6 hospital beds per 1,000 people at home.\n\nWorld Bank data shows packed public wards force ordinary Indians to pay 43.9% of all medical costs from their own pockets. Glossy clinics serve rich flyers while one sudden surgery pushes local Indian workers to pawn gold or take app loans.\n\nWhat good are five-star private hospital towers when one illness still drains an ordinary Indian home?'
     },
-    romanUrdu: { text: 'Mehnge hospital ishteharon ke peechay India ki asli tasveer yeh hai ke har hazar logon par sirf 1.6 sarkari bistar mojood hain.\n\nWorld Bank ke mutabiq ward bharay honay ki wajah se aam Bharti ilaj ke taqreeban 44% paise apni jaib se detay hain. Aik achanak operation par waldain ko ghar ka sona girvi rakhna ya mehnga app qarz lena parta hai.\n\nAisi private chamak ka kya faida jab aik bimari aam Bharti gharon ki bachat mita de?' },
-    plainUrdu: { text: 'مہنگے اسپتال اشتہاروں کے پیچھے بھارت کی اصل تصویر یہ ہے کہ ہر ایک ہزار شہریوں کے لیے صرف ایک اعشاریہ چھ بستر موجود ہیں۔\n\nورلڈ بینک کے مطابق سرکاری وارڈ بھرے ہونے کے باعث عام بھارتی علاج کے تقریباً چوالیس فیصد اخراجات خود اپنی جیب سے ادا کرتے ہیں۔ ایک اچانک آپریشن پر والدین کو گھر کا سونا بیچنا یا مہنگا قرض لینا پڑتا ہے۔\n\nایسے نجی اسپتالوں کی چمک کا کیا فائدہ جب ایک بیماری عام بھارتی گھر کی پوری بچت مٹا دے؟' }
+    romanUrdu: { text: 'India dunya ko mehnge medical tourism ke ishtehar bechta hai jabke ghar mein har hazar logon par sirf 1.6 sarkari bistar hain.\n\nWorld Bank ke mutabiq ward bharay honay se aam Bharti ilaj ke 43.9% paise apni jaib se detay hain. Chamakdar hospital ameer mehmanon ke liye hain jabke aik operation par maqami ghar sona girvi rakhnay par majboor ho jata hai.\n\nJab aik bimari poori bachat mita de toh paanch sitara private toweron ka kya faida?' },
+    plainUrdu: { text: 'بھارت دنیا کو میڈیکل ٹورزم کے چمکدار اشتہار دکھاتا ہے جبکہ ملک کے اندر ہر ایک ہزار شہریوں کے لیے صرف ایک اعشاریہ چھ اسپتال بستر ہیں۔\n\nورلڈ بینک کے مطابق سرکاری وارڈ بھرے ہونے کے باعث عام بھارتی علاج کے تینتالیس اعشاریہ نو فیصد اخراجات خود اپنی جیب سے بھرتے ہیں۔ ایک اچانک آپریشن مزدور خاندان کو گھر کا سونا بیچنے پر مجبور کر دیتا ہے۔\n\nجب ایک بیماری گھر کی ساری جمع پونجی بہا لے جائے تو نجی اسپتالوں کی چمک کا کیا فائدہ؟' }
   },
 
   // F6. 72.3% coal electricity & hazardous city air trap
@@ -843,10 +1022,10 @@ export const FALLBACK_BANK = [
     importantStatistics: ['72.3% coal power', '15 times WHO safe limit'],
     keywords: ['India', 'Indians', 'coal', 'air', 'smog'],
     english: {
-      text: 'Loud solar headlines hide a shocking power truth inside India: coal still supplies 72.3% of all Indian electricity.\n\nWorld Bank numbers explain why winter smog around Delhi climbs up to 15 times over safe world limits. Heavy coal smoke shuts schools for weeks, cuts outdoor wages, and makes everyday Indian families spend tight paychecks on lung medicine.\n\nCan clean energy ads ever fix Indian city lungs while three-fourths of power stays on coal?'
+      text: 'India\'s power transition is slogans on solar stages while coal still supplies 72.3% of all Indian electricity.\n\nWorld Bank numbers explain why winter smog around Delhi hits 15 times over safe world limits every year. Green ads promise clean skies while coal smoke shuts city schools, steals outdoor wages, and drains family pay on lung pills.\n\nCan clean energy speeches ever clear Indian city air while three-fourths of power stays burned from coal?'
     },
-    romanUrdu: { text: 'Solar bijli ki bari surkhiyan yeh sach chhupa leti hain ke India mein aaj bhi 72.3% bijli koelay se banti hai.\n\nWorld Bank ke aadad batatay hain ke Delhi aur aas paas ki hawa mehfooz had se 15 guna zyada gandi kyon hoti hai. Koelay ka dhuwan school band karwata hai, mazdoori rokta hai aur logon ki kamai dawai par lagwa deta hai.\n\nJab teen chauthai bijli koelay par chalay toh sirf hara ishtehar shehron ki hawa kaisay saaf karega?' },
-    plainUrdu: { text: 'سولر بجلی کی بڑی سرخیاں یہ حیرت انگیز سچ چھپا لیتی ہیں کہ بھارت میں آج بھی بہتر اعشاریہ تین فیصد بجلی کوئلے سے بنتی ہے۔\n\nورلڈ بینک کے اعداد بتاتے ہیں کہ دہلی اور آس پاس کی فضا محفوظ حد سے پندرہ گنا زیادہ آلودہ کیوں رہتی ہے۔ کوئلے کا دھواں اسکول بند کرواتا ہے، دیہاڑی روکتا ہے اور عام بھارتیوں کی کمائی پھیپھڑوں کی دوائی پر خرچ کرواتا ہے۔\n\nجب تین چوتھائی بجلی کوئلے پر چل رہی ہو تو صرف سبز اشتہار شہروں کی فضا کیسے صاف کریں گے؟' }
+    romanUrdu: { text: 'India mein saaf bijli sirf green stage par ek naara hai jabke aaj bhi 72.3% bijli koelay se banai ja rahi hai.\n\nWorld Bank ke aadad batatay hain ke Delhi aur aas paas ki hawa har sardi mein mehfooz had se 15 guna zyada zehrili kyon ho jati hai. Ishtehar saaf aasman dikhatay hain aur dhuwan school band karwa kar logon ki kamai dawai par lagwa deta hai.\n\nJab teen chauthai bijli koelay par chalay toh sirf green taqreerain hawa kaisay saaf karain gi?' },
+    plainUrdu: { text: 'بھارت میں صاف توانائی صرف سبز اسٹیج کا نعرہ ہے جبکہ آج بھی ملک کی بہتر اعشاریہ تین فیصد بجلی کوئلے سے پیدا ہو رہی ہے۔\n\nورلڈ بینک کے اعداد بتاتے ہیں کہ دہلی اور آس پاس کی فضا ہر سردی میں محفوظ حد سے پندرہ گنا زیادہ زہریلی کیوں ہو جاتی ہے۔ اشتہار صاف آسمان بیچتے ہیں جبکہ دھواں اسکول بند کروا دیتا ہے اور دیہاڑی مزدوروں کی کمائی دوائوں میں ضائع ہوتی ہے۔\n\nجب تین چوتھائی بجلی کوئلے پر چل رہی ہو تو صرف تقاریر سے شہروں کی فضا کیسے صاف ہوگی؟' }
   }
 ];
 
@@ -857,7 +1036,7 @@ export const CURATED_STORY_TOPICS = FALLBACK_BANK;
    DYNAMIC FALLBACK ENGINE — ENGAGEMENT TRENDING VERSION
 ========================================================= */
 
-const INDIA_EXTENDED_TREND_BANK = [
+export const INDIA_EXTENDED_TREND_BANK = [
   {
     topic: '10-minute Indian delivery riders earn pennies after petrol and bike repairs',
     subtopic: 'App-driven ultra-fast delivery economics draining young Indian riders',
@@ -870,7 +1049,7 @@ const INDIA_EXTENDED_TREND_BANK = [
     importantStatistics: ['10-minute delivery clocks', 'zero sick leave or bike pay'],
     keywords: ['India', 'Indians', 'riders', 'delivery', 'petrol'],
     english: {
-      text: 'Behind shiny ten-minute grocery apps in India hides a rough pay trap almost nobody checks closely.\n\nDelivery riders pay for their own fuel, phone data, traffic fines, and bike repairs while rushing dangerous city roads for a few rupees per bag. One sudden slip in rain or fever cuts earnings down to zero with zero sick leave or medical help.\n\nIs saving ten minutes on snack delivery worth pushing young Indian workers into unpaid road risk?'
+      text: 'Ten-minute grocery apps in India no longer sell convenience — they shift every traffic fine and fuel bill onto young riders.\n\nRiders pay for their own fuel, phone data, and bike repairs while racing red lights for pennies per bag. App companies boast fast growth while one rainy slip or fever cuts a young Indian worker down to zero pay with zero sick leave.\n\nIs saving ten minutes on snack bags worth pushing young Indians into unpaid road risk?'
     }
   },
   {
@@ -885,7 +1064,7 @@ const INDIA_EXTENDED_TREND_BANK = [
     importantStatistics: ['two-minute loan traps', 'steep hidden fees'],
     keywords: ['India', 'Indians', 'loan', 'apps', 'debt'],
     english: {
-      text: 'Two-minute loan apps on Indian phones look easy on payday, yet millions end up stuck paying far more than they borrowed.\n\nAfter tiny hidden charges and sharp late fines pile up, one small medical bill turns into five app loans chasing one flat salary. When young Indians fall behind by a few days, rude recovery callers start ringing relatives and coworkers.\n\nWhy are millions of working Indians turning to costly phone apps just to reach month end?'
+      text: 'Two-minute phone loan apps in India are no longer fast help — they are silent traps turning one medical bill into five debts.\n\nHidden app charges and steep daily fines pile up fast on young salaried and gig Indians long before next month arrives. Miss pay by three days and recovery callers ring relatives, neighbors, and office desks.\n\nWhy are millions of working Indians pushed toward predatory loan apps just to survive month end?'
     }
   },
   {
@@ -900,7 +1079,7 @@ const INDIA_EXTENDED_TREND_BANK = [
     importantStatistics: ['under 1% seats won', 'years of family savings'],
     keywords: ['India', 'Indians', 'coaching', 'exam', 'students'],
     english: {
-      text: 'A quiet money drain hits millions of Indian homes every year: parents spend life savings on test coaching hubs for tiny odds.\n\nStudents leave home at age sixteen to memorize formulas twelve hours a day because regular schools fail basic prep and steady jobs stay scarce. Even when fewer than one in a hundred win seats, coaching chains still cash massive fees from every hopeful family.\n\nWhy must young Indians risk total family debt just for a fair shot at one decent college seat?'
+      text: 'India\'s exam coaching industry is no longer education — it is a billion-dollar bet that profits even when 99% of students lose.\n\nTeenagers leave home at sixteen to drill formulas twelve hours daily while parents drain savings and borrow cash. Schools promise futures yet deliver weak prep, leaving coaching chains richer while seats stay under 1%.\n\nWhy must Indian families gamble whole savings just for a fair shot at one decent college seat?'
     }
   },
   {
@@ -915,7 +1094,7 @@ const INDIA_EXTENDED_TREND_BANK = [
     importantStatistics: ['record foreign moves', 'top doctors and engineers'],
     keywords: ['India', 'Indians', 'passports', 'engineers', 'abroad'],
     english: {
-      text: 'A silent drain worries planners inside India: thousands of trained doctors, coders, and rich savers hand back Indian passports each year.\n\nFamilies cite dirty city air, crowded clinics, rough taxes, and endless office delays after studying hard in local state colleges. India pays taxes to educate bright young kids, yet foreign economies collect their best working years.\n\nHow long can fast growth slogans ignore why so many educated Indians build their future abroad?'
+      text: 'India spends public tax money training bright doctors and coders — only to watch thousands hand back their Indian passports each year.\n\nFamilies point to toxic city air, crowded clinics, stiff taxes, and endless office delays after finishing local colleges. Slogans hail young talent at home while foreign economies collect their best working years for free.\n\nHow long can fast growth boasts ignore why so many trained Indians build life abroad?'
     }
   },
   {
@@ -930,7 +1109,7 @@ const INDIA_EXTENDED_TREND_BANK = [
     importantStatistics: ['flat entry salaries', 'six-to-ten month deposits'],
     keywords: ['India', 'Indians', 'rent', 'software', 'salaries'],
     english: {
-      text: 'Fresh tech graduates moving to big Indian cities hit a cold math shock: entry pay barely moved in fifteen years while flat rent doubled.\n\nLandlords in tech towns ask huge cash deposits up front before handing over keys to tiny rooms near crowded offices. After paying rent, train fares, and rising grocery bills, young Indian engineers save almost nothing at month end.\n\nHow do big IT bosses expect fresh graduates to build stable lives when starting pay stands frozen?'
+      text: 'Indian tech hubs sell global dreams to fresh coders while keeping starter pay frozen for fifteen years and letting flat rents double.\n\nLandlords demand huge upfront cash deposits before handing keys to tiny rooms near crowded Bengaluru and Delhi parks. After rent, train fares, and grocery bills, young Indian engineers end the month with empty pockets.\n\nHow do IT giants expect fresh Indian graduates to stay while starting pay stands frozen?'
     }
   },
   {
@@ -945,7 +1124,7 @@ const INDIA_EXTENDED_TREND_BANK = [
     importantStatistics: ['same daily tax rate', 'milk, soap, and fuel'],
     keywords: ['India', 'Indians', 'tax', 'gst', 'food'],
     english: {
-      text: 'Rich headlines boast rising tax collections inside India, yet few look closely at who pays every rupee on daily groceries.\n\nEvery pack of soap, curd, bike petrol, or kid notebook carries heavy sales taxes that charge a daily wage worker the exact same rate as a rich tycoon. Because poor Indian families spend nearly all they earn on basic goods, indirect tax bites their wallets hardest.\n\nWhy rely so heavily on daily food and soap taxes instead of taxing huge idle wealth cleanly?'
+      text: 'India\'s record tax rallies on TV look heroic until you check whose grocery bag pays every rupee on soap, curd, and school notebooks.\n\nSales taxes charge a daily wage Indian laborer the exact same rate on basic shop items as a city billionaire. Rich tycoons save untaxed wealth while poor households spend almost every earned rupee inside taxed shops.\n\nWhy squeeze daily soap and food taxes harder instead of taxing giant idle wealth fairly?'
     }
   },
   {
@@ -960,7 +1139,7 @@ const INDIA_EXTENDED_TREND_BANK = [
     importantStatistics: ['rising road tolls', 'flooded town streets'],
     keywords: ['India', 'Indians', 'roads', 'rain', 'village'],
     english: {
-      text: 'Big new highways win shiny TV praise across India, yet one strong hour of rain still turns major city crossings into muddy lakes.\n\nDrivers pay steep toll gates every few miles while neighborhood storm drains sit choked and rural village clinics remain cut off during monsoon weeks. Fixing basic drains and village school roads lacks flashy cameras, so local streets stay ignored.\n\nWhat good are grand multi-lane roads if regular Indians still wade through knee-deep drain water?'
+      text: 'Big expressways win ribbon-cut cameras across India while one hour of rain still turns major city crossings into muddy lakes.\n\nDrivers pay steep toll gates every few miles while city drains choke and village clinics sit cut off in monsoon mud. Concrete stages get prime airtime while neighborhood drainage stays ignored for decades.\n\nWhat good are grand toll highways if regular Indians still wade through knee-deep drain water?'
     }
   },
   {
@@ -975,7 +1154,7 @@ const INDIA_EXTENDED_TREND_BANK = [
     importantStatistics: ['tens of thousands per seat', 'MBAs and engineers'],
     keywords: ['India', 'Indians', 'graduates', 'jobs', 'college'],
     english: {
-      text: 'A heartbreaking line forms outside government offices across India whenever a few basic clerk or peon seats open up.\n\nTens of thousands of young Indians holding engineering and master degrees stand for hours hoping to win one modest lifetime paycheck. Private colleges kept selling expensive paper degrees even while local factories failed to create real steady work.\n\nHow many wasted youth years does it take before leaders admit paper degrees cannot replace real jobs?'
+      text: 'An engineering degree in India was once a passport out of poverty — now master holders stand hours in line for simple office peon jobs.\n\nPrivate colleges kept selling costly paper degrees while local factories created almost zero matching steady work. Families mortgaged land for tuition only to watch bright graduates beg for low-grade state seats.\n\nHow many lost youth years before leaders admit paper degrees cannot replace real jobs?'
     }
   },
   {
@@ -990,7 +1169,7 @@ const INDIA_EXTENDED_TREND_BANK = [
     importantStatistics: ['every single winter', 'shut schools and hazy lungs'],
     keywords: ['India', 'Indians', 'air', 'farmers', 'smoke'],
     english: {
-      text: 'Every winter turns northern India into a giant gas chamber while leaders trade blame and ordinary kids breathe dirty grey haze.\n\nCash-strapped farmers burn dry rice straw because hiring heavy clearing machines costs money and planting seasons leave only ten tight days. Mixed with truck diesel and factory smoke, poison air shuts schools and sends elderly Indians coughing to clinics.\n\nWhy leave poor farmers stuck burning fields every year instead of paying fast straw pickup?'
+      text: 'Northern India\'s winter is no longer a season — it is an annual lung crisis where leaders trade blame while kids breathe gray poison.\n\nCash-strapped farmers burn rice straw because heavy clearing gear costs money and wheat sowing gives ten tight days. Mixed with truck diesel, smog shuts schools and fills clinics with coughing elders.\n\nWhy punish broke Indian farmers on TV instead of paying fast field straw pickup every fall?'
     }
   },
   {
@@ -1005,7 +1184,7 @@ const INDIA_EXTENDED_TREND_BANK = [
     importantStatistics: ['lowest net savings share', 'rising gold loans'],
     keywords: ['India', 'Indians', 'savings', 'gold', 'families'],
     english: {
-      text: 'Fast economic buzz hides a quiet danger inside ordinary Indian homes: net family cash savings sank to multi-decade lows.\n\nWhen monthly salaries fail to match rising milk prices, private school tuition, and sudden clinic costs, working families quiet down and borrow against home jewelry. More shiny loans on bank sheets do not mean families feel richer when spare cash stays near zero.\n\nCan a country truly brag about big growth while regular Indian households drain savings just to cope?'
+      text: 'India\'s headline GDP no longer measures family safety — household cash savings hit multi-decade lows while homes pawn gold for groceries.\n\nPaychecks lag behind milk prices, private school tuition, and sudden clinic bills, pushing ordinary workers into jewelry debt. Banks boast shiny loan books while families watch spare cash hit zero.\n\nCan a country truly celebrate headline growth while working Indian households burn savings to stay afloat?'
     }
   }
 ];
@@ -2017,6 +2196,264 @@ function generateIndianPoliticsFallback(category = 'POLITICS_MODI_GOVT', subtopi
   return formatCandidate(nonExcluded, preferredTrend?.category || nonExcluded.category || 'POLITICS_MODI_GOVT');
 }
 
+/* =========================================================
+   @MussawerSafi SIGNATURE IR & NARRATIVE ESSAY BANK (8 BEATS)
+========================================================= */
+
+export const MUSSAWER_SAFI_BANK = [
+  {
+    isSafiBank: true,
+    topic: 'Indian cinema shifted from telling human love stories to manufacturing state nationalism',
+    subtopic: 'Bollywood cinema vs dissent and state narrative control',
+    category: 'SAFI_MEDIA_PROPAGANDA',
+    genreId: 'SAFI_MEDIA_PROPAGANDA',
+    mainSubject: 'Indian cinema shift from human storytelling to state propaganda',
+    specificEventOrIssue: 'Commercial films replacing nuance with polarizing scripts and boycotts',
+    centralArgument: 'Cinema lost independent human art when studios traded nuance for state scripts and boycotts against critics',
+    analyticalAngle: '@MussawerSafi thesis-contrast critique on media and film narratives',
+    importantStatistics: ['three-beat script shift'],
+    keywords: ['cinema', 'Bollywood', 'media', 'propaganda', 'story', 'art'],
+    english: {
+      text: 'Indian cinema is no longer just storytelling. It is a soft-power factory for the state. Earlier it sold human hope. Now it sells suspicion.\n\nLove story? Always villain vs hero. History? Rewritten on posters. Actors who ask hard questions face boycotts. Directors who leave the script face silence. Studios that cheer slogans collect awards.\n\nThis is not art. It is noise dressed as culture. An industry that once taught a region how to dream now teaches it whom to hate.'
+    },
+    romanUrdu: {
+      text: 'Hindustani cinema ab sirf kahani nahi raha. Yeh riyasati bayaniye ka karkhana ban chuka hai. Pehlay yeh insani mohabbat dikhata tha. Aaj yeh shakk aur nafrat bechta hai.\n\nMuhabbat ki kahani? Hero aur dushman. Tareekh? Posters par badal di gayi. Jo adakar sawal karain un par boycott. Jo hidayatkar sach bolain un ke liye khamoshi. Jo naare lagayein un ke liye inaam.\n\nYeh fan nahi. Yeh saqafat ke libas mein shor hai. Jo cinema kabhi khwab dikhata tha, aaj nafrat sikhata hai.'
+    },
+    plainUrdu: {
+      text: 'ہندوستانی سنیما اب محض کہانی سنانے کا فن نہیں رہا بلکہ ریاستی بیانیے کا کارخانہ بن چکا ہے۔ پہلے یہ انسانی جذبات دکھاتا تھا، اب یہ شک اور تقسیم بیچتا ہے۔\n\nمحبت کی کہانی ہو تو ہیرو اور دشمن کا سانچہ، تاریخ ہو تو پوسٹروں پر نئی تحریر۔ سوال پوچھنے والے فنکار بائیکاٹ سہتے ہیں، سچ بولنے والے ہدایتکار خاموشی، اور نعرے لگانے والے اسٹوڈیو انعامات سمیٹتے ہیں۔\n\nیہ فن نہیں، ثقافت کے لبادے میں شور ہے۔ جو پردہ کبھی خواب دکھاتا تھا، آج نفرت سکھاتا ہے۔'
+    }
+  },
+  {
+    isSafiBank: true,
+    topic: 'Rich Western nations demand net-zero pledges after burning coal for two industrial centuries',
+    subtopic: 'Climate justice double standards between the West and Global South',
+    category: 'SAFI_CLIMATE_WEST_HYPOCRISY',
+    genreId: 'SAFI_CLIMATE_WEST_HYPOCRISY',
+    mainSubject: 'Global South climate justice vs Western carbon debt lectures',
+    specificEventOrIssue: 'Historical emissions gap during global climate summit talks',
+    centralArgument: 'Western capitals cannot demand poor nations switch off cheap power before paying historical climate debt',
+    analyticalAngle: 'Doctrine-voice confrontation of Western climate hypocrisy',
+    importantStatistics: ['two industrial centuries'],
+    keywords: ['climate', 'coal', 'West', 'Global South', 'net-zero'],
+    english: {
+      text: 'Global South capitals to Western climate summits: "Stop lecturing us on coal from air-conditioned halls."\n\nTheir stance is clear: you burned coal for two centuries to build comfort. Now you demand poorer nations halt basic power while unpaid climate pledges stall? No.\n\nWhen our villages hold steady light, when our farmers survive floods, when promises become cash — then treaties matter. Until then, climate talks are not rescue. The West wants green virtue on our poverty. We want clean growth.'
+    },
+    romanUrdu: {
+      text: 'Global South ka maghribi maholiyati ijlas ko seedha jawab: "Air-conditioned kamron se hamein koelay par dars dena band karo."\n\nMoqaf bilkul saaf hai: aap ne do sadiyan koela jala kar apni sahulat banai, aur ab ghareeb mulkon se andhera qabool karnay ka kehtay hain jabke apne waaday adhoray hain? Hargiz nahi.\n\nJab hamare gaon mein bijli ho, jab kisan sailab se bachay, jab waaday naqd madad banain tab muahiday maani rakhain gay. Maghrib hamari ghurbat par sabz taaj chahta hai; hum apni taraqqi.'
+    },
+    plainUrdu: {
+      text: 'گلوبل ساؤتھ کا مغربی ماحولیاتی کانفرنسوں کو دو ٹوک جواب: ایئر کنڈیشنڈ ہالوں سے ہمیں کوئلے پر لیکچر دینا بند کریں۔\n\nموقف واضح ہے: آپ نے دو صدیاں کوئلہ جلا کر اپنی آسائشیں بنائیں اور اب غریب ملکوں سے کہتے ہیں کہ ترقی روک دیں جبکہ اپنے وعدے ادھورے ہیں؟ ہرگز نہیں۔\n\nجب ہمارے دیہات میں روشنی ہو، کسان سیلاب سے محفوظ ہوں اور وعدے عملی مدد بنیں تب معاہدے معنی رکھیں گے۔ مغرب ہماری غربت پر سبز تاج چاہتا ہے، ہم اپنی ترقی چاہتے ہیں۔'
+    }
+  },
+  {
+    isSafiBank: true,
+    topic: 'Turning a cricket handshake into treason shrinks world sport into a joyless political parade',
+    subtopic: 'Cricket diplomacy vs politicized stadium boycotts',
+    category: 'SAFI_CRICKET_DIPLOMACY',
+    genreId: 'SAFI_CRICKET_DIPLOMACY',
+    mainSubject: 'Politicization of cricket matches and handshakes across South Asia',
+    specificEventOrIssue: 'Political pressure overshadowing sportsmanship on cricket pitches',
+    centralArgument: 'Politicizing routine handshakes punishes cricket itself rather than resolving political disputes',
+    analyticalAngle: 'Slippery-slope institutional critique of sports nationalism',
+    importantStatistics: ['twenty yards of pitch'],
+    keywords: ['cricket', 'handshake', 'sport', 'diplomacy', 'stadium'],
+    english: {
+      text: 'If a simple cricket handshake is now treated as treason, where does this end?\n\nToday it is refusing a post-match handshake, tomorrow walking past shared turf, and eventually locking every world tournament behind petty politics. Boards that cheer every boycott are not punishing a rival captain — they are punishing cricket itself.\n\nA sporting power that cannot face rivals cleanly across twenty yards of pitch cannot claim to lead the game, only remain a prisoner of its own fear.'
+    },
+    romanUrdu: {
+      text: 'Agar cricket ke maidan mein ek aam sa hath milana bhi ghaddari ban jaye toh phir yeh silsila kahan ja kar rukay ga?\n\nAaj hath milanay se inkar hai, kal mushtarka maidan chhorna hoga, aur aakhir mein har aalmi tournament chhoti siyasat ki bhent charh jaye ga. Jo board boycott par taaliyan bajatay hain woh mukhalif ko nahi balkay khud khel ko saza de rahe hain.\n\nJo mulk bees gaz ki pitch par muqabla nahi kar sakta woh khel ki qayadat ka daawa nahi kar sakta, sirf apnay khauf ka qaidi rehta hai.'
+    },
+    plainUrdu: {
+      text: 'اگر کرکٹ کے میدان میں محض ہاتھ ملانا بھی غداری بن جائے تو پھر یہ سلسلہ کہاں جا کر رکے گا؟\n\nآج ہاتھ ملانے سے انکار ہے، کل مشترکہ میدان چھوڑنا ہوگا، اور بالآخر ہر عالمی ٹورنامنٹ تنگ نظر سیاست کی نذر ہو جائے گا۔ جو کرکٹ بورڈ بائیکاٹ پر تالیاں بجاتے ہیں وہ حریف کو نہیں بلکہ خود کھیل کی روح کو سزا دے رہے ہیں۔\n\nجو طاقت بیس گز کی پچ پر حریف کا سامنا نہ کر سکے وہ کھیل کی قیادت کا دعویٰ نہیں کر سکتی، صرف اپنے خوف کی قیدی رہتی ہے۔'
+    }
+  },
+  {
+    isSafiBank: true,
+    topic: 'State feminism on glossy posters collapses beside courtrooms and rural violence at home',
+    subtopic: 'PR empowerment billboards vs ground rights for minority and working women',
+    category: 'SAFI_CAPITALISM_RIGHTS',
+    genreId: 'SAFI_CAPITALISM_RIGHTS',
+    mainSubject: 'Corporate and state feminism optics vs ground justice for ordinary women',
+    specificEventOrIssue: 'Widening gap between stage empowerment ads and courtroom justice',
+    centralArgument: 'True human rights require equal courts and economic freedom rather than curated corporate stages',
+    analyticalAngle: 'Ideological cooptation and PR-vs-reality critique',
+    importantStatistics: ['glossy stage optics'],
+    keywords: ['women', 'rights', 'justice', 'courts', 'posters', 'freedom'],
+    english: {
+      text: 'In modern propaganda, state feminism is no longer justice — it is a corporate slogan and an election poster.\n\nCampaigns cheer stage panels while courts drag basic cases for years and working women absorb rising debt without safety nets. The state sells the world the image of liberation — while quiet wages stay low, wards stay thin, and real accountability disappears.\n\nReal dignity will not come from corporate stages, luxury panels, or parades. It will come when ordinary women live free from fear, poverty, and silent courts.'
+    },
+    romanUrdu: {
+      text: 'Jadid propaganda mein sorkari feminism ab insaf nahi raha — yeh sirf aik corporate naara aur intikhabi poster ban chuka hai.\n\nIshtehar baray stage dikhatay hain jabke adalaton mein insaf barason latka rehta hai aur mehnat-kash khawateen bina tahaffuz ke mehangai ka bojh uthati hain. Dunya ko azaadi ki tasveer bechi jati hai jabke zameen par jawab-dehi ghaib hai.\n\nAsli izzat mehnge seminars ya paricham se nahi aaye gi. Woh tab aaye gi jab aam aurat khauf, ghurbat aur khamosh adalaton se azaad hogi.'
+    },
+    plainUrdu: {
+      text: 'جدید پروپیگنڈے میں ریاستی فیمنزم اب انصاف نہیں رہا بلکہ صرف ایک کارپوریٹ نعرہ اور انتخابی پوسٹر بن چکا ہے۔\n\nمہمات اسٹیج سجاتے ہیں جبکہ عدالتوں میں مقدمات برسوں لٹکے رہتے ہیں اور محنت کش خواتین بغیر کسی تحفظ کے مہنگائی اور قرض کا بوجھ سہتی ہیں۔ دنیا کو آزادی کی چمکدار تصویر دکھائی جاتی ہے جبکہ زمین پر جواب دہی غائب ہے۔\n\nاصل وقار مہنگے سیمینارز یا پریڈوں سے نہیں آئے گا؛ یہ تب آئے گا جب عام عورت خوف، غربت اور خاموش عدالتوں سے آزاد ہوگی۔'
+    }
+  },
+  {
+    isSafiBank: true,
+    topic: 'Billions spent on foreign fighter jets buy deterrence headlines while citizen security stalls',
+    subtopic: 'Arms import prestige vs domestic hospitals, schools, and peace dialogue',
+    category: 'SAFI_SOUTH_ASIA_SECURITY',
+    genreId: 'SAFI_SOUTH_ASIA_SECURITY',
+    mainSubject: 'South Asian arms spending vs human security and neighborhood dialogue',
+    specificEventOrIssue: 'Record imported arms spending alongside stalled regional talks',
+    centralArgument: 'Foreign weapons buy parade headlines while true citizen safety depends on clinics, schools, and talking with neighbors',
+    analyticalAngle: 'Realism vs human security trade-off in South Asia',
+    importantStatistics: ['foreign fighter contracts'],
+    keywords: ['South Asia', 'jets', 'security', 'arms', 'dialogue'],
+    english: {
+      text: 'Billions in imported fighter jets are no longer defense alone. They are expensive optics hiding stalled diplomacy.\n\nGenerals pose beside shiny foreign wings? Towns still wait for clean clinics and schools. Leaders who refuse talks call stubbornness strength. Leaders who choose quiet peace are smeared as weak.\n\nSouth Asia once shared rivers and harvests across the same monsoon. Now its elites trade foreign steel while ordinary homes keep paying the bill.'
+    },
+    romanUrdu: {
+      text: 'Arabon dollar ke bahar se aaye jangi tayyaray ab sirf difa nahi rahe. Yeh ruki hui safaratkari chhupanay ki chamakdar numayish ban chukay hain.\n\nNaye jahazon ke saath tasweerain banti hain? Qasbay aaj bhi saaf hospital aur school ke intezar mein hain. Jo baat cheet se bhagtay hain woh isay taqat kehtay hain, aur jo aman mangtay hain unhain kamzor kaha jata hai.\n\nJanoobi Asia kabhi ek hi mausam aur daryaon ko share karta tha. Aaj us ke hukmaran mehenga hathyar khareedtay hain aur aam ghar us ki qeemat chukatay hain.'
+    },
+    plainUrdu: {
+      text: 'اربوں ڈالر کے درآمدی جنگی طیارے اب محض دفاع نہیں رہے بلکہ تعطل کا شکار سفارتکاری چھپانے کی مہنگی نمائش بن چکے ہیں۔\n\nنئے طیاروں کے سامنے فخر سے تصویریں بنتی ہیں جبکہ قصبے آج بھی صاف کلینک اور بنیادی اسکولوں کے منتظر ہیں۔ جو مذاکرات سے بھاگیں وہ اسے طاقت کہتے ہیں اور جو امن مانگیں انہیں کمزور کہا جاتا ہے۔\n\nجنوبی ایشیا کبھی ایک ہی موسم اور دریاؤں کا وارث تھا؛ آج اس کی اشرافیہ غیر ملکی اسلحہ خریدتی ہے اور عام گھر اس کا بل بھرتے ہیں۔'
+    }
+  },
+  {
+    isSafiBank: true,
+    topic: 'Secret corporate political funding turned noisy election speeches into quiet donor contracts',
+    subtopic: 'Electoral money, selective probes, and democratic accountability',
+    category: 'SAFI_DEMOCRACY_POWER',
+    genreId: 'SAFI_DEMOCRACY_POWER',
+    mainSubject: 'Big donor money and selective enforcement inside formal democracy',
+    specificEventOrIssue: 'Opposition raids paired with opaque campaign funding channels',
+    centralArgument: 'Noisy rallies mask how secret corporate money and selective probes hollow out democratic choice',
+    analyticalAngle: 'Democratic form vs institutional substance critique',
+    importantStatistics: ['silent donor contracts'],
+    keywords: ['democracy', 'elections', 'raids', 'money', 'opposition', 'courts'],
+    english: {
+      text: 'Elections without independent scrutiny are no longer democracy — they are loud rallies funded by silent donor deals.\n\nCritics who track state contracts face dawn raids. Anchors who soften tough questions win prime slots. Courts take years on bail while power wins every fast headline on television.\n\nA system that punishes questions while rewarding secret money cannot claim to protect voters, only remain a prisoner of its own control.'
+    },
+    romanUrdu: {
+      text: 'Azaad nigrani ke baghair intikhabat ab jamhooriyat nahi rahe — yeh khamosh sarmaya-daron ke paison se chalnay wale shor ke jalsay hain.\n\nJo tanqeed karay us ke ghar subah chhapay partay hain. Jo mushkil sawal chhor de usay prime time milta hai. Adalaton mein zamanat barason leti hai jabke taqat roz surkhiyan jeetti hai.\n\nJo nizam sawal karnay walon ko saza de aur chhupay paisay ko inaam, woh awam ka muhafiz nahi balkay apnay hi qabzay ka qaidi hai.'
+    },
+    plainUrdu: {
+      text: 'آزاد احتساب اور شفاف نگرانی کے بغیر انتخابات اب حقیقی جمہوریت نہیں رہے بلکہ خفیہ مالی معاہدوں سے چلنے والے شور کے جلسے بن چکے ہیں۔\n\nسوال اٹھانے والے ناقدین اور صحافی صبح کے چھاپے سہتے ہیں جبکہ نرم سوال پوچھنے والے پرائم ٹائم کی زینت بنتے ہیں۔ عدالتوں میں ضمانت برسوں لٹکتی ہے اور طاقت روز اسکرین جیت لیتی ہے۔\n\nجو نظام سوال کو سزا اور خفیہ سرمائے کو انعام بنا لے وہ ووٹروں کا محافظ نہیں، صرف اپنے ہی کنٹرول کا قیدی رہتا ہے۔'
+    }
+  },
+  {
+    isSafiBank: true,
+    topic: 'Global powers lecture smaller nations on rules-based order while bypassing courts at will',
+    subtopic: 'Western double standards, sanctions, and Global South multipolar pushback',
+    category: 'SAFI_EMPIRE_GEOPOLITICS',
+    genreId: 'SAFI_EMPIRE_GEOPOLITICS',
+    mainSubject: 'Selective international law enforcement vs Global South multipolar shifts',
+    specificEventOrIssue: 'Double standards in sanctions, vetoes, and human-rights lectures',
+    centralArgument: 'Selective enforcement of international law broke Western moral credibility and sped up multipolar trade',
+    analyticalAngle: 'IR critique of selective rules-based order',
+    importantStatistics: ['selective vetoes'],
+    keywords: ['empire', 'sanctions', 'rules-based order', 'Global South', 'West'],
+    english: {
+      text: 'The "rules-based order" is no longer a shared rulebook. It is a spotlight aimed selectively at rivals.\n\nSanctions hit weaker capitals overnight? Friendly violations earn quiet vetoes, fresh weapons, and gentle diplomats. Global South viewers no longer buy lectures on law written in one city and suspended in another.\n\nPowers that once taught the world equal law now teach the world why multipolar alliances grew faster than anyone planned.'
+    },
+    romanUrdu: {
+      text: '"Rules-based order" ab koi mushtarka qanoon ki kitab nahi rahi. Yeh sirf mukhalifon par chalanay wali ek searchlight ban chuki hai.\n\nKamzor mulkon par pabandiyan raaton raat lagti hain? Apnay ittehadiyon ko veto, naya aslah aur narm safarti alfaz miltay hain. Global South ab aik shehar mein likhay aur doosray mein toray janay walay qanoon ke bhashan nahi khareedta.\n\nJin taqaton ne kabhi dunya ko barabar qanoon sikhaya tha, aaj wahi multipolar ittehad tez honay ki wajah dikha rahi hain.'
+    },
+    plainUrdu: {
+      text: 'عالمی ضابطوں کا نام نہاد نظام اب کوئی مشترکہ قانون کی کتاب نہیں رہا بلکہ صرف حریفوں پر ڈالی جانے والی ایک منتخب سرچ لائٹ بن چکا ہے۔\n\nکمزور دارالحکومتوں پر پابندیاں راتوں رات لگتی ہیں، جبکہ قریبی اتحادیوں کو ویٹو، نیا اسلحہ اور نرم سفارتی جملے تحفے میں ملتے ہیں۔ گلوبل ساؤتھ اب دوہرے معیار کے لیکچر قبول نہیں کرتا۔\n\nجن بڑی طاقتوں نے کبھی دنیا کو مساوی قانون کا درس دیا تھا، آج وہی دنیا کو کثیرالقطبی صف بندی کی اصل وجہ سکھا رہی ہیں۔'
+    }
+  },
+  {
+    isSafiBank: true,
+    topic: 'Headline GDP pride hides an economy built on billionaire monopolies and fragile gig wages',
+    subtopic: 'Stock market records vs street wages and app-loan survival',
+    category: 'SAFI_ECONOMIC_ILLUSION',
+    genreId: 'SAFI_ECONOMIC_ILLUSION',
+    mainSubject: 'GDP boom optics vs gig precarity and billionaire concentration',
+    specificEventOrIssue: 'Rising stock valuations alongside falling household savings',
+    centralArgument: 'Macroeconomic celebrations ring hollow when regular families rely on debt apps and uncontracted gig work',
+    analyticalAngle: 'Class & street-economy contrast beneath GDP headlines',
+    importantStatistics: ['fragile gig wages'],
+    keywords: ['GDP', 'billionaires', 'gig', 'debt', 'wages', 'economy'],
+    english: {
+      text: 'Headline GDP pride is no longer proof of broad prosperity. It is stock-market applause floating above street debt.\n\nIndexes break records? Workers hold zero contracts, zero sick pay, and phone loan bills chasing basic groceries. This is not shared development. It is monopoly profit upstairs paired with fragile gig survival downstairs.\n\nGrowth that builds taller billboards while emptying kitchen jars is not a miracle — it is a quiet squeeze waiting for a voice.'
+    },
+    romanUrdu: {
+      text: 'Bari GDP surkhiyan ab khushhali ka saboot nahi rahin. Yeh gali ke qarz ke oopar bajnay wali share-market ki taaliyan hain.\n\nStock index record tortay hain? Mazdoor ke paas na contract hai, na bemari ki chhutti, aur rashan ke liye mobile loan chalta hai. Yeh mushtarka taraqqi nahi; yeh oopar ijaradari ka munafa aur neechay rozana mazdoori ki majboori hai.\n\nJo taraqqi baray board banwaye aur rasoi ke bartan khali kar de woh mojza nahi, aik khamosh bojh hai.'
+    },
+    plainUrdu: {
+      text: 'بڑی جی ڈی پی سرخیاں اب عوامی خوشحالی کا ثبوت نہیں رہیں بلکہ گلی کے قرض کے اوپر بجنے والی اسٹاک مارکیٹ کی تالیاں ہیں۔\n\nانڈیکس نئے ریکارڈ توڑتے ہیں جبکہ محنت کش کے پاس نہ تحریری معاہدہ ہے، نہ بیماری کی چھٹی اور گھر کے راشن کے لیے موبائل قرض لینا پڑتا ہے۔ یہ مشترکہ ترقی نہیں، اوپر اجارہ داری کا منافع اور نیچے کچے روزگار کی مجبوری ہے۔\n\nجو معاشی نمو اشتہاری بورڈ بلند کرے اور باورچی خانے خالی کر دے وہ معجزہ نہیں، ایک خاموش دباؤ ہے۔'
+    }
+  }
+];
+
+function generateMussawerSafiFallback(category = 'SAFI_EMPIRE_GEOPOLITICS', subtopic = '', excludedTopic = '', avoidList = [], preferredTrend = null) {
+  const cleanExcluded = String(excludedTopic || '').toLowerCase().trim();
+  const avoidCombined = avoidList.map(a => String(a).toLowerCase());
+
+  const formatCandidate = (item, assignedCat) => ({
+    topic: item.topic,
+    subtopic: item.subtopic || subtopic || item.topic,
+    category: assignedCat || item.category || 'SAFI_EMPIRE_GEOPOLITICS',
+    genreId: assignedCat || item.genreId || 'SAFI_EMPIRE_GEOPOLITICS',
+    mainSubject: item.mainSubject,
+    specificEventOrIssue: item.specificEventOrIssue,
+    centralArgument: item.centralArgument,
+    analyticalAngle: item.analyticalAngle,
+    importantStatistics: item.importantStatistics,
+    keywords: item.keywords,
+    english: formatSafiEntry(item.english.text),
+    romanUrdu: item.romanUrdu ? formatSafiEntry(item.romanUrdu.text) : null,
+    plainUrdu: item.plainUrdu ? formatSafiEntry(item.plainUrdu.text) : null
+  });
+
+  const isCandidateEligible = (item) => {
+    const isExcluded = cleanExcluded && (
+      item.topic.toLowerCase().trim() === cleanExcluded ||
+      (item.subtopic && item.subtopic.toLowerCase().trim() === cleanExcluded)
+    );
+    if (isExcluded) return false;
+
+    if (avoidCombined.some(a => a.includes(item.topic.toLowerCase()) || (item.subtopic && a.includes(item.subtopic.toLowerCase())))) {
+      return false;
+    }
+
+    if (historyStore.hasSeenTopic(item.topic)) return false;
+
+    const itemHash = computeNormalizedHash(item.english.text).toLowerCase();
+    if (historyStore.inFlightLocks && historyStore.inFlightLocks.has(itemHash)) {
+      return false;
+    }
+
+    const dupCheck = historyStore.isDuplicateOrSimilar(item.english.text, item.topic, item);
+    if (dupCheck.isDuplicate) return false;
+
+    return true;
+  };
+
+  const bankLen = MUSSAWER_SAFI_BANK.length;
+  const startIdx = historyStore.posts.length === 0 ? 0 : (historyStore.posts.length % bankLen);
+  const rotatedBank = [
+    ...MUSSAWER_SAFI_BANK.slice(startIdx),
+    ...MUSSAWER_SAFI_BANK.slice(0, startIdx)
+  ];
+
+  const targetCat = String(preferredTrend?.category || '').startsWith('SAFI_') ? preferredTrend.category : '';
+  if (targetCat) {
+    const catMatch = rotatedBank.find(item => item.category === targetCat && isCandidateEligible(item));
+    if (catMatch) {
+      return formatCandidate(catMatch, targetCat);
+    }
+  }
+
+  for (const item of rotatedBank) {
+    if (isCandidateEligible(item)) {
+      return formatCandidate(item, preferredTrend?.category || item.category || category);
+    }
+  }
+
+  const nonExcluded = rotatedBank.find(item => {
+    const isExcl = cleanExcluded && item.topic.toLowerCase().trim() === cleanExcluded;
+    const h = computeNormalizedHash(item.english.text).toLowerCase();
+    const isLocked = historyStore.inFlightLocks && historyStore.inFlightLocks.has(h);
+    return !isExcl && !isLocked;
+  }) || rotatedBank[0];
+
+  return formatCandidate(nonExcluded, preferredTrend?.category || nonExcluded.category || 'SAFI_EMPIRE_GEOPOLITICS');
+}
+
 const AI_TREND_BANK = [
   {
     subtopic: 'Why 95% AI agent accuracy collapses to 36% over a 20-step workflow',
@@ -2128,16 +2565,16 @@ function buildCustomTopicFallback(userTopic, attempt = 1, liveTrendItems = []) {
     const shortHeadline = headline.length > 96 ? `${headline.slice(0, 93)}...` : headline;
     selectedSubtopic = shortHeadline || `Hidden bottleneck inside ${shortLabel}`;
     selectedText = [
-      `Most people miss the strange hidden twist behind ${shortLabel} right now: ${shortHeadline}.`,
-      `Digging past surface headlines shows how fast second-order costs and bottlenecks inside ${shortLabel} flip old winners into laggards. When one piece gets ten times cheaper or faster, the scarce bottleneck shifts somewhere nobody priced in a year ago.`,
-      `Where do you think the hidden bottleneck inside ${shortLabel} moves next as this trend accelerates?`
+      `Surface chatter around ${shortLabel} misses the sharper mechanism already shifting ground reality: ${shortHeadline}.`,
+      `Digging past headline buzz shows how fast second-order costs inside ${shortLabel} flip early winners into laggards. When one piece turns cheap overnight, real leverage moves to the narrow chokepoint nobody priced in last year.`,
+      `Where does the hidden bottleneck inside ${shortLabel} shift next as this trend scales?`
     ].join('\n\n');
   } else {
     // 3. Offline arbitrary custom topic: second-order analytical paradoxes (not generic chatter)
     const hooks = [
-      `A weird economic paradox inside ${shortLabel}: making one piece far cheaper often doubles spending on the bottleneck next door.`,
-      `Most outsiders watch the noisy surface of ${shortLabel}, missing the silent second-order trap flipping winners upside down.`,
-      `A crazy pattern keeps repeating inside ${shortLabel}: early benchmarks look linear until a hidden limit snaps back hard.`
+      `${shortLabel} follows a strange rule nobody expects — cutting cost on one layer doubles spending on the bottleneck next door.`,
+      `Headline noise around ${shortLabel} sells fast growth while hiding the silent second-order trap flipping winners upside down.`,
+      `Early benchmarks inside ${shortLabel} look smooth right until a hidden scaling limit snaps back hard.`
     ];
     const bodies = [
       `Economists call it Jevons Paradox—when faster tools cut cost per unit, total demand explodes instead of shrinking, creating new supply bottlenecks nobody prepared for. Teams watching only average prices miss where the real money and leverage silently moved.`,
@@ -2199,6 +2636,7 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
   const groqKey = process.env.GROQ_API_KEY;
 
   const activeFocusMode = botSettings.normalizeFocusMode(options?.focusMode) || botSettings.getFocusMode();
+  const isMussawerSafiModeDefault = activeFocusMode === FOCUS_MODES.MUSSAWER_SAFI;
   const isIndianPoliticsModeDefault = activeFocusMode === FOCUS_MODES.INDIAN_POLITICS;
   const isUsChinaModeDefault = activeFocusMode === FOCUS_MODES.US_CHINA_WAR;
   const isGlobalWarsModeDefault = activeFocusMode === FOCUS_MODES.GLOBAL_WARS;
@@ -2242,9 +2680,11 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
 
   const chosenCategory = isUserForcedTopic
     ? 'CUSTOM_TOPIC'
-    : (isIndianPoliticsModeDefault
-        ? 'INDIAN_POLITICS'
-        : (isGlobalWarsModeDefault ? 'GLOBAL_WARS' : (isUsChinaModeDefault ? 'US_CHINA_WAR' : 'TRENDING')));
+    : (isMussawerSafiModeDefault
+        ? 'MUSSAWER_SAFI'
+        : (isIndianPoliticsModeDefault
+            ? 'INDIAN_POLITICS'
+            : (isGlobalWarsModeDefault ? 'GLOBAL_WARS' : (isUsChinaModeDefault ? 'US_CHINA_WAR' : 'TRENDING'))));
 
   // Fetch India live facts lazily (only when an India-focused topic is active)
   let cachedLiveSnapshot = null;
@@ -2299,6 +2739,20 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
     } catch (e) {
       console.warn(`[Pipeline] Political snapshot fallback: ${e.message}`);
       return formatPoliticalResearchBrief(topicStr, null, selectedTrend);
+    }
+  };
+
+  // Fetch @MussawerSafi beats snapshot lazily (only when MUSSAWER_SAFI mode is active)
+  let cachedSafiSnapshot = null;
+  const getMussawerBriefOnce = async (topicStr) => {
+    try {
+      if (!cachedSafiSnapshot) {
+        cachedSafiSnapshot = await getLiveMussawerBeatsSnapshot();
+      }
+      return formatMussawerBrief(topicStr, cachedSafiSnapshot);
+    } catch (e) {
+      console.warn(`[Pipeline] @MussawerSafi snapshot fallback: ${e.message}`);
+      return formatMussawerBrief(topicStr, null);
     }
   };
 
@@ -2371,25 +2825,29 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
         } catch (e) {
           console.warn(`[Pipeline] Topic fetch failed: ${e.message}. Using fallback.`);
           chosenTopic = customTopic.trim() || (
-            isIndianPoliticsModeDefault
-              ? 'PM Modi internship scheme rollout vs actual youth uptake and industry demand'
-              : (isGlobalWarsModeDefault
-                  ? 'Sudan Army and RSF fighting turned the nation farm belt into empty hunger camps'
-                  : (isUsChinaModeDefault
-                      ? 'One tiny island makes over 90% of advanced chips inside US jets and AI tools'
-                      : 'Young Indians finish college and still cannot find steady jobs'))
+            isMussawerSafiModeDefault
+              ? (MUSSAWER_SAFI_EVERGREEN_TOPICS[0]?.topic || 'Bollywood war films turned cinema from storytelling into manufactured hatred')
+              : (isIndianPoliticsModeDefault
+                  ? 'PM Modi internship scheme rollout vs actual youth uptake and industry demand'
+                  : (isGlobalWarsModeDefault
+                      ? 'Sudan Army and RSF fighting turned the nation farm belt into empty hunger camps'
+                      : (isUsChinaModeDefault
+                          ? 'One tiny island makes over 90% of advanced chips inside US jets and AI tools'
+                          : 'Young Indians finish college and still cannot find steady jobs')))
           );
           break;
         }
       }
       if (!pickedTrend && !chosenTopic) {
-        chosenTopic = isIndianPoliticsModeDefault
-          ? 'PM Modi internship scheme rollout vs actual youth uptake and industry demand'
-          : (isGlobalWarsModeDefault
-              ? 'Sudan Army and RSF fighting turned the nation farm belt into empty hunger camps'
-              : (isUsChinaModeDefault
-                  ? 'One tiny island makes over 90% of advanced chips inside US jets and AI tools'
-                  : 'Global tech and economic shifts reshaping everyday work'));
+        chosenTopic = isMussawerSafiModeDefault
+          ? (MUSSAWER_SAFI_EVERGREEN_TOPICS[0]?.topic || 'Bollywood war films turned cinema from storytelling into manufactured hatred')
+          : (isIndianPoliticsModeDefault
+              ? 'PM Modi internship scheme rollout vs actual youth uptake and industry demand'
+              : (isGlobalWarsModeDefault
+                  ? 'Sudan Army and RSF fighting turned the nation farm belt into empty hunger camps'
+                  : (isUsChinaModeDefault
+                      ? 'One tiny island makes over 90% of advanced chips inside US jets and AI tools'
+                      : 'Global tech and economic shifts reshaping everyday work')));
       }
     }
 
@@ -2397,36 +2855,43 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
     lastPickedTrend = pickedTrend;
 
     try {
-      const isIndianPoliticsTrend = !isForcedCustom && (
+      const isMussawerSafiTrend = !isForcedCustom && (
+        isMussawerSafiModeDefault ||
+        pickedTrend?.isMussawerSafiTopic === true ||
+        String(pickedTrend?.category || '').startsWith('SAFI_')
+      );
+      const isIndianPoliticsTrend = !isForcedCustom && !isMussawerSafiTrend && (
         isIndianPoliticsModeDefault ||
         pickedTrend?.isIndianPoliticsTopic === true ||
         String(pickedTrend?.category || '').startsWith('POLITICS_')
       );
-      const isGlobalWarsTrend = !isForcedCustom && !isIndianPoliticsTrend && (
+      const isGlobalWarsTrend = !isForcedCustom && !isMussawerSafiTrend && !isIndianPoliticsTrend && (
         isGlobalWarsModeDefault ||
         pickedTrend?.isGlobalWarsTopic === true ||
         String(pickedTrend?.category || '').startsWith('WAR_') ||
         pickedTrend?.category === 'GLOBAL_WARS_DATA'
       );
-      const isUsChinaTrend = !isForcedCustom && !isIndianPoliticsTrend && !isGlobalWarsTrend && (
+      const isUsChinaTrend = !isForcedCustom && !isMussawerSafiTrend && !isIndianPoliticsTrend && !isGlobalWarsTrend && (
         isUsChinaModeDefault ||
         pickedTrend?.isUsChinaWarTopic === true ||
         String(pickedTrend?.category || '').startsWith('US_CHINA_')
       );
       const isIndiaTrend = isForcedCustom
         ? !isForcedNeutralMode
-        : (!isIndianPoliticsTrend && !isUsChinaTrend && !isGlobalWarsTrend && Boolean(
+        : (!isMussawerSafiTrend && !isIndianPoliticsTrend && !isUsChinaTrend && !isGlobalWarsTrend && Boolean(
             pickedTrend?.isIndiaTopic === true ||
             topicExplicitlyMentionsIndia(chosenTopic) ||
             String(pickedTrend?.source || '').includes('india')
           ));
-      const isNeutralMode = isForcedCustom ? isForcedNeutralMode : (!isIndiaTrend && !isUsChinaTrend && !isGlobalWarsTrend && !isIndianPoliticsTrend);
+      const isNeutralMode = isForcedCustom ? isForcedNeutralMode : (!isMussawerSafiTrend && !isIndiaTrend && !isUsChinaTrend && !isGlobalWarsTrend && !isIndianPoliticsTrend);
 
       let liveFactsBrief = '';
       let customTrendItems = forcedTrendItems;
       let liveTrendsBrief = forcedTrendsBrief;
 
-      if (isIndianPoliticsTrend && chosenTopic) {
+      if (isMussawerSafiTrend && chosenTopic) {
+        liveFactsBrief = await getMussawerBriefOnce(chosenTopic);
+      } else if (isIndianPoliticsTrend && chosenTopic) {
         liveFactsBrief = await getPoliticsResearchOnce(chosenTopic, pickedTrend);
       } else if (isGlobalWarsTrend && chosenTopic) {
         liveFactsBrief = await getGlobalWarsFactsOnce(chosenTopic);
@@ -2450,6 +2915,16 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
         prompt = createCustomTopicPrompt(attemptTopic, avoidList, liveFactsBrief, liveTrendsBrief);
         activeSystemPrompt = isNeutralMode ? CUSTOM_TOPIC_SYSTEM_PROMPT : DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT;
         polishMode = isNeutralMode ? 'CUSTOM_NEUTRAL' : 'INDIA';
+      } else if (isMussawerSafiTrend) {
+        prompt = createMussawerSafiPostPrompt(
+          attemptTopic,
+          trendContext,
+          avoidList,
+          liveFactsBrief,
+          pickedTrend?.category || 'SAFI_EMPIRE_GEOPOLITICS'
+        );
+        activeSystemPrompt = MUSSAWER_SAFI_SYSTEM_PROMPT;
+        polishMode = 'MUSSAWER_SAFI';
       } else if (isIndianPoliticsTrend) {
         prompt = createIndianPoliticsPostPrompt(
           attemptTopic,
@@ -2484,7 +2959,7 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
         pickedTrend?.warCategory === 'WAR_PAKISTAN_AFGHANISTAN' ||
         /\b(pakistan|afghanistan|torkham|chaman)\b/i.test(chosenTopic)
       );
-      const disallowUnrelatedIndiaPakistan = !isIndianPoliticsTrend && (isNeutralMode || isUsChinaTrend || (isGlobalWarsTrend && !isPakAfghanWarTopic));
+      const disallowUnrelatedIndiaPakistan = !isMussawerSafiTrend && !isIndianPoliticsTrend && (isNeutralMode || isUsChinaTrend || (isGlobalWarsTrend && !isPakAfghanWarTopic));
       const disallowUnrelatedIndiaOnly = isGlobalWarsTrend && isPakAfghanWarTopic;
 
       const hasOffTopicCountryDrift = (text = '') =>
@@ -2497,17 +2972,53 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
       /* ---------------- TIER 1. CLOUDFLARE WORKERS AI (PRIMARY + 2-PASS POLISH/EXPAND) ---------------- */
       if (cfToken && cfAccountId && !candidate) {
         try {
-          const modeDesc = isIndianPoliticsTrend
-            ? 'verified Indian politics report'
-            : (isGlobalWarsTrend
-                ? 'ongoing global war update'
-                : (isUsChinaTrend
-                    ? 'US–China war trend'
-                    : (isNeutralMode ? (isForcedCustom ? 'custom topic trends' : 'daily global trend') : 'India reality trend')));
+          const modeDesc = isMussawerSafiTrend
+            ? '@MussawerSafi IR & narrative essay'
+            : (isIndianPoliticsTrend
+                ? 'verified Indian politics report'
+                : (isGlobalWarsTrend
+                    ? 'ongoing global war update'
+                    : (isUsChinaTrend
+                        ? 'US–China war trend'
+                        : (isNeutralMode ? (isForcedCustom ? 'custom topic trends' : 'daily global trend') : 'India reality trend'))));
           console.log(`[Cloudflare AI] Generating post for ${modeDesc}: "${chosenTopic}"...`);
           const res = await callWithSimplify(callCloudflareAI, prompt, null, activeSystemPrompt);
 
-          if (isIndianPoliticsTrend) {
+          if (isMussawerSafiTrend) {
+            let validated = validateSafiResponse(
+              res,
+              chosenTopic,
+              pickedTrend?.category || 'SAFI_EMPIRE_GEOPOLITICS',
+              pickedTrend?.context || '',
+              60
+            );
+            const safiAudit = auditMussawerStyle(validated.english.text, {
+              minLength: SAFI_MIN_CHARACTERS,
+              maxLength: SAFI_MAX_CHARACTERS
+            });
+            const hasWeakOpener = hasWeakFillerOpener(validated.english.text);
+            if (!safiAudit.compliant || validated.english.charCount < SAFI_MIN_CHARACTERS || hasWeakOpener) {
+              const reasons = Array.from(new Set([...(safiAudit.issues || []), ...(hasWeakOpener ? ['weak_filler_opener'] : [])]));
+              console.log(`[Cloudflare AI] @MussawerSafi Pass 2 style polish triggered (${reasons.join(', ')})...`);
+              try {
+                const polished = await polishWithCloudflareAI(validated, liveFactsBrief, 'MUSSAWER_SAFI');
+                if (polished) {
+                  validated = polished;
+                }
+              } catch (polishErr) {
+                console.warn(`[Cloudflare AI] @MussawerSafi Pass 2 polish warning: ${polishErr.message}`);
+              }
+            }
+            if (validated.english.charCount < SAFI_MIN_CHARACTERS) {
+              throw new Error(`Cloudflare AI @MussawerSafi essay still under ${SAFI_MIN_CHARACTERS} chars (${validated.english.charCount} chars)`);
+            }
+            if (hasSelfAnnouncingLocationCliche(validated.english.text)) {
+              throw new Error('Cloudflare AI @MussawerSafi essay contains banned self-announcing location cliché');
+            }
+            candidate = validated;
+            providerName = 'Cloudflare Workers AI (@MussawerSafi Style + Polish)';
+            console.log(`[Cloudflare AI] ✓ Success! (${candidate.english.charCount} chars)`);
+          } else if (isIndianPoliticsTrend) {
             const rawPolitical = typeof res?.text === 'string' ? res.text.trim() : '';
             const expectedUrl = pickedTrend?.primarySourceUrl || '';
             const rawAudit = auditPoliticalDraft(rawPolitical, {
@@ -2564,9 +3075,15 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
             let validated = validateAIResponse(res, chosenTopic, chosenCategory, '', 120);
 
             const audit = auditDraftForSimplification(validated.english.text);
+            const hasWeakOpener = hasWeakFillerOpener(validated.english.text);
             const offTopicCountryDrift = hasOffTopicCountryDrift(validated.english.text);
-            if (audit.needsPolish || validated.english.charCount < MIN_CHARACTERS || offTopicCountryDrift) {
-              console.log(`[Cloudflare AI] Pass 2 polish triggered (${[...audit.reasons, ...(offTopicCountryDrift ? ['off_topic_country_mention'] : [])].join(', ')})...`);
+            if (audit.needsPolish || hasWeakOpener || validated.english.charCount < MIN_CHARACTERS || offTopicCountryDrift) {
+              const pass2Reasons = [
+                ...audit.reasons,
+                ...(hasWeakOpener ? ['weak_filler_opener'] : []),
+                ...(offTopicCountryDrift ? ['off_topic_country_mention'] : [])
+              ];
+              console.log(`[Cloudflare AI] Pass 2 polish triggered (${pass2Reasons.join(', ')})...`);
               try {
                 const polished = await polishWithCloudflareAI(
                   validated,
@@ -2612,9 +3129,11 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
       if (geminiKey && !candidate) {
         try {
           const res = await callWithSimplify(callGemini, prompt, geminiKey);
-          const validated = isIndianPoliticsTrend
-            ? validatePoliticalResponse(res, chosenTopic, pickedTrend?.category || 'POLITICS_MODI_GOVT', '', pickedTrend)
-            : validateAIResponse(res, chosenTopic, chosenCategory, '');
+          const validated = isMussawerSafiTrend
+            ? validateSafiResponse(res, chosenTopic, pickedTrend?.category || 'SAFI_EMPIRE_GEOPOLITICS', '', SAFI_MIN_CHARACTERS)
+            : (isIndianPoliticsTrend
+                ? validatePoliticalResponse(res, chosenTopic, pickedTrend?.category || 'POLITICS_MODI_GOVT', '', pickedTrend)
+                : validateAIResponse(res, chosenTopic, chosenCategory, ''));
           if (hasOffTopicCountryDrift(validated.english.text)) {
             throw new Error('Gemini output drifted off-topic into unrelated India/Pakistan');
           }
@@ -2630,9 +3149,11 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
       if (xaiKey && !candidate) {
         try {
           const res = await callWithSimplify(callXai, prompt, 'grok-2-latest', activeSystemPrompt);
-          const validated = isIndianPoliticsTrend
-            ? validatePoliticalResponse(res, chosenTopic, pickedTrend?.category || 'POLITICS_MODI_GOVT', '', pickedTrend)
-            : validateAIResponse(res, chosenTopic, chosenCategory, '');
+          const validated = isMussawerSafiTrend
+            ? validateSafiResponse(res, chosenTopic, pickedTrend?.category || 'SAFI_EMPIRE_GEOPOLITICS', '', SAFI_MIN_CHARACTERS)
+            : (isIndianPoliticsTrend
+                ? validatePoliticalResponse(res, chosenTopic, pickedTrend?.category || 'POLITICS_MODI_GOVT', '', pickedTrend)
+                : validateAIResponse(res, chosenTopic, chosenCategory, ''));
           if (hasOffTopicCountryDrift(validated.english.text)) {
             throw new Error('xAI output drifted off-topic into unrelated India/Pakistan');
           }
@@ -2648,9 +3169,11 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
       if (groqKey && !candidate) {
         try {
           const res = await callWithSimplify(callGroq, prompt, groqKey, activeSystemPrompt);
-          const validated = isIndianPoliticsTrend
-            ? validatePoliticalResponse(res, chosenTopic, pickedTrend?.category || 'POLITICS_MODI_GOVT', '', pickedTrend)
-            : validateAIResponse(res, chosenTopic, chosenCategory, '');
+          const validated = isMussawerSafiTrend
+            ? validateSafiResponse(res, chosenTopic, pickedTrend?.category || 'SAFI_EMPIRE_GEOPOLITICS', '', SAFI_MIN_CHARACTERS)
+            : (isIndianPoliticsTrend
+                ? validatePoliticalResponse(res, chosenTopic, pickedTrend?.category || 'POLITICS_MODI_GOVT', '', pickedTrend)
+                : validateAIResponse(res, chosenTopic, chosenCategory, ''));
           if (hasOffTopicCountryDrift(validated.english.text)) {
             throw new Error('Groq output drifted off-topic into unrelated India/Pakistan');
           }
@@ -2662,26 +3185,30 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
         }
       }
 
-      /* ---------------- TIER 5. FALLBACK (CUSTOM / INDIAN POLITICS / GLOBAL WARS / US-CHINA WAR / INDIA BANK) ---------------- */
+      /* ---------------- TIER 5. FALLBACK (MUSSAWER SAFI / CUSTOM / INDIAN POLITICS / GLOBAL WARS / US-CHINA WAR / INDIA BANK) ---------------- */
       if (!candidate) {
         const fallback = isForcedNeutralMode
           ? buildCustomTopicFallback(chosenTopic, attempt, customTrendItems)
-          : (isIndianPoliticsModeDefault && !isForcedCustom
-              ? generateIndianPoliticsFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)
-              : (isGlobalWarsModeDefault && !isForcedCustom
-                  ? generateGlobalWarsFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)
-                  : (isUsChinaModeDefault && !isForcedCustom
-                      ? generateUsChinaWarFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)
-                      : generateDynamicFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend))));
+          : (isMussawerSafiModeDefault && !isForcedCustom
+              ? generateMussawerSafiFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)
+              : (isIndianPoliticsModeDefault && !isForcedCustom
+                  ? generateIndianPoliticsFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)
+                  : (isGlobalWarsModeDefault && !isForcedCustom
+                      ? generateGlobalWarsFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)
+                      : (isUsChinaModeDefault && !isForcedCustom
+                          ? generateUsChinaWarFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)
+                          : generateDynamicFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)))));
         if (fallback) {
           candidate = fallback;
           providerName = isForcedNeutralMode
             ? 'Custom Topic Fallback'
-            : (isIndianPoliticsModeDefault && !isForcedCustom
-                ? 'Indian Politics Verified Multi-Source Bank'
-                : (isGlobalWarsModeDefault && !isForcedCustom
-                    ? 'Global Wars Conflict Monitor Bank'
-                    : (isUsChinaModeDefault && !isForcedCustom ? 'US–China War Fallback Bank' : 'Engagement Fallback Bank')));
+            : (isMussawerSafiModeDefault && !isForcedCustom
+                ? '@MussawerSafi Curated IR Essay Bank'
+                : (isIndianPoliticsModeDefault && !isForcedCustom
+                    ? 'Indian Politics Verified Multi-Source Bank'
+                    : (isGlobalWarsModeDefault && !isForcedCustom
+                        ? 'Global Wars Conflict Monitor Bank'
+                        : (isUsChinaModeDefault && !isForcedCustom ? 'US–China War Fallback Bank' : 'Engagement Fallback Bank'))));
           console.log(`[Fallback Bank] Serving post for: "${candidate.topic}"`);
         }
       }
@@ -2797,24 +3324,28 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
   // If all retry attempts collided with history, guarantee a fresh post appropriate to the mode
   const guaranteedFallback = isForcedNeutralMode
     ? buildCustomTopicFallback(lastChosenTopic, MAX_ATTEMPTS + 1, forcedTrendItems)
-    : (isIndianPoliticsModeDefault && !isForcedCustom
-        ? generateIndianPoliticsFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)
-        : (isGlobalWarsModeDefault && !isForcedCustom
-            ? generateGlobalWarsFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)
-            : (isUsChinaModeDefault && !isForcedCustom
-                ? generateUsChinaWarFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)
-                : generateDynamicFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend))));
+    : (isMussawerSafiModeDefault && !isForcedCustom
+        ? generateMussawerSafiFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)
+        : (isIndianPoliticsModeDefault && !isForcedCustom
+            ? generateIndianPoliticsFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)
+            : (isGlobalWarsModeDefault && !isForcedCustom
+                ? generateGlobalWarsFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)
+                : (isUsChinaModeDefault && !isForcedCustom
+                    ? generateUsChinaWarFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)
+                    : generateDynamicFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)))));
   if (guaranteedFallback) {
     console.log(`[Pipeline] Retries exhausted. Serving guaranteed fresh fallback: "${guaranteedFallback.topic}"`);
     return {
       ...guaranteedFallback,
       provider: isForcedNeutralMode
         ? 'Custom Topic Fallback'
-        : (isIndianPoliticsModeDefault && !isForcedCustom
-            ? 'Indian Politics Verified Multi-Source Bank'
-            : (isGlobalWarsModeDefault && !isForcedCustom
-                ? 'Global Wars Conflict Monitor Bank'
-                : (isUsChinaModeDefault && !isForcedCustom ? 'US–China War Fallback Bank' : 'Engagement Fallback Bank')))
+        : (isMussawerSafiModeDefault && !isForcedCustom
+            ? '@MussawerSafi Curated IR Essay Bank'
+            : (isIndianPoliticsModeDefault && !isForcedCustom
+                ? 'Indian Politics Verified Multi-Source Bank'
+                : (isGlobalWarsModeDefault && !isForcedCustom
+                    ? 'Global Wars Conflict Monitor Bank'
+                    : (isUsChinaModeDefault && !isForcedCustom ? 'US–China War Fallback Bank' : 'Engagement Fallback Bank'))))
     };
   }
 
@@ -2834,10 +3365,17 @@ export async function generateRomanUrduFromEnglish(englishPost, topic = '') {
   const groqKey = process.env.GROQ_API_KEY;
 
   const isPoliticalStandard280 = Boolean(englishPost?.isStandard280 || englishPost?.maxChars === 280 || englishPost?.sourceUrl);
-  const isIndiaFocused = !isPoliticalStandard280 && INDIA_MENTION_REGEX.test(`${topic} ${englishPost?.text || ''}`);
+  const isSafiLongForm = !isPoliticalStandard280 && Boolean(
+    englishPost?.isLongFormX ||
+    englishPost?.maxChars === SAFI_MAX_CHARACTERS ||
+    botSettings.isMussawerSafiMode()
+  );
+  const isIndiaFocused = !isPoliticalStandard280 && !isSafiLongForm && INDIA_MENTION_REGEX.test(`${topic} ${englishPost?.text || ''}`);
   const translationSystemPrompt = isPoliticalStandard280
     ? INDIAN_POLITICS_SYSTEM_PROMPT
-    : (isIndiaFocused ? DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT : CUSTOM_TOPIC_SYSTEM_PROMPT);
+    : (isSafiLongForm
+        ? MUSSAWER_SAFI_SYSTEM_PROMPT
+        : (isIndiaFocused ? DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT : CUSTOM_TOPIC_SYSTEM_PROMPT));
 
   const prompt = isPoliticalStandard280
     ? `Translate this verified Indian political X post into concise, accurate, non-partisan Roman Urdu while staying STRICTLY within 280 weighted X characters INCLUDING the exact source URL and hashtag.
@@ -2856,8 +3394,27 @@ RULES:
 {
   "text": "Concise Roman Urdu post <= 280 weighted chars including source URL and hashtag"
 }`
-    : (isIndiaFocused
-        ? `Translate this post into natural, everyday Pakistani Roman Urdu, keeping the voice of a Pakistani talking about Indians and everyday life in India.
+    : (isSafiLongForm
+        ? `Translate this @MussawerSafi IR/narrative essay into crisp, razor-sharp Roman Urdu preserving the exact rhetorical rhythm, micro-Q&A punches, parallel triplets, and symmetric antithesis closer.
+
+ENGLISH ESSAY:
+"${englishPost.text}"
+
+RULES:
+- Preserve the stacked micro-paragraph layout separated by double line breaks (\\n\\n):
+  Opening: Bold thesis-contrast opener ("Ab X sirf Y nahi — Z ban chuka hai" / "Pehle X A banata tha, ab B banata hai").
+  \\n\\n
+  Middle: Rapid category/Q&A punches and parallel three-beat ladders exposing image vs ground reality.
+  \\n\\n
+  Closing: Symmetric antithesis mic-drop or piercing question.
+- Use natural, sharp everyday Roman Urdu words — zero stiff bookish jargon, zero weak warm-up fillers ("Yeh ajeeb lagta hai..."), zero self-labels ("Pakistan mein baith kar").
+- Length MUST be 420 to 900 characters total. ZERO hashtags, ZERO emojis, ZERO URLs.
+- Return ONLY valid JSON:
+{
+  "text": "Opening thesis\\n\\nMiddle micro-Q&A & parallel triplets\\n\\nSymmetric antithesis closer"
+}`
+        : (isIndiaFocused
+            ? `Translate this post into natural, everyday Pakistani Roman Urdu, keeping the voice of a Pakistani talking about Indians and everyday life in India.
 
 ENGLISH POST:
 "${englishPost.text}"
@@ -2879,7 +3436,7 @@ RULES:
 {
   "text": "Line 1 hook\\n\\nBody paragraph\\n\\nConclusion line"
 }`
-        : `Translate this post accurately into natural, conversational Roman Urdu. Stay 100% on the topic of the English post and DO NOT bring in unrelated countries like India or Pakistan.
+            : `Translate this post accurately into natural, conversational Roman Urdu. Stay 100% on the topic of the English post and DO NOT bring in unrelated countries like India or Pakistan.
 
 ENGLISH POST:
 "${englishPost.text}"
@@ -2899,12 +3456,16 @@ RULES:
 - Return ONLY valid JSON:
 {
   "text": "Line 1 hook\\n\\nBody paragraph\\n\\nConclusion line"
-}`);
+}`));
 
   const parseTranslationEntry = (rawText) => {
     if (isPoliticalStandard280) {
       const entry = formatPoliticalEntry(rawText, englishPost?.sourceUrl || '', englishPost?.hashtags || '#IndianPolitics');
       return !entry.isOverLimit && entry.charCount >= 60 ? entry : null;
+    }
+    if (isSafiLongForm) {
+      const entry = formatSafiEntry(rawText);
+      return !entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS ? entry : null;
     }
     const entry = formatEntry(rawText);
     return !entry.isOverLimit && entry.charCount >= MIN_CHARACTERS ? entry : null;
@@ -2918,6 +3479,15 @@ RULES:
       if (res && res.text) {
         if (isPoliticalStandard280) {
           romanEntry = parseTranslationEntry(res.text);
+        } else if (isSafiLongForm) {
+          let entry = formatSafiEntry(res.text);
+          if (!entry.isOverLimit && (entry.charCount < SAFI_MIN_CHARACTERS || hasSelfAnnouncingLocationCliche(entry.text) || hasWeakFillerOpener(entry.text))) {
+            res = await callCloudflareAI(`${prompt}\n\nSTYLE & LENGTH FIX: Ensure length is strictly 420 to 900 characters with sharp thesis-contrast micro-paragraphs and ZERO weak warm-ups or location clichés.`, null, translationSystemPrompt);
+            if (res && res.text) entry = formatSafiEntry(res.text);
+          }
+          if (!entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS && !hasSelfAnnouncingLocationCliche(entry.text)) {
+            romanEntry = entry;
+          }
         } else {
           let entry = formatEntry(res.text);
           if (!entry.isOverLimit && ((entry.charCount >= 120 && entry.charCount < MIN_CHARACTERS) || hasSelfAnnouncingLocationCliche(entry.text))) {
@@ -2966,13 +3536,17 @@ RULES:
   }
 
   if (!romanEntry) {
-    const found = [...FALLBACK_BANK, ...US_CHINA_WAR_BANK, ...GLOBAL_WARS_BANK, ...INDIAN_POLITICS_BANK].find(
+    const found = [...FALLBACK_BANK, ...US_CHINA_WAR_BANK, ...GLOBAL_WARS_BANK, ...INDIAN_POLITICS_BANK, ...MUSSAWER_SAFI_BANK].find(
       item => item.topic === topic || (item.english && item.english.text === englishPost.text)
     );
     if (found && found.romanUrdu && found.romanUrdu.text) {
-      romanEntry = isPoliticalStandard280 || found.primarySourceUrl
-        ? formatPoliticalEntry(found.romanUrdu.text, found.primarySourceUrl || englishPost?.sourceUrl || '', found.hashtags || '#IndianPolitics')
-        : formatEntry(found.romanUrdu.text);
+      if (isPoliticalStandard280 || found.primarySourceUrl) {
+        romanEntry = formatPoliticalEntry(found.romanUrdu.text, found.primarySourceUrl || englishPost?.sourceUrl || '', found.hashtags || '#IndianPolitics');
+      } else if (isSafiLongForm || String(found.category || '').startsWith('SAFI_')) {
+        romanEntry = formatSafiEntry(found.romanUrdu.text);
+      } else {
+        romanEntry = formatEntry(found.romanUrdu.text);
+      }
     } else {
       throw new Error(`Failed to generate Roman Urdu translation for "${topic || 'post'}": all AI providers failed and no matching bank entry found.`);
     }
@@ -2998,10 +3572,17 @@ export async function generatePlainUrduFromEnglish(englishPost, topic = '') {
   const groqKey = process.env.GROQ_API_KEY;
 
   const isPoliticalStandard280 = Boolean(englishPost?.isStandard280 || englishPost?.maxChars === 280 || englishPost?.sourceUrl);
-  const isIndiaFocused = !isPoliticalStandard280 && INDIA_MENTION_REGEX.test(`${topic} ${englishPost?.text || ''}`);
+  const isSafiLongForm = !isPoliticalStandard280 && Boolean(
+    englishPost?.isLongFormX ||
+    englishPost?.maxChars === SAFI_MAX_CHARACTERS ||
+    botSettings.isMussawerSafiMode()
+  );
+  const isIndiaFocused = !isPoliticalStandard280 && !isSafiLongForm && INDIA_MENTION_REGEX.test(`${topic} ${englishPost?.text || ''}`);
   const translationSystemPrompt = isPoliticalStandard280
     ? INDIAN_POLITICS_SYSTEM_PROMPT
-    : (isIndiaFocused ? DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT : CUSTOM_TOPIC_SYSTEM_PROMPT);
+    : (isSafiLongForm
+        ? MUSSAWER_SAFI_SYSTEM_PROMPT
+        : (isIndiaFocused ? DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT : CUSTOM_TOPIC_SYSTEM_PROMPT));
 
   const prompt = isPoliticalStandard280
     ? `Translate this verified Indian political X post into concise, accurate, non-partisan Urdu script (اردو) while staying STRICTLY within 280 weighted X characters INCLUDING the exact source URL and hashtag.
@@ -3020,8 +3601,27 @@ RULES:
 {
   "text": "Concise Urdu script post <= 280 weighted chars including source URL and hashtag"
 }`
-    : (isIndiaFocused
-        ? `Translate this post into very simple everyday Pakistani Urdu script (اردو), keeping the voice of a Pakistani talking about Indians and India's real issues.
+    : (isSafiLongForm
+        ? `Translate this @MussawerSafi IR/narrative essay into crisp, powerful Urdu script (اردو) preserving its bold thesis-contrast opener, micro-Q&A punches, parallel triplets, and symmetric antithesis closer.
+
+ENGLISH ESSAY:
+"${englishPost.text}"
+
+RULES:
+- Preserve the stacked micro-paragraph layout separated by double line breaks (\\n\\n):
+  Opening: Bold thesis-contrast opener in clear everyday Urdu.
+  \\n\\n
+  Middle: Rapid Q&A contrasts and parallel three-beat sentences showing image vs ground reality.
+  \\n\\n
+  Closing: Symmetric antithesis mic-drop or piercing question.
+- Use simple, sharp everyday Urdu words — avoid heavy archaic jargon, cliché openers ("پاکستان میں بیٹھ کر"), hashtags, emojis, and links.
+- Length MUST be 420 to 900 characters total.
+- Return ONLY valid JSON:
+{
+  "text": "اردو افتتاحی دعویٰ\\n\\nاردو تقابل اور متوازی جملے\\n\\nاردو اختتامی ضرب"
+}`
+        : (isIndiaFocused
+            ? `Translate this post into very simple everyday Pakistani Urdu script (اردو), keeping the voice of a Pakistani talking about Indians and India's real issues.
 
 ENGLISH POST:
 "${englishPost.text}"
@@ -3044,7 +3644,7 @@ RULES:
 {
   "text": "اردو ہک لائن\\n\\nاردو باڈی پیراگراف\\n\\nاردو اختتامی لائن"
 }`
-        : `Translate this post accurately into simple everyday Urdu script (اردو). Stay 100% on the topic of the English post and DO NOT bring in unrelated countries like India or Pakistan.
+            : `Translate this post accurately into simple everyday Urdu script (اردو). Stay 100% on the topic of the English post and DO NOT bring in unrelated countries like India or Pakistan.
 
 ENGLISH POST:
 "${englishPost.text}"
@@ -3065,12 +3665,16 @@ RULES:
 - Return ONLY valid JSON:
 {
   "text": "اردو ہک لائن\\n\\nاردو باڈی پیراگراف\\n\\nاردو اختتامی لائن"
-}`);
+}`));
 
   const parseTranslationEntry = (rawText) => {
     if (isPoliticalStandard280) {
       const entry = formatPoliticalEntry(rawText, englishPost?.sourceUrl || '', englishPost?.hashtags || '#IndianPolitics');
       return !entry.isOverLimit && entry.charCount >= 50 ? entry : null;
+    }
+    if (isSafiLongForm) {
+      const entry = formatSafiEntry(rawText);
+      return !entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS ? entry : null;
     }
     const entry = formatEntry(rawText);
     return !entry.isOverLimit && entry.charCount >= MIN_CHARACTERS ? entry : null;
@@ -3084,6 +3688,15 @@ RULES:
       if (res && res.text) {
         if (isPoliticalStandard280) {
           urduEntry = parseTranslationEntry(res.text);
+        } else if (isSafiLongForm) {
+          let entry = formatSafiEntry(res.text);
+          if (!entry.isOverLimit && (entry.charCount < SAFI_MIN_CHARACTERS || hasSelfAnnouncingLocationCliche(entry.text))) {
+            res = await callCloudflareAI(`${prompt}\n\nSTYLE & LENGTH FIX: Ensure length is strictly 420 to 900 characters in crisp stacked micro-paragraphs without cliché openers.`, null, translationSystemPrompt);
+            if (res && res.text) entry = formatSafiEntry(res.text);
+          }
+          if (!entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS && !hasSelfAnnouncingLocationCliche(entry.text)) {
+            urduEntry = entry;
+          }
         } else {
           let entry = formatEntry(res.text);
           if (!entry.isOverLimit && ((entry.charCount >= 120 && entry.charCount < MIN_CHARACTERS) || hasSelfAnnouncingLocationCliche(entry.text))) {
@@ -3132,13 +3745,17 @@ RULES:
   }
 
   if (!urduEntry) {
-    const found = [...FALLBACK_BANK, ...US_CHINA_WAR_BANK, ...GLOBAL_WARS_BANK, ...INDIAN_POLITICS_BANK].find(
+    const found = [...FALLBACK_BANK, ...US_CHINA_WAR_BANK, ...GLOBAL_WARS_BANK, ...INDIAN_POLITICS_BANK, ...MUSSAWER_SAFI_BANK].find(
       item => item.topic === topic || (item.english && item.english.text === englishPost.text)
     );
     if (found && found.plainUrdu && found.plainUrdu.text) {
-      urduEntry = isPoliticalStandard280 || found.primarySourceUrl
-        ? formatPoliticalEntry(found.plainUrdu.text, found.primarySourceUrl || englishPost?.sourceUrl || '', found.hashtags || '#IndianPolitics')
-        : formatEntry(found.plainUrdu.text);
+      if (isPoliticalStandard280 || found.primarySourceUrl) {
+        urduEntry = formatPoliticalEntry(found.plainUrdu.text, found.primarySourceUrl || englishPost?.sourceUrl || '', found.hashtags || '#IndianPolitics');
+      } else if (isSafiLongForm || String(found.category || '').startsWith('SAFI_')) {
+        urduEntry = formatSafiEntry(found.plainUrdu.text);
+      } else {
+        urduEntry = formatEntry(found.plainUrdu.text);
+      }
     } else {
       throw new Error(`Failed to generate Plain Urdu translation for "${topic || 'post'}": all AI providers failed and no matching bank entry found.`);
     }
@@ -3224,6 +3841,7 @@ async function polishWithCloudflareAI(candidate, liveFactsBrief = '', polishMode
   const isUsChinaMode = resolvedMode === 'US_CHINA_WAR';
   const isGlobalWarsMode = resolvedMode === 'GLOBAL_WARS';
   const isIndianPoliticsMode = resolvedMode === 'INDIAN_POLITICS';
+  const isMussawerSafiMode = resolvedMode === 'MUSSAWER_SAFI';
 
   const currentLen = candidate.english.charCount || candidate.english.text.length;
   const lengthInstruction = currentLen < MIN_CHARACTERS
@@ -3232,6 +3850,37 @@ async function polishWithCloudflareAI(candidate, liveFactsBrief = '', polishMode
 
   let polishPrompt = '';
   let sysPrompt = DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT;
+
+  if (isMussawerSafiMode) {
+    sysPrompt = MUSSAWER_SAFI_SYSTEM_PROMPT;
+    const safiLenFix = currentLen < SAFI_MIN_CHARACTERS
+      ? `CRITICAL LENGTH FIX: Draft is only ${currentLen} chars (below ${SAFI_MIN_CHARACTERS}). Add one parallel triplet or contrast block so it lands cleanly at 500–850 characters.`
+      : `LENGTH: Strictly 420 to 900 characters in 2 to 4 stacked micro-paragraphs (\\n\\n). ZERO hashtags, ZERO emojis, ZERO URLs.`;
+    polishPrompt = `Rewrite this X essay in the unmistakable rhetorical voice of Abdul Mussawer Safi (@MussawerSafi).
+
+CURRENT DRAFT (${currentLen} chars):
+"${candidate.english.text}"
+
+CONTEXT & EXEMPLARS:
+${liveFactsBrief || MUSSAWER_STYLE_RULES}
+
+STRICT @MussawerSafi POLISH RULES:
+1. BOLD THESIS-CONTRAST OPENER: Start directly with a razor-sharp thesis inversion ("X is no longer Y. It is Z." / "Earlier X made A. Now it makes B." / "If X is treated as Y, where does this end?").
+2. BANNED WEAK OPENERS: Delete ANY weak filler opener ("It sounds unreal", "Behind all the loud", "Few people know", "One crazy", "In a recent report", "According to", "Sitting in Pakistan").
+3. CATEGORY-COLON / MICRO-Q&A + PARALLEL TRIPLETS: Contrast PR gloss vs street reality using fast Q&A punches and three-beat parallel rhythms ("Today A, tomorrow B, eventually C" / "Actors who... Directors who...").
+4. SYMMETRIC ANTITHESIS CLOSER: End with a balanced mirror inversion or piercing contrast question.
+5. ${safiLenFix}
+
+Return ONLY valid JSON:
+{
+  "topic": "${(candidate.topic || '').replace(/"/g, "'")}",
+  "subtopic": "${(candidate.subtopic || '').replace(/"/g, "'")}",
+  "category": "${candidate.category || 'SAFI_EMPIRE_GEOPOLITICS'}",
+  "text": "Opening thesis contrast\\n\\nMicro-Q&A & parallel triplets\\n\\nSymmetric antithesis closer"
+}`;
+    const polishedRes = await callCloudflareAI(polishPrompt, null, sysPrompt);
+    return validateSafiResponse(polishedRes, candidate.topic, candidate.category, candidate.subtopic, SAFI_MIN_CHARACTERS);
+  }
 
   if (isIndianPoliticsMode) {
     sysPrompt = INDIAN_POLITICS_SYSTEM_PROMPT;
@@ -3266,24 +3915,24 @@ Return ONLY valid JSON:
 
   if (isCustomNeutralMode) {
     sysPrompt = CUSTOM_TOPIC_SYSTEM_PROMPT;
-    polishPrompt = `Rewrite this X post so it sounds like a sharp insider revealing a RARELY-KNOWN, CRAZY-TO-HEAR analytical insight inside live trends of "${(candidate.topic || '').replace(/"/g, "'")}" using the simplest everyday words.
+    polishPrompt = `Rewrite this X post so it sounds like a sharp insider exposing a RARELY-KNOWN analytical twist inside live trends of "${(candidate.topic || '').replace(/"/g, "'")}" using crisp @MussawerSafi thesis-contrast rhythm and the simplest everyday words.
 
 CURRENT DRAFT (${currentLen} chars):
 "${candidate.english.text}"
 ${liveFactsBrief ? `\nLIVE TREND SIGNALS TO GROUND THE POST:\n${liveFactsBrief}\n` : ''}
 STRICT REWRITE RULES:
 1. IGNORE INDIA / PAKISTAN: Remove any mention of India, Indians, or Pakistan unless explicitly requested by the topic. Focus 100% on "${(candidate.topic || '').replace(/"/g, "'")}".
-2. NO OBVIOUS EVERYDAY TALK OR GENERIC FILLER: Remove vague clichés ("People everywhere are talking about...", "Tech moves fast"). Focus on ONE crazy, counter-intuitive second-order mechanism inside this topic.
+2. BOLD THESIS-CONTRAST HOOK & NO WEAK FILLERS: Open directly with a bold inversion ("X is no longer Y — it is Z"). STRICTLY DELETE weak openers ("It sounds unreal", "Few people know", "Most people assume", "One crazy", "People everywhere are talking about...").
 3. NOT STIFF NEWS: Remove newspaper phrases ("A report says", "Today", "Yesterday", "Latest news").
-4. HIDDEN MECHANISM + REAL CONSEQUENCE: Explain WHY this surprising twist happens and what real shock it creates right now.
+4. HIDDEN MECHANISM + PARALLEL REAL CONSEQUENCE: Explain WHY this surprising twist happens with sharp contrast sentences and what real shock it creates right now.
 5. SIMPLEST POSSIBLE WORDS: Replace every long or fancy word (like infrastructure, disparity, demographic, inflation, macroeconomic, expenditure, deteriorating) with tiny everyday words a 12-year-old uses.
 6. SHORT SENTENCES: 5 to 12 words per sentence.
 7. EXACT 3-PART LAYOUT separated by \\n\\n:
-   Line 1: Punchy hook dropping a crazy rarely-known analytical twist inside the topic.
+   Line 1: Punchy thesis-contrast hook dropping a rarely-known analytical twist inside the topic.
    \\n\\n
-   Paragraph 2: 2-3 simple sentences explaining why it happens + real impact right now.
+   Paragraph 2: 2-3 simple parallel sentences explaining why it happens + real impact right now.
    \\n\\n
-   Line 3: Short, sharp closing question.
+   Line 3: Short, sharp antithesis closing question.
 8. ${lengthInstruction}
 
 Return ONLY valid JSON:
@@ -3295,7 +3944,7 @@ Return ONLY valid JSON:
 }`;
   } else if (isGlobalWarsMode) {
     sysPrompt = GLOBAL_WARS_SYSTEM_PROMPT;
-    polishPrompt = `Rewrite this X post about an ongoing war update so it combines sharp analysis with a warm, humanized perspective in the EASIEST possible everyday English.
+    polishPrompt = `Rewrite this X post about an ongoing war update so it pairs stark thesis-contrast clarity with a warm, humanized perspective in the EASIEST possible everyday English.
 
 CURRENT DRAFT (${currentLen} chars):
 "${candidate.english.text}"
@@ -3304,14 +3953,14 @@ VERIFIED CONFLICT MONITORING DATA TO KEEP ACCURATE:
 ${liveFactsBrief || '- Keep verified UN, ACLED, UNHCR, or border-monitoring numbers accurate.'}
 
 STRICT REWRITE RULES:
-1. ANALYTICAL + HUMANIZED STORY: Explain BOTH why the war update/blockade keeps going AND show real human families, farmers, mothers, or travelers caught on the ground. Remove any cliché openers like "Sitting in Pakistan" or "From Pakistan".
+1. ANALYTICAL CONTRAST + HUMANIZED STORY: Open directly with a stark thesis-contrast hook tying the war update to ordinary human life. Delete any weak filler ("It sounds unreal", "Behind all the loud", "Few people know") or location cliché ("Sitting in Pakistan").
 2. NOT DRY NEWS BULLETINS: Remove newspaper leads ("According to a new report...", "Today...", "Breaking news...", "Yesterday...").
 3. EASIEST EVERYDAY WORDS: Replace every long or stiff word (infrastructure, disparity, demographic, inflation, macroeconomic, expenditure, deteriorating, exacerbating, proliferation, unprecedented, hostilities) with warm, simple words any 12-year-old understands.
 4. SHORT SENTENCES: 5 to 12 words per sentence.
 5. EXACT 3-PART LAYOUT separated by \\n\\n:
-   Line 1: Warm punchy hook tying the war update to ordinary human life.
+   Line 1: Warm punchy contrast hook tying the war update to ordinary human life.
    \\n\\n
-   Paragraph 2: 2-3 short easy sentences with verified numbers + analytical cause + real human impact.
+   Paragraph 2: 2-3 short easy parallel sentences with verified numbers + analytical cause + real human impact.
    \\n\\n
    Line 3: Short, thoughtful closing question.
 6. ${lengthInstruction}
@@ -3325,7 +3974,7 @@ Return ONLY valid JSON:
 }`;
   } else if (isUsChinaMode) {
     sysPrompt = US_CHINA_WAR_SYSTEM_PROMPT;
-    polishPrompt = `Rewrite this X post so it exposes a RARELY-KNOWN, CRAZY-TO-HEAR analytical paradox about US–China war, chips, defense math, or supply chains using the simplest everyday words.
+    polishPrompt = `Rewrite this X post so it exposes a RARELY-KNOWN US–China war paradox in chips, defense math, or supply chains with sharp thesis-contrast punch and the simplest everyday words.
 
 CURRENT DRAFT (${currentLen} chars):
 "${candidate.english.text}"
@@ -3334,17 +3983,17 @@ VERIFIED DATA TO KEEP ACCURATE:
 ${liveFactsBrief || '- Keep verified US–China defense, chip, mineral, or shipping numbers accurate.'}
 
 STRICT REWRITE RULES:
-1. STAY 100% ON US–CHINA WAR & RIVALRY: Remove any unrelated India/Pakistan mentions or self-announcing clichés like "Sitting in Pakistan" or "From Pakistan". Jump straight into the shocking fact!
+1. STAY 100% ON US–CHINA WAR & RIVALRY: Remove any unrelated India/Pakistan mentions or self-announcing clichés like "Sitting in Pakistan" or "From Pakistan". Delete ANY weak opener ("It sounds unreal", "Behind all the loud", "Few people know", "One crazy"). Jump straight into a bold thesis-contrast claim!
 2. NOT OBVIOUS EVERYDAY TALK OR NEWS: Remove obvious surface lines and newspaper phrases ("A report says", "Today", "Yesterday", "Latest news"). Keep one surprising, counter-intuitive analytical truth front and center.
-3. HIDDEN WAR CHOKEPOINT + REAL SHOCK: Explain WHY the hidden bottleneck happens and what shock it causes in battle or daily prices.
+3. HIDDEN WAR CHOKEPOINT + REAL SHOCK: Explain WHY the hidden bottleneck happens using crisp parallel contrast and what shock it causes in battle or daily prices.
 4. SIMPLEST POSSIBLE WORDS: Replace every long or fancy word (like infrastructure, disparity, demographic, inflation, macroeconomic, expenditure, deteriorating, unprecedented) with tiny everyday words a 12-year-old uses.
 5. SHORT SENTENCES: 5 to 12 words per sentence.
 6. EXACT 3-PART LAYOUT separated by \\n\\n:
-   Line 1: Punchy hook sentence jumping straight into a crazy rarely-known US–China war paradox.
+   Line 1: Punchy thesis-contrast hook jumping straight into a rarely-known US–China war paradox.
    \\n\\n
-   Paragraph 2: 2-3 simple sentences with the accurate latest number + hidden mechanism + real shock.
+   Paragraph 2: 2-3 simple parallel sentences with the accurate latest number + hidden mechanism + real shock.
    \\n\\n
-   Line 3: Short, sharp closing question.
+   Line 3: Short, sharp antithesis closing question.
 7. ${lengthInstruction}
 
 Return ONLY valid JSON:
@@ -3356,7 +4005,7 @@ Return ONLY valid JSON:
 }`;
   } else {
     sysPrompt = DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT;
-    polishPrompt = `Rewrite this X post so it sounds naturally like **a Pakistani talking about Indians** and revealing a RARELY-KNOWN, CRAZY-TO-HEAR analytical paradox in India, using the simplest words.
+    polishPrompt = `Rewrite this X post so it sounds naturally like **a Pakistani talking about Indians** and exposing a RARELY-KNOWN structural paradox in India with sharp @MussawerSafi thesis-contrast punch and the simplest words.
 
 CURRENT DRAFT (${currentLen} chars):
 "${candidate.english.text}"
@@ -3365,17 +4014,17 @@ VERIFIED FACTS TO KEEP ACCURATE:
 ${liveFactsBrief || '- Keep the verified numbers accurate.'}
 
 STRICT REWRITE RULES:
-1. PAKISTANI PERSPECTIVE ON INDIANS (NO LOCATION CLICHÉS): Keep the sharp, candid Pakistani observer tone talking naturally about how this hidden paradox hits everyday Indians, AND STRICTLY REMOVE any literal cliché self-label like "Sitting in Pakistan", "From Pakistan", "Here in Pakistan", "As a Pakistani", or "Looking across the border". Jump straight into the shocking fact! Keep it grounded, analytical, and civil—zero hate speech.
+1. PAKISTANI PERSPECTIVE ON INDIANS (NO LOCATION CLICHÉS OR WEAK FILLERS): Keep the sharp, candid Pakistani observer tone dissecting glossy PR vs street reality for everyday Indians. STRICTLY DELETE weak openers ("It sounds unreal", "Behind all the loud", "Few people know", "One crazy") AND literal location self-labels ("Sitting in Pakistan", "From Pakistan", "Here in Pakistan", "As a Pakistani"). Open directly with a bold thesis inversion ("X is no longer Y — it is Z"). Keep it grounded, analytical, and civil—zero hate speech.
 2. NOT OBVIOUS EVERYDAY TALK OR NEWS: Remove obvious surface complaints and newspaper phrases ("A report says", "Today", "Yesterday", "Latest news"). Keep the surprising, counter-intuitive analytical truth front and center.
-3. INDIA PARADOX + REAL SHOCK: Explain WHY the hidden link happens and how it hurts ordinary Indian families, students, or workers.
+3. INDIA PARADOX + REAL SHOCK: Explain WHY the hidden link happens using parallel contrast and how it hurts ordinary Indian families, students, or workers.
 4. SIMPLEST POSSIBLE WORDS: Replace every long or fancy word (like infrastructure, disparity, demographic, inflation, macroeconomic, expenditure, deteriorating) with tiny everyday words a 12-year-old uses.
 5. SHORT SENTENCES: 5 to 12 words per sentence.
 6. EXACT 3-PART LAYOUT separated by \\n\\n:
-   Line 1: Punchy hook sentence jumping straight into a crazy rarely-known fact about India/Indians (never "Sitting in Pakistan").
+   Line 1: Punchy thesis-contrast hook jumping straight into a rarely-known fact about India/Indians.
    \\n\\n
-   Paragraph 2: 2-3 simple sentences with the accurate latest number + hidden mechanism + human effect on Indians.
+   Paragraph 2: 2-3 simple parallel sentences with the accurate latest number + hidden mechanism + human effect on Indians.
    \\n\\n
-   Line 3: Short, sharp closing question.
+   Line 3: Short, sharp antithesis closing question.
 7. ${lengthInstruction}
 
 Return ONLY valid JSON:
