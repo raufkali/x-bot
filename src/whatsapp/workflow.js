@@ -57,7 +57,7 @@ class WhatsAppWorkflowManager extends EventEmitter {
     if (modeSwitchMatch?.[1]) {
       return botSettings.normalizeFocusMode(modeSwitchMatch[1]);
     }
-    if (/^(?:india\s+mode|us[\s_-]*china(?:\s+war)?\s+mode|(?:ongoing\s+)?(?:global\s*)?wars?\s+mode)$/i.test(clean)) {
+    if (/^(?:india\s+mode|us[\s_-]*china(?:\s+war)?\s+mode|(?:ongoing\s+)?(?:global\s*)?wars?\s+mode|(?:indian\s+)?politic(?:s|al)(?:\s+news)?\s+mode)$/i.test(clean)) {
       return botSettings.normalizeFocusMode(clean.replace(/\s+mode$/i, ''));
     }
     return null;
@@ -135,7 +135,7 @@ class WhatsAppWorkflowManager extends EventEmitter {
       `• *1* ➔ Generate post about today's trend\n` +
       `• *2* ➔ View today's trending topics\n` +
       `• *3* ➔ Write about a custom topic (or just type any topic directly!)\n` +
-      `• *4* ➔ ⚙️ Bot Settings (Switch: India / US–China / Global Wars)`
+      `• *4* ➔ ⚙️ Bot Settings (Switch: India / US–China / Global Wars / Politics)`
     );
   }
 
@@ -148,10 +148,11 @@ class WhatsAppWorkflowManager extends EventEmitter {
       `⚙️ *BOT SETTINGS — FOCUS MODE*\n\n` +
       `Currently Active: *${meta.shortLabel}*\n` +
       `_${meta.description}_\n\n` +
-      `Reply to switch focus mode (all simplicity, 400-600 char & anti-duplication rules stay identical):\n` +
+      `Reply to switch focus mode:\n` +
       `• *1* ➔ 🇮🇳 *India Mode* (Default — daily India trends & paradoxes)\n` +
       `• *2* ➔ 🌐 *US–China War Mode* (Daily US–China war, chips, defense & supply-chain paradoxes)\n` +
       `• *3* ➔ 🌍 *Ongoing Global Wars Mode* (7 ongoing wars: Yemen–Red Sea, Sudan, Israel–Lebanon, Myanmar, DR Congo, Ethiopia–Tigray, Pakistan–Afghanistan)\n` +
+      `• *4* ➔ 🏛️ *Indian Politics News Bot* (Multi-source verified news across 10 beats, <=280 X chars + source links & hashtags)\n` +
       `${backHint}`
     );
   }
@@ -219,6 +220,9 @@ class WhatsAppWorkflowManager extends EventEmitter {
       analyticalAngle: gen.analyticalAngle,
       importantStatistics: gen.importantStatistics,
       keywords: gen.keywords,
+      primarySourceUrl: gen.primarySourceUrl || gen.english?.sourceUrl || '',
+      verifiedSources: gen.verifiedSources || [],
+      credibleSourceCount: gen.credibleSourceCount || 0,
       english: gen.english,
       romanUrdu: null,
       plainUrdu: null,
@@ -569,7 +573,14 @@ ${versionObj.hashtags || ''}`).trim();
         return await this.applyFocusModeChange(FOCUS_MODES.GLOBAL_WARS, fromNumber);
       }
 
-      const retrySettingsMsg = `⚠️ You are inside *Bot Settings*.\nReply *1* for India Mode, *2* for US–China War Mode, *3* for Ongoing Global Wars Mode, or *0* to go back.\n\n${this.buildBotSettingsMessage()}`;
+      if (
+        input === '4' ||
+        /^(?:(?:indian\s+)?politic(?:s|al)(?:\s*news)?(?:\s*bot)?)(?:\s*mode)?$/.test(input)
+      ) {
+        return await this.applyFocusModeChange(FOCUS_MODES.INDIAN_POLITICS, fromNumber);
+      }
+
+      const retrySettingsMsg = `⚠️ You are inside *Bot Settings*.\nReply *1* for India Mode, *2* for US–China War Mode, *3* for Ongoing Global Wars Mode, *4* for Indian Politics News Bot, or *0* to go back.\n\n${this.buildBotSettingsMessage()}`;
       if (whatsappClient.isConfigured() && fromNumber) {
         try { await whatsappClient.sendText(fromNumber, retrySettingsMsg); } catch (e) {}
       }

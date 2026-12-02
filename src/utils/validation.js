@@ -6,6 +6,8 @@
  */
 
 const X_CHAR_LIMIT = 600;
+const X_URL_WEIGHTED_LENGTH = 23;
+const URL_REGEX = /https?:\/\/[^\s<>"{}|\\^`[\]]+/gi;
 
 /**
  * Validates the user's topic
@@ -27,26 +29,41 @@ export function validateTopic(topic) {
  * Calculate standard string length and Twitter weighted length.
  * Twitter weighted length counts:
  * - Standard Latin & Arabic/Urdu scripts: 1 unit per code point.
- * - CJK and certain emojis: 2 units.
- * - URLs: Fixed length (typically 23 chars on X).
- * 
- * @param {string} text 
- * @returns {{ charCount: number, weightedCount: number, isOverLimit: boolean, remaining: number }}
+ * - CJK and emojis: 2 units.
+ * - URLs (http/https): Fixed 23 chars on X (regardless of actual URL length).
+ *
+ * @param {string} text
+ * @param {{ maxChars?: number }} [options]
+ * @returns {{ charCount: number, weightedCount: number, isOverLimit: boolean, remaining: number, maxChars: number }}
  */
-export function calculateXCharacterCount(text = '') {
+export function calculateXCharacterCount(text = '', options = {}) {
+  const maxChars = Number.isFinite(Number(options?.maxChars)) && Number(options.maxChars) > 0
+    ? Number(options.maxChars)
+    : X_CHAR_LIMIT;
+
   if (!text) {
-    return { charCount: 0, weightedCount: 0, isOverLimit: false, remaining: X_CHAR_LIMIT };
+    return { charCount: 0, weightedCount: 0, isOverLimit: false, remaining: maxChars, maxChars };
   }
 
   // Normalization
-  const normalized = text.normalize('NFC');
-  const codePoints = Array.from(normalized);
-  const charCount = codePoints.length;
+  const normalized = String(text).normalize('NFC');
+  const charCount = Array.from(normalized).length;
 
-  let weightedCount = 0;
+  // Replace URLs with fixed 23-char placeholder token so X t.co URL weighting is exact
+  let urlCount = 0;
+  const textWithoutUrls = normalized.replace(URL_REGEX, (rawUrl) => {
+    // Preserve trailing sentence punctuation outside the URL if attached
+    const trailingMatch = rawUrl.match(/[.,;:!?)]+$/);
+    urlCount += 1;
+    return trailingMatch ? trailingMatch[0] : '';
+  });
+
+  let weightedCount = urlCount * X_URL_WEIGHTED_LENGTH;
+  const codePoints = Array.from(textWithoutUrls);
+
   for (const char of codePoints) {
     const code = char.codePointAt(0);
-    // CJK and certain wide ranges count as 2 in X (Twitter)
+    // CJK, wide forms, and supplementary emojis count as 2 in X (Twitter)
     if (
       (code >= 0x4E00 && code <= 0x9FFF) || // CJK Unified Ideographs
       (code >= 0x3400 && code <= 0x4DBF) || // CJK Extension A
@@ -54,7 +71,8 @@ export function calculateXCharacterCount(text = '') {
       (code >= 0xF900 && code <= 0xFAFF) || // CJK Compatibility Ideographs
       (code >= 0x2F800 && code <= 0x2FA1F) ||
       (code >= 0xFF01 && code <= 0xFF60) || // Fullwidth Forms
-      (code >= 0xFFE0 && code <= 0xFFE6)
+      (code >= 0xFFE0 && code <= 0xFFE6) ||
+      (code >= 0x1F000 && code <= 0x1FAFF) // Supplementary Emojis & Pictographs
     ) {
       weightedCount += 2;
     } else {
@@ -62,14 +80,15 @@ export function calculateXCharacterCount(text = '') {
     }
   }
 
-  const isOverLimit = weightedCount > X_CHAR_LIMIT;
-  const remaining = X_CHAR_LIMIT - weightedCount;
+  const isOverLimit = weightedCount > maxChars;
+  const remaining = maxChars - weightedCount;
 
   return {
     charCount,
     weightedCount,
     isOverLimit,
-    remaining
+    remaining,
+    maxChars
   };
 }
 

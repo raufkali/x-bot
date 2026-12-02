@@ -22,7 +22,8 @@ const TRENDS_CACHE_FILE = path.join(DATA_DIR, 'trends_cache.json');
 export const FOCUS_MODES = Object.freeze({
   INDIA: 'INDIA',
   US_CHINA_WAR: 'US_CHINA_WAR',
-  GLOBAL_WARS: 'GLOBAL_WARS'
+  GLOBAL_WARS: 'GLOBAL_WARS',
+  INDIAN_POLITICS: 'INDIAN_POLITICS'
 });
 
 export const MODE_METADATA = Object.freeze({
@@ -49,13 +50,21 @@ export const MODE_METADATA = Object.freeze({
     description: 'Analytical updates & humanized easy-English posts across 7 ongoing wars: Yemen–Red Sea, Sudan, Israel–Lebanon, Myanmar, DR Congo, Ethiopia–Tigray, and Pakistan–Afghanistan.',
     regionBias: '7 Ongoing Conflict Zones (Conflict Monitoring + Human Impact)',
     persona: 'Analytical & humanized conflict observer sharing major updates and real family impacts in easy English'
+  },
+  INDIAN_POLITICS: {
+    id: 'INDIAN_POLITICS',
+    shortLabel: 'Indian Politics News',
+    title: 'AI Political News Bot — Indian Politics',
+    description: 'Autonomous multi-source-verified Indian political news reporting across Modi/BJP, Congress/Rahul, AAP, Parliament, probes, elections, rights, India–Pakistan & public reactions (<=280 X chars + source links & hashtags).',
+    regionBias: 'Indian Politics (10 Beats, Multi-Source Verified)',
+    persona: 'Independent, non-partisan political news researcher and X reporter distinguishing verified facts from allegations'
   }
 });
 
 /**
  * Normalizes user/API inputs into a canonical focus mode constant, or null if invalid.
  * @param {string} rawMode
- * @returns {'INDIA' | 'US_CHINA_WAR' | 'GLOBAL_WARS' | null}
+ * @returns {'INDIA' | 'US_CHINA_WAR' | 'GLOBAL_WARS' | 'INDIAN_POLITICS' | null}
  */
 export function normalizeFocusMode(rawMode = '') {
   const clean = String(rawMode || '')
@@ -108,6 +117,21 @@ export function normalizeFocusMode(rawMode = '') {
     clean === 'global_conflicts'
   ) {
     return FOCUS_MODES.GLOBAL_WARS;
+  }
+
+  if (
+    clean === '4' ||
+    clean === 'politics' ||
+    clean === 'indian_politics' ||
+    clean === 'india_politics' ||
+    clean === 'political' ||
+    clean === 'political_news' ||
+    clean === 'politics_mode' ||
+    clean === 'indian_politics_mode' ||
+    clean === 'ai_political_news' ||
+    clean === 'political_news_bot'
+  ) {
+    return FOCUS_MODES.INDIAN_POLITICS;
   }
 
   return null;
@@ -190,6 +214,10 @@ class BotSettingsStore {
     return this.focusMode === FOCUS_MODES.GLOBAL_WARS;
   }
 
+  isIndianPoliticsMode() {
+    return this.focusMode === FOCUS_MODES.INDIAN_POLITICS;
+  }
+
   isIndiaMode() {
     return this.focusMode === FOCUS_MODES.INDIA;
   }
@@ -200,7 +228,12 @@ class BotSettingsStore {
   }
 
   listModes() {
-    return [MODE_METADATA.INDIA, MODE_METADATA.US_CHINA_WAR, MODE_METADATA.GLOBAL_WARS];
+    return [
+      MODE_METADATA.INDIA,
+      MODE_METADATA.US_CHINA_WAR,
+      MODE_METADATA.GLOBAL_WARS,
+      MODE_METADATA.INDIAN_POLITICS
+    ];
   }
 
   getSettings() {
@@ -216,7 +249,7 @@ class BotSettingsStore {
   setFocusMode(rawMode, updatedBy = 'owner') {
     const targetMode = normalizeFocusMode(rawMode);
     if (!targetMode) {
-      throw new Error(`Invalid bot focus mode "${rawMode}". Supported modes: INDIA, US_CHINA_WAR, GLOBAL_WARS.`);
+      throw new Error(`Invalid bot focus mode "${rawMode}". Supported modes: INDIA, US_CHINA_WAR, GLOBAL_WARS, INDIAN_POLITICS.`);
     }
 
     const previousMode = this.focusMode;

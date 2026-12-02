@@ -24,6 +24,8 @@ import {
   NEUTRAL_CUSTOM_TOPIC_RULES,
   US_CHINA_WAR_RULES,
   GLOBAL_WARS_RULES,
+  INDIAN_POLITICS_RULES,
+  INDIAN_POLITICS_SYSTEM_PROMPT as IMPORTED_INDIAN_POLITICS_SYSTEM_PROMPT,
   checkSimpleEnglish,
   auditDraftForSimplification,
   hasSelfAnnouncingLocationCliche
@@ -40,6 +42,13 @@ import {
   getLiveGlobalWarsSnapshot,
   formatGlobalWarsFactsBrief
 } from '../integrations/globalWarsDataService.js';
+import {
+  getLivePoliticalSnapshot,
+  formatPoliticalResearchBrief,
+  VERIFIED_POLITICAL_BASELINE_STORIES,
+  auditPoliticalDraft,
+  cleanSourceUrl
+} from '../integrations/indianPoliticsService.js';
 import { botSettings, FOCUS_MODES } from '../db/botSettings.js';
 import {
   isDuplicatePost,
@@ -81,6 +90,8 @@ const CUSTOM_TOPIC_SYSTEM_PROMPT = 'You act as a deep insider on X writing about
 export const US_CHINA_WAR_SYSTEM_PROMPT = 'You write sharp, high-impact X posts exposing RARELY-KNOWN, CRAZY-TO-HEAR analytical paradoxes about US–China war, military standoff, Taiwan chips, naval shipyards, supply chains, and sea chokepoints using the SIMPLEST everyday English (Grade 4-5 words). NEVER repeat obvious everyday chatter ("war would hurt markets", "Taiwan is tense"). NEVER open with stiff news leads ("Today...", "According to reports...") or cliché self-labels ("Sitting in Pakistan", "From Pakistan", "As a Pakistani"). Jump straight into one shocking hidden chokepoint or cost math paradox backed by verified numbers (e.g. $2,000 drones draining $2 million interceptors, Taiwan forging 90%+ of sub-3nm chips, China refining nearly 90% of rare earth magnets in US jets, or 200x shipyard gap). NEVER mention unrelated India or Pakistan commentary. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy hook dropping straight into a crazy rarely-known US–China war paradox (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short simple sentences explaining WHY this hidden chokepoint happens and its real war or economic shock (around 50-70 words).\n\\n\\nClosing Line: One short, sharp question that makes people want to reply.\nTotal length MUST be strictly between 400 and 560 characters (never exceed 600). Zero hashtags, zero emojis, no labels. Return ONLY valid JSON.';
 
 export const GLOBAL_WARS_SYSTEM_PROMPT = 'You write sharp, deeply humane X posts about 7 ongoing wars (Yemen–Red Sea, Sudan civil war, Israel–Lebanon, Myanmar civil war, DR Congo conflict, Ethiopia–Tigray, Pakistan–Afghanistan) using recent conflict-monitoring updates and the SIMPLEST everyday English (Grade 4-5 words). Pair ONE clear analytical reason WHY the fighting, sea strikes, or border closures persist with ONE warm human story of ordinary families, farmers, mothers, or traders living through it. NEVER open with dry news leads ("According to reports...", "Today...", "Breaking news...") or cliché self-labels ("Sitting in Pakistan", "From Pakistan"). Never use stiff jargon like infrastructure, hostilities, humanitarian catastrophe, or deteriorating. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy hook connecting the war update to real human life (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short simple sentences sharing verified conflict-monitoring numbers, WHY the clash continues, and what ordinary families face daily (around 50-70 words).\n\\n\\nClosing Line: One short, thoughtful question inviting human reflection.\nTotal length MUST be strictly between 400 and 560 characters (never exceed 600). Zero hashtags, zero emojis, no labels. Return ONLY valid JSON.';
+
+export const INDIAN_POLITICS_SYSTEM_PROMPT = `${IMPORTED_INDIAN_POLITICS_SYSTEM_PROMPT}\n\nOUTPUT REQUIREMENT:\n- Every standard X post MUST fit strictly within 280 weighted characters INCLUDING credible source URL (each URL counts as 23 chars on X) and 1-2 relevant trending hashtags.\n- Avoid unnecessary emojis (zero emojis).\n- Return ONLY valid JSON.`;
 
 /* =========================================================
    TEXT FORMATTING AND VALIDATION
@@ -256,6 +267,186 @@ function validateAIResponse(res, chosenTopic, chosenCategory = 'TRENDING', chose
     importantStatistics: meta.importantStatistics,
     keywords: meta.keywords,
     normalizedText: meta.normalizedText,
+    english: entry
+  };
+}
+
+/**
+ * Formats an INDIAN_POLITICS post strictly for X standard length (<= 280 weighted chars):
+ * - Strips synthetic labels and emojis (no unnecessary emojis)
+ * - Preserves credible HTTPS source URL and 1-2 trending hashtags
+ * - Condenses prose cleanly if needed so weighted length (23 chars per URL) stays <= 280
+ */
+export function formatPoliticalEntry(rawText = '', fallbackSourceUrl = '', fallbackHashtags = '#IndianPolitics') {
+  let clean = String(rawText || '')
+    .replace(/\p{Extended_Pictographic}/gu, '')
+    .replace(/^[ \t]*(?:Hook|Line 1|Paragraph 1|Part 1|Opening hook|Intro|Tweet|Post|Source|Link|Body|Conclusion)\s*:\s*/gim, '')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  const urlMatches = clean.match(/https?:\/\/[^\s<>"{}|\\^`[\]]+/gi) || [];
+  let sourceUrl = '';
+  for (const candidateUrl of urlMatches) {
+    const cleaned = cleanSourceUrl(candidateUrl);
+    if (cleaned) {
+      sourceUrl = cleaned;
+      break;
+    }
+  }
+  if (!sourceUrl && fallbackSourceUrl) {
+    sourceUrl = cleanSourceUrl(fallbackSourceUrl);
+  }
+
+  // Extract up to 2 unique hashtags
+  const rawTags = clean.match(/#[\p{L}\p{N}_]+/gu) || [];
+  const tagSet = new Set();
+  for (const tag of rawTags) {
+    tagSet.add(tag);
+    if (tagSet.size >= 2) break;
+  }
+  if (tagSet.size === 0 && fallbackHashtags) {
+    for (const tag of String(fallbackHashtags).match(/#[\p{L}\p{N}_]+/gu) || []) {
+      tagSet.add(tag);
+      if (tagSet.size >= 2) break;
+    }
+  }
+  const tagsList = Array.from(tagSet);
+
+  // Strip all URLs and hashtags from body text so we can assemble cleanly inside <= 280 limit
+  let body = clean
+    .replace(/https?:\/\/[^\s<>"{}|\\^`[\]]+/gi, ' ')
+    .replace(/#[\p{L}\p{N}_]+/gu, ' ')
+    .replace(/\s+\n/g, '\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\s+([.,!?;:])/g, '$1')
+    .trim();
+
+  const buildCandidatePost = (bText, tags, url) => {
+    const tailParts = [url, ...tags].filter(Boolean);
+    const tail = tailParts.join(' ').trim();
+    return tail ? `${bText} ${tail}`.trim() : bText;
+  };
+
+  let hashtagStr = tagsList.join(' ');
+  let assembled = buildCandidatePost(body, tagsList, sourceUrl);
+  let count = calculateXCharacterCount(assembled, { maxChars: 280 });
+
+  // First try keeping 1 hashtag if 2 hashtags push past 280
+  if (count.isOverLimit && tagsList.length > 1) {
+    const singleTag = [tagsList[0]];
+    const shorter = buildCandidatePost(body, singleTag, sourceUrl);
+    const shorterCount = calculateXCharacterCount(shorter, { maxChars: 280 });
+    if (!shorterCount.isOverLimit || shorterCount.weightedCount < count.weightedCount) {
+      hashtagStr = singleTag[0];
+      assembled = shorter;
+      count = shorterCount;
+    }
+  }
+
+  // Next, condense body at sentence or word boundary if still > 280 weighted chars
+  if (count.isOverLimit) {
+    const activeTags = hashtagStr ? hashtagStr.split(/\s+/).filter(Boolean) : [];
+    const sentences = splitSentences(body);
+    if (sentences.length > 1) {
+      while (sentences.length > 1) {
+        const dropped = sentences.slice(0, -1).join(' ').trim();
+        const trial = buildCandidatePost(dropped, activeTags, sourceUrl);
+        const trialCount = calculateXCharacterCount(trial, { maxChars: 280 });
+        if (!trialCount.isOverLimit) {
+          body = dropped;
+          assembled = trial;
+          count = trialCount;
+          break;
+        }
+        sentences.pop();
+      }
+    }
+
+    if (count.isOverLimit) {
+      const words = body.split(/\s+/).filter(Boolean);
+      while (words.length > 8) {
+        words.pop();
+        const candidateBody = `${words.join(' ').replace(/[,:;—-]+$/, '')}.`;
+        const trial = buildCandidatePost(candidateBody, activeTags, sourceUrl);
+        const trialCount = calculateXCharacterCount(trial, { maxChars: 280 });
+        if (!trialCount.isOverLimit) {
+          body = candidateBody;
+          assembled = trial;
+          count = trialCount;
+          break;
+        }
+      }
+    }
+  }
+
+  return {
+    text: assembled,
+    hashtags: hashtagStr,
+    sourceUrl,
+    fullPost: assembled,
+    charCount: count.charCount,
+    weightedCount: count.weightedCount,
+    maxChars: 280,
+    isStandard280: true,
+    isOverLimit: count.isOverLimit,
+    isValidLength: count.charCount >= 60 && !count.isOverLimit
+  };
+}
+
+function validatePoliticalResponse(res, chosenTopic, chosenCategory = 'POLITICS_MODI_GOVT', chosenSubtopic = '', verifiedStory = null) {
+  if (!res || typeof res !== 'object') {
+    throw new Error('Invalid AI political response object');
+  }
+  const rawText = typeof res.text === 'string' ? res.text.trim() : '';
+  if (!rawText || rawText.length < 40) {
+    throw new Error('AI returned empty or overly short political post');
+  }
+
+  const fallbackUrl = verifiedStory?.primarySourceUrl || '';
+  const fallbackTags = verifiedStory?.hashtags || '#IndianPolitics';
+  const entry = formatPoliticalEntry(rawText, fallbackUrl, fallbackTags);
+
+  const audit = auditPoliticalDraft(entry.fullPost, {
+    expectedSourceUrl: entry.sourceUrl || fallbackUrl
+  });
+  if (!audit.compliant) {
+    throw new Error(`Political post compliance check failed: ${audit.reasons.join(', ')}`);
+  }
+
+  const topic = typeof res.topic === 'string' && res.topic.trim() ? res.topic.trim() : chosenTopic;
+  const subtopic = typeof res.subtopic === 'string' && res.subtopic.trim() ? res.subtopic.trim() : (chosenSubtopic || topic);
+  const category = typeof res.category === 'string' && res.category.trim() ? res.category.trim() : (chosenCategory || 'INDIAN_POLITICS');
+
+  const meta = extractPostMetadata({
+    topic,
+    subtopic,
+    genreId: category,
+    category,
+    text: entry.fullPost,
+    mainSubject: res.mainSubject,
+    specificEventOrIssue: res.specificEventOrIssue,
+    centralArgument: res.centralArgument,
+    analyticalAngle: res.analyticalAngle,
+    importantStatistics: res.importantStatistics,
+    keywords: res.keywords
+  });
+
+  return {
+    topic,
+    subtopic: meta.subtopic,
+    category: meta.genreId,
+    genreId: meta.genreId,
+    mainSubject: meta.mainSubject,
+    specificEventOrIssue: meta.specificEventOrIssue,
+    centralArgument: meta.centralArgument,
+    analyticalAngle: meta.analyticalAngle,
+    importantStatistics: meta.importantStatistics,
+    keywords: meta.keywords,
+    normalizedText: meta.normalizedText,
+    primarySourceUrl: entry.sourceUrl,
+    verifiedSources: verifiedStory?.verifiedSources || [],
+    credibleSourceCount: verifiedStory?.credibleSourceCount || 2,
     english: entry
   };
 }
@@ -451,6 +642,49 @@ Return ONLY valid JSON in this exact format:
   "subtopic": "Specific conflict zone update and human impact",
   "category": "GLOBAL_WARS",
   "text": "Hook line\\n\\nBody paragraph with real update, data and human story\\n\\nClosing question"
+}`;
+}
+
+export function createIndianPoliticsPostPrompt(
+  trendTopic,
+  trendContext = '',
+  avoidList = [],
+  researchBrief = '',
+  hashtagsHint = '#IndianPolitics',
+  beatCategory = 'POLITICS_MODI_GOVT'
+) {
+  const avoidStr = avoidList.length > 0 ? avoidList.slice(0, 20).join('\n• ') : 'None';
+
+  return `${INDIAN_POLITICS_RULES}
+
+# X_BOT — INDIAN POLITICAL NEWS ENGINE (MULTI-SOURCE VERIFIED)
+
+STORY / TOPIC: "${trendTopic}"
+BEAT CATEGORY: ${beatCategory}
+${trendContext ? `CONTEXT: ${trendContext}` : ''}
+
+MULTI-SOURCE RESEARCH BRIEF (STRICTLY GROUND EVERY CLAIM IN THESE VERIFIED FACTS):
+${researchBrief || '- Verify via multiple credible outlets before writing.'}
+
+POST CREATION INSTRUCTIONS:
+1. Write ONE engaging, natural, human-like standard X post with a compelling opening line (no misleading clickbait).
+2. Clearly distinguish confirmed facts from allegations or disputed claims.
+3. Include the response/stance of the politician or political party involved and apply equal scrutiny regardless of party.
+4. Highlight any inconsistency between political promises/statements and documented actions where supported by the verified record.
+5. Ask a thoughtful accountability question where natural.
+6. STRICT LENGTH RULE: Total weighted post length MUST stay within 280 characters on X, INCLUDING the credible source URL (URL = 23 weighted chars on X) and 1-2 trending hashtags (e.g. ${hashtagsHint}). Aim for ~175-225 prose characters + source URL + 1-2 hashtags so the whole post stays under 280 weighted chars.
+7. Include the credible source link verbatim inside "text".
+8. ZERO unnecessary emojis. ZERO personal attacks. NEVER fabricate news, numbers, or quotes.
+
+PREVIOUSLY COVERED TOPICS TO AVOID (DO NOT DUPLICATE):
+• ${avoidStr}
+
+Return ONLY valid JSON:
+{
+  "topic": "Concise verified political headline",
+  "subtopic": "Core policy, response, or accountability tension",
+  "category": "${beatCategory}",
+  "text": "Concise non-partisan political post <= 280 weighted X chars including https://source-link and #Hashtag"
 }`;
 }
 
@@ -1586,6 +1820,203 @@ function generateGlobalWarsFallback(category = 'GLOBAL_WARS', subtopic = '', exc
   return formatCandidate(nonExcluded, preferredTrend?.category || nonExcluded.category || 'GLOBAL_WARS');
 }
 
+/* =========================================================
+   INDIAN POLITICS MULTI-SOURCE VERIFIED BANK (280-CHAR X STANDARD)
+========================================================= */
+
+const POLITICAL_URDU_TRANSLATIONS = {
+  pol_modi_govt_jobs_budget: {
+    romanUrdu: 'Markazi internship scheme mein baray rozgar hadaf rakhay gaye magar Phase 1 mein shirkat kam rahi. Wazeeron ne marhalawar tausee kaha, jabke opposition ne khali sarkari asamiyon par sawal uthaye. https://www.thehindu.com/news/national/ #IndianPolitics',
+    plainUrdu: 'مرکزی انٹرنشپ اسکیم میں بڑے روزگار اہداف رکھے گئے مگر پہلے مرحلے میں شرکت کم رہی۔ وزرا نے مرحلہ وار توسیع کہا جبکہ اپوزیشن نے خالی سرکاری اسامیوں پر سوال اٹھائے۔ https://www.thehindu.com/news/national/ #IndianPolitics'
+  },
+  pol_bjp_welfare_promise_check: {
+    romanUrdu: 'BJP mukhalif muftiyoon par tanqeed karti rahi magar riyasati budgets mein naqd schemes par kharch barha hai. Party ne GST aamdani ka hawala diya; auditors ne ahtiyat kaha. Kya maali usool sab par lagu honge? https://indianexpress.com/section/political-pulse/ #BJP',
+    plainUrdu: 'بی جے پی مخالف فلاحی اعلانات پر تنقید کرتی رہی مگر ریاستی بجٹ میں نقد اسکیموں کا خرچ بڑھا ہے۔ پارٹی نے جی ایس ٹی آمدنی کا حوالہ دیا، ماہرین نے احتیاط کا کہا۔ https://indianexpress.com/section/political-pulse/ #BJP'
+  },
+  pol_congress_rahul_caste_promise: {
+    romanUrdu: 'Rahul Gandhi qaumi caste census ka mutalba kar rahe hain jabke Congress ki apni Karnataka riyasat mein report par ikhtilaf raha. Congress ne tasdeeq kaha, BJP ne siyasi shor kaha. https://www.deccanherald.com/india #Congress',
+    plainUrdu: 'راہل گاندھی قومی ذات پات مردم شماری کا مطالبہ کر رہے ہیں جبکہ کانگریس کی اپنی کرناٹک حکومت میں رپورٹ پر اختلاف رہا۔ کانگریس نے جانچ کہا، بی جے پی نے سیاسی نعرہ کہا۔ https://www.deccanherald.com/india #Congress'
+  },
+  pol_aap_opposition_governance: {
+    romanUrdu: 'Delhi shikast ke baad AAP Punjab mein muft bijli gina rahi hai jabke auditors qarz barhnay par fikarmand hain. AAP pichli hukumat ko zimmedar kehti hai; BJP aur Congress ne hisab manga. https://www.hindustantimes.com/india-news/ #AAP',
+    plainUrdu: 'دہلی شکست کے بعد عام آدمی پارٹی پنجاب میں مفت بجلی گنا رہی ہے جبکہ آڈٹ میں قرض بڑھنے کی نشاندہی ہوئی۔ آپ نے پرانا قرض وجہ بتائی؛ بی جے پی اور کانگریس نے جواب مانگا۔ https://www.hindustantimes.com/india-news/ #AAP'
+  },
+  pol_scandals_probes_agency_scrutiny: {
+    romanUrdu: 'Parliament aadad ke mutabiq ED muqadmat barhay magar saza ki sharah kam rahi. Opposition ne intiqami karwai ka ilzam lagaya; BJP ne adalti nigrani mein zabti ka zikr kiya. https://www.livelaw.in/ #IndianPolitics',
+    plainUrdu: 'پارلیمانی اعداد و شمار کے مطابق ای ڈی مقدمات بڑھے مگر حتمی سزا کی شرح کم رہی۔ اپوزیشن نے انتخابی کارروائی کا الزام لگایا؛ بی جے پی نے عدالتی نگرانی کا حوالہ دیا۔ https://www.livelaw.in/ #IndianPolitics'
+  },
+  pol_parliament_legislation_scrutiny: {
+    romanUrdu: 'PRS record ke mutabiq kam baray qanoon committee ko bhejay gaye aur walkouts barhay. Opposition ne jaldbazi ka ilzam lagaya; hukumat ne karwai rokne ko zimmedar kaha. Nuksan kis ka hai? https://prsindia.org/parliamenttrack #Parliament',
+    plainUrdu: 'پی آر ایس ریکارڈ کے مطابق کم بل پارلیمانی کمیٹیوں کو بھیجے گئے اور ہنگامے بڑھے۔ اپوزیشن نے جلدبازی کا الزام لگایا؛ حکومت نے ایوان میں تعطل کو ذمہ دار ٹھہرایا۔ https://prsindia.org/parliamenttrack #Parliament'
+  },
+  pol_elections_eci_voter_rolls: {
+    romanUrdu: 'Voter fehriston par nazar-e-sani ke khilaf adalti darkhwasten aayeen. Opposition ne ghalat ikhraj ka ilzam lagaya; ECI ne qanooni notice aur party agents ki tasdeeq ka hawala diya. https://www.eci.gov.in/ #IndianElections',
+    plainUrdu: 'ووٹر فہرستوں پر نظرِ ثانی کے خلاف عدالتی درخواستیں دائر ہوئیں۔ اپوزیشن نے یکطرفہ اخراج کا الزام لگایا؛ الیکشن کمیشن نے قانونی نوٹس اور بوتھ ایجنٹس کی تصدیق کا کہا۔ https://www.eci.gov.in/ #IndianElections'
+  },
+  pol_rights_minorities_bail_demolitions: {
+    romanUrdu: 'Supreme Court ne bina qanooni notice ghar giranay par sakht pabandi lagayi. Huqooq tanzeemon ne aqliyaton ko nishana bananay ka ilzam lagaya; riyasaton ne qanoon kaha. Kya ahalikar amal karenge? https://www.bbc.com/news/world/asia/india #RuleOfLaw',
+    plainUrdu: 'سپریم کورٹ نے بغیر قانونی نوٹس گھروں کی مسماری پر پابندی لگا دی۔ انسانی حقوق گروپوں نے اقلیتوں کو نشانہ بنانے کا الزام لگایا؛ ریاستوں نے بلدیاتی قانون کہا۔ https://www.bbc.com/news/world/asia/india #RuleOfLaw'
+  },
+  pol_foreign_policy_india_pakistan: {
+    romanUrdu: 'India-Pakistan safarati taluqat jammay huay hain aur New Delhi ne muzakrat ko sarhadi security se joray rakha hai. Mahireen dabao aur ilaqai tijarat ke nuqsanat par behas kar rahe hain. https://www.reuters.com/world/india/ #ForeignPolicy',
+    plainUrdu: 'بھارت پاکستان سفارتی روابط جمود کا شکار ہیں اور نئی دہلی نے مذاکرات کو سرحدی سیکیورٹی سے مشروط رکھا ہے۔ ماہرین علاقائی تجارت و استحکام کے اثرات پر بحث کر رہے ہیں۔ https://www.reuters.com/world/india/ #ForeignPolicy'
+  },
+  pol_public_reaction_tax_inflation: {
+    romanUrdu: 'Income tax mein chhoot par tankhwah-dar khush huay magar rozmarra GST par behas barh gayi. Wizarat ne mehangai mein kami kaha; opposition ne asan GST maanga. Kya yeh tawazun durust hai? https://www.livemint.com/politics #IndianPolitics',
+    plainUrdu: 'انکم ٹیکس رعایت پر تنخواہ دار طبقے نے اطمینان دکھایا مگر روزمرہ اشیا پر جی ایس ٹی پر بحث تیز ہے۔ وزارت نے مہنگائی میں کمی کہا؛ اپوزیشن نے سادہ جی ایس ٹی مانگا۔ https://www.livemint.com/politics #IndianPolitics'
+  }
+};
+
+export const INDIAN_POLITICS_BANK = VERIFIED_POLITICAL_BASELINE_STORIES.map((story) => ({
+  storyId: story.storyId,
+  topic: story.title,
+  subtopic: story.summary,
+  category: story.beatCategory,
+  genreId: story.beatCategory,
+  mainSubject: story.title,
+  specificEventOrIssue: story.confirmedFacts,
+  centralArgument: story.promiseVsRecord,
+  analyticalAngle: story.partyResponse,
+  importantStatistics: [`${story.credibleSourceCount} credible sources`],
+  keywords: story.keywords || [],
+  primarySourceUrl: story.primarySourceUrl,
+  verifiedSources: story.verifiedSources,
+  credibleSourceCount: story.credibleSourceCount,
+  hashtags: story.hashtags,
+  english: { text: story.samplePost },
+  romanUrdu: POLITICAL_URDU_TRANSLATIONS[story.storyId]?.romanUrdu
+    ? { text: POLITICAL_URDU_TRANSLATIONS[story.storyId].romanUrdu }
+    : null,
+  plainUrdu: POLITICAL_URDU_TRANSLATIONS[story.storyId]?.plainUrdu
+    ? { text: POLITICAL_URDU_TRANSLATIONS[story.storyId].plainUrdu }
+    : null
+}));
+
+function generateIndianPoliticsFallback(category = 'POLITICS_MODI_GOVT', subtopic = '', excludedTopic = '', avoidList = [], preferredTrend = null) {
+  const cleanExcluded = String(excludedTopic || '').toLowerCase().trim();
+  const avoidCombined = avoidList.map(a => String(a).toLowerCase());
+
+  const formatCandidate = (item, assignedCat) => {
+    const englishEntry = formatPoliticalEntry(item.english.text, item.primarySourceUrl, item.hashtags);
+    return {
+      topic: item.topic,
+      subtopic: item.subtopic || subtopic || item.topic,
+      category: assignedCat || item.category || 'POLITICS_MODI_GOVT',
+      genreId: assignedCat || item.genreId || 'POLITICS_MODI_GOVT',
+      mainSubject: item.mainSubject,
+      specificEventOrIssue: item.specificEventOrIssue,
+      centralArgument: item.centralArgument,
+      analyticalAngle: item.analyticalAngle,
+      importantStatistics: item.importantStatistics,
+      keywords: item.keywords,
+      primarySourceUrl: item.primarySourceUrl,
+      verifiedSources: item.verifiedSources,
+      credibleSourceCount: item.credibleSourceCount,
+      english: englishEntry,
+      romanUrdu: item.romanUrdu ? formatPoliticalEntry(item.romanUrdu.text, item.primarySourceUrl, item.hashtags) : null,
+      plainUrdu: item.plainUrdu ? formatPoliticalEntry(item.plainUrdu.text, item.primarySourceUrl, item.hashtags) : null
+    };
+  };
+
+  const isCandidateEligible = (item) => {
+    const isExcluded = cleanExcluded && (
+      item.topic.toLowerCase().trim() === cleanExcluded ||
+      (item.subtopic && item.subtopic.toLowerCase().trim() === cleanExcluded)
+    );
+    if (isExcluded) return false;
+    if (avoidCombined.some(a => a.includes(item.topic.toLowerCase()) || (item.subtopic && a.includes(item.subtopic.toLowerCase())))) {
+      return false;
+    }
+    if (historyStore.hasSeenTopic(item.topic)) return false;
+
+    const itemHash = computeNormalizedHash(item.english.text).toLowerCase();
+    if (historyStore.inFlightLocks && historyStore.inFlightLocks.has(itemHash)) {
+      return false;
+    }
+
+    const audit = auditPoliticalDraft(item.english.text, { expectedSourceUrl: item.primarySourceUrl });
+    if (!audit.compliant) return false;
+
+    const dupCheck = historyStore.isDuplicateOrSimilar(item.english.text, item.topic, item);
+    if (dupCheck.isDuplicate) return false;
+    return true;
+  };
+
+  const bankLen = INDIAN_POLITICS_BANK.length;
+  const startIdx = historyStore.posts.length === 0 ? 0 : (historyStore.posts.length % bankLen);
+  const rotatedBank = [
+    ...INDIAN_POLITICS_BANK.slice(startIdx),
+    ...INDIAN_POLITICS_BANK.slice(0, startIdx)
+  ];
+
+  // If caller picked a verified live RSS story with URL, synthesize a compliant 280-char fallback post referencing its verified multi-source brief
+  if (
+    preferredTrend &&
+    preferredTrend.isVerified &&
+    preferredTrend.primarySourceUrl &&
+    preferredTrend.credibleSourceCount >= 2 &&
+    !preferredTrend.storyId?.startsWith('pol_')
+  ) {
+    const beatTag = '#IndianPolitics';
+    const rawTitle = String(preferredTrend.topic || '').replace(/[.!?]+$/, '').trim();
+    const shortHeadline = rawTitle.length > 130 ? `${rawTitle.slice(0, 127)}...` : rawTitle;
+    const sourcesCount = preferredTrend.credibleSourceCount || 2;
+    const candidateCopy = `${shortHeadline}. Confirmed across ${sourcesCount} credible news outlets with differing party claims under review. What accountability comes next? ${preferredTrend.primarySourceUrl} ${beatTag}`;
+    const entry = formatPoliticalEntry(candidateCopy, preferredTrend.primarySourceUrl, beatTag);
+    const audit = auditPoliticalDraft(entry.fullPost, { expectedSourceUrl: preferredTrend.primarySourceUrl });
+    if (audit.compliant) {
+      return {
+        topic: preferredTrend.topic,
+        subtopic: preferredTrend.context || preferredTrend.topic,
+        category: preferredTrend.category || category,
+        genreId: preferredTrend.category || category,
+        mainSubject: preferredTrend.topic,
+        specificEventOrIssue: preferredTrend.confirmedFacts || '',
+        centralArgument: preferredTrend.allegations || '',
+        analyticalAngle: preferredTrend.partyResponse || '',
+        importantStatistics: [`${sourcesCount} credible sources`],
+        keywords: [],
+        primarySourceUrl: preferredTrend.primarySourceUrl,
+        verifiedSources: preferredTrend.verifiedSources || [],
+        credibleSourceCount: sourcesCount,
+        english: entry,
+        romanUrdu: null,
+        plainUrdu: null
+      };
+    }
+  }
+
+  const targetBeat = preferredTrend?.beatCategory || (String(preferredTrend?.category || '').startsWith('POLITICS_') ? preferredTrend.category : '');
+  if (targetBeat) {
+    const beatMatch = rotatedBank.find(item => item.category === targetBeat && isCandidateEligible(item));
+    if (beatMatch) {
+      return formatCandidate(beatMatch, preferredTrend?.category || beatMatch.category);
+    }
+  }
+
+  if (preferredTrend?.storyId) {
+    const storyMatch = rotatedBank.find(item => item.storyId === preferredTrend.storyId && isCandidateEligible(item));
+    if (storyMatch) {
+      return formatCandidate(storyMatch, preferredTrend?.category || storyMatch.category);
+    }
+  }
+
+  for (const item of rotatedBank) {
+    if (isCandidateEligible(item)) {
+      return formatCandidate(item, preferredTrend?.category || item.category || category);
+    }
+  }
+
+  const nonExcluded = rotatedBank.find(item => {
+    const isExcl = cleanExcluded && item.topic.toLowerCase().trim() === cleanExcluded;
+    const h = computeNormalizedHash(item.english.text).toLowerCase();
+    const isLocked = historyStore.inFlightLocks && historyStore.inFlightLocks.has(h);
+    return !isExcl && !isLocked;
+  }) || rotatedBank[0];
+
+  return formatCandidate(nonExcluded, preferredTrend?.category || nonExcluded.category || 'POLITICS_MODI_GOVT');
+}
+
 const AI_TREND_BANK = [
   {
     subtopic: 'Why 95% AI agent accuracy collapses to 36% over a 20-step workflow',
@@ -1768,6 +2199,7 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
   const groqKey = process.env.GROQ_API_KEY;
 
   const activeFocusMode = botSettings.normalizeFocusMode(options?.focusMode) || botSettings.getFocusMode();
+  const isIndianPoliticsModeDefault = activeFocusMode === FOCUS_MODES.INDIAN_POLITICS;
   const isUsChinaModeDefault = activeFocusMode === FOCUS_MODES.US_CHINA_WAR;
   const isGlobalWarsModeDefault = activeFocusMode === FOCUS_MODES.GLOBAL_WARS;
 
@@ -1810,7 +2242,9 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
 
   const chosenCategory = isUserForcedTopic
     ? 'CUSTOM_TOPIC'
-    : (isGlobalWarsModeDefault ? 'GLOBAL_WARS' : (isUsChinaModeDefault ? 'US_CHINA_WAR' : 'TRENDING'));
+    : (isIndianPoliticsModeDefault
+        ? 'INDIAN_POLITICS'
+        : (isGlobalWarsModeDefault ? 'GLOBAL_WARS' : (isUsChinaModeDefault ? 'US_CHINA_WAR' : 'TRENDING')));
 
   // Fetch India live facts lazily (only when an India-focused topic is active)
   let cachedLiveSnapshot = null;
@@ -1854,6 +2288,20 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
     }
   };
 
+  // Fetch verified Indian politics multi-source snapshot lazily (only when INDIAN_POLITICS mode is active)
+  let cachedPoliticsSnapshot = null;
+  const getPoliticsResearchOnce = async (topicStr, selectedTrend = null) => {
+    try {
+      if (!cachedPoliticsSnapshot) {
+        cachedPoliticsSnapshot = await getLivePoliticalSnapshot();
+      }
+      return formatPoliticalResearchBrief(topicStr, cachedPoliticsSnapshot, selectedTrend);
+    } catch (e) {
+      console.warn(`[Pipeline] Political snapshot fallback: ${e.message}`);
+      return formatPoliticalResearchBrief(topicStr, null, selectedTrend);
+    }
+  };
+
   // Pre-fetch custom trend signals once when user forced a specific topic
   let forcedTrendItems = [];
   let forcedTrendsBrief = '';
@@ -1889,8 +2337,10 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
     if (!isForcedCustom) {
       if (attempt === 1 && options?.selectedTrend && options.selectedTrend.topic) {
         const candidateTrend = options.selectedTrend;
+        // Publishing Strategy: Skip any explicitly unverified story in Indian Politics mode
+        const isUnverifiedPolitical = isIndianPoliticsModeDefault && candidateTrend.isVerified === false;
         const candidateSeedKey = `seed:${normalizeText(candidateTrend.topic)}`;
-        if (historyStore.acquireLock(candidateSeedKey)) {
+        if (!isUnverifiedPolitical && historyStore.acquireLock(candidateSeedKey)) {
           pickedTrend = candidateTrend;
           seedLockKey = candidateSeedKey;
           chosenTopic = candidateTrend.topic;
@@ -1904,6 +2354,10 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
             attempt > 2 && pickTry === 0,
             { avoidTopics: sessionAvoidTopics, attempt: attempt + pickTry, focusMode: activeFocusMode }
           );
+          if (isIndianPoliticsModeDefault && candidateTrend.isVerified === false) {
+            sessionAvoidTopics.push(candidateTrend.topic);
+            continue;
+          }
           const candidateSeedKey = `seed:${normalizeText(candidateTrend.topic)}`;
           if (historyStore.acquireLock(candidateSeedKey)) {
             pickedTrend = candidateTrend;
@@ -1917,21 +2371,25 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
         } catch (e) {
           console.warn(`[Pipeline] Topic fetch failed: ${e.message}. Using fallback.`);
           chosenTopic = customTopic.trim() || (
-            isGlobalWarsModeDefault
-              ? 'Sudan Army and RSF fighting turned the nation farm belt into empty hunger camps'
-              : (isUsChinaModeDefault
-                  ? 'One tiny island makes over 90% of advanced chips inside US jets and AI tools'
-                  : 'Young Indians finish college and still cannot find steady jobs')
+            isIndianPoliticsModeDefault
+              ? 'PM Modi internship scheme rollout vs actual youth uptake and industry demand'
+              : (isGlobalWarsModeDefault
+                  ? 'Sudan Army and RSF fighting turned the nation farm belt into empty hunger camps'
+                  : (isUsChinaModeDefault
+                      ? 'One tiny island makes over 90% of advanced chips inside US jets and AI tools'
+                      : 'Young Indians finish college and still cannot find steady jobs'))
           );
           break;
         }
       }
       if (!pickedTrend && !chosenTopic) {
-        chosenTopic = isGlobalWarsModeDefault
-          ? 'Sudan Army and RSF fighting turned the nation farm belt into empty hunger camps'
-          : (isUsChinaModeDefault
-              ? 'One tiny island makes over 90% of advanced chips inside US jets and AI tools'
-              : 'Global tech and economic shifts reshaping everyday work');
+        chosenTopic = isIndianPoliticsModeDefault
+          ? 'PM Modi internship scheme rollout vs actual youth uptake and industry demand'
+          : (isGlobalWarsModeDefault
+              ? 'Sudan Army and RSF fighting turned the nation farm belt into empty hunger camps'
+              : (isUsChinaModeDefault
+                  ? 'One tiny island makes over 90% of advanced chips inside US jets and AI tools'
+                  : 'Global tech and economic shifts reshaping everyday work'));
       }
     }
 
@@ -1939,31 +2397,38 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
     lastPickedTrend = pickedTrend;
 
     try {
-      const isGlobalWarsTrend = !isForcedCustom && (
+      const isIndianPoliticsTrend = !isForcedCustom && (
+        isIndianPoliticsModeDefault ||
+        pickedTrend?.isIndianPoliticsTopic === true ||
+        String(pickedTrend?.category || '').startsWith('POLITICS_')
+      );
+      const isGlobalWarsTrend = !isForcedCustom && !isIndianPoliticsTrend && (
         isGlobalWarsModeDefault ||
         pickedTrend?.isGlobalWarsTopic === true ||
         String(pickedTrend?.category || '').startsWith('WAR_') ||
         pickedTrend?.category === 'GLOBAL_WARS_DATA'
       );
-      const isUsChinaTrend = !isForcedCustom && !isGlobalWarsTrend && (
+      const isUsChinaTrend = !isForcedCustom && !isIndianPoliticsTrend && !isGlobalWarsTrend && (
         isUsChinaModeDefault ||
         pickedTrend?.isUsChinaWarTopic === true ||
         String(pickedTrend?.category || '').startsWith('US_CHINA_')
       );
       const isIndiaTrend = isForcedCustom
         ? !isForcedNeutralMode
-        : (!isUsChinaTrend && !isGlobalWarsTrend && Boolean(
+        : (!isIndianPoliticsTrend && !isUsChinaTrend && !isGlobalWarsTrend && Boolean(
             pickedTrend?.isIndiaTopic === true ||
             topicExplicitlyMentionsIndia(chosenTopic) ||
             String(pickedTrend?.source || '').includes('india')
           ));
-      const isNeutralMode = isForcedCustom ? isForcedNeutralMode : (!isIndiaTrend && !isUsChinaTrend && !isGlobalWarsTrend);
+      const isNeutralMode = isForcedCustom ? isForcedNeutralMode : (!isIndiaTrend && !isUsChinaTrend && !isGlobalWarsTrend && !isIndianPoliticsTrend);
 
       let liveFactsBrief = '';
       let customTrendItems = forcedTrendItems;
       let liveTrendsBrief = forcedTrendsBrief;
 
-      if (isGlobalWarsTrend && chosenTopic) {
+      if (isIndianPoliticsTrend && chosenTopic) {
+        liveFactsBrief = await getPoliticsResearchOnce(chosenTopic, pickedTrend);
+      } else if (isGlobalWarsTrend && chosenTopic) {
         liveFactsBrief = await getGlobalWarsFactsOnce(chosenTopic);
       } else if (isUsChinaTrend && chosenTopic) {
         liveFactsBrief = await getUsChinaFactsOnce(chosenTopic);
@@ -1985,6 +2450,17 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
         prompt = createCustomTopicPrompt(attemptTopic, avoidList, liveFactsBrief, liveTrendsBrief);
         activeSystemPrompt = isNeutralMode ? CUSTOM_TOPIC_SYSTEM_PROMPT : DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT;
         polishMode = isNeutralMode ? 'CUSTOM_NEUTRAL' : 'INDIA';
+      } else if (isIndianPoliticsTrend) {
+        prompt = createIndianPoliticsPostPrompt(
+          attemptTopic,
+          trendContext,
+          avoidList,
+          liveFactsBrief,
+          pickedTrend?.hashtags || '#IndianPolitics',
+          pickedTrend?.category || 'POLITICS_MODI_GOVT'
+        );
+        activeSystemPrompt = INDIAN_POLITICS_SYSTEM_PROMPT;
+        polishMode = 'INDIAN_POLITICS';
       } else if (isGlobalWarsTrend) {
         prompt = createGlobalWarsPostPrompt(attemptTopic, trendContext, avoidList, liveFactsBrief);
         activeSystemPrompt = GLOBAL_WARS_SYSTEM_PROMPT;
@@ -2008,7 +2484,7 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
         pickedTrend?.warCategory === 'WAR_PAKISTAN_AFGHANISTAN' ||
         /\b(pakistan|afghanistan|torkham|chaman)\b/i.test(chosenTopic)
       );
-      const disallowUnrelatedIndiaPakistan = isNeutralMode || isUsChinaTrend || (isGlobalWarsTrend && !isPakAfghanWarTopic);
+      const disallowUnrelatedIndiaPakistan = !isIndianPoliticsTrend && (isNeutralMode || isUsChinaTrend || (isGlobalWarsTrend && !isPakAfghanWarTopic));
       const disallowUnrelatedIndiaOnly = isGlobalWarsTrend && isPakAfghanWarTopic;
 
       const hasOffTopicCountryDrift = (text = '') =>
@@ -2021,54 +2497,112 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
       /* ---------------- TIER 1. CLOUDFLARE WORKERS AI (PRIMARY + 2-PASS POLISH/EXPAND) ---------------- */
       if (cfToken && cfAccountId && !candidate) {
         try {
-          const modeDesc = isGlobalWarsTrend
-            ? 'ongoing global war update'
-            : (isUsChinaTrend
-                ? 'US–China war trend'
-                : (isNeutralMode ? (isForcedCustom ? 'custom topic trends' : 'daily global trend') : 'India reality trend'));
+          const modeDesc = isIndianPoliticsTrend
+            ? 'verified Indian politics report'
+            : (isGlobalWarsTrend
+                ? 'ongoing global war update'
+                : (isUsChinaTrend
+                    ? 'US–China war trend'
+                    : (isNeutralMode ? (isForcedCustom ? 'custom topic trends' : 'daily global trend') : 'India reality trend')));
           console.log(`[Cloudflare AI] Generating post for ${modeDesc}: "${chosenTopic}"...`);
           const res = await callWithSimplify(callCloudflareAI, prompt, null, activeSystemPrompt);
-          let validated = validateAIResponse(res, chosenTopic, chosenCategory, '', 120);
 
-          const audit = auditDraftForSimplification(validated.english.text);
-          const offTopicCountryDrift = hasOffTopicCountryDrift(validated.english.text);
-          if (audit.needsPolish || validated.english.charCount < MIN_CHARACTERS || offTopicCountryDrift) {
-            console.log(`[Cloudflare AI] Pass 2 polish triggered (${[...audit.reasons, ...(offTopicCountryDrift ? ['off_topic_country_mention'] : [])].join(', ')})...`);
-            try {
-              const polished = await polishWithCloudflareAI(
-                validated,
-                isNeutralMode ? (liveTrendsBrief || liveFactsBrief) : liveFactsBrief,
-                polishMode
-              );
-              if (polished) {
-                validated = polished;
+          if (isIndianPoliticsTrend) {
+            const rawPolitical = typeof res?.text === 'string' ? res.text.trim() : '';
+            const expectedUrl = pickedTrend?.primarySourceUrl || '';
+            const rawAudit = auditPoliticalDraft(rawPolitical, {
+              expectedSourceUrl: expectedUrl
+            });
+            const provisionalEntry = formatPoliticalEntry(
+              rawPolitical,
+              expectedUrl,
+              pickedTrend?.hashtags || '#IndianPolitics'
+            );
+            const polAudit = auditPoliticalDraft(provisionalEntry.fullPost, {
+              expectedSourceUrl: expectedUrl || provisionalEntry.sourceUrl
+            });
+            let validated = null;
+            if (!rawAudit.compliant || !polAudit.compliant || provisionalEntry.isOverLimit) {
+              const triggerReasons = Array.from(new Set([...rawAudit.reasons, ...polAudit.reasons]));
+              console.log(`[Cloudflare AI] Political compliance pass 2 triggered (${triggerReasons.join(', ')})...`);
+              const draftWrapper = {
+                topic: chosenTopic,
+                subtopic: pickedTrend?.context || chosenTopic,
+                category: pickedTrend?.category || 'POLITICS_MODI_GOVT',
+                english: {
+                  ...provisionalEntry,
+                  fullPost: rawPolitical || provisionalEntry.fullPost,
+                  weightedCount: rawAudit.metrics?.weightedCount || provisionalEntry.weightedCount
+                },
+                verifiedStory: pickedTrend
+              };
+              try {
+                validated = await polishWithCloudflareAI(draftWrapper, liveFactsBrief, 'INDIAN_POLITICS');
+              } catch (polishErr) {
+                console.warn(`[Cloudflare AI] Political compliance polish fallback: ${polishErr.message}`);
+                validated = validatePoliticalResponse(
+                  { ...res, text: provisionalEntry.fullPost },
+                  chosenTopic,
+                  pickedTrend?.category || 'POLITICS_MODI_GOVT',
+                  pickedTrend?.context || '',
+                  pickedTrend
+                );
               }
-            } catch (polishErr) {
-              console.warn(`[Cloudflare AI] Pass 2 polish warning: ${polishErr.message}`);
+            } else {
+              validated = validatePoliticalResponse(
+                { ...res, text: provisionalEntry.fullPost },
+                chosenTopic,
+                pickedTrend?.category || 'POLITICS_MODI_GOVT',
+                pickedTrend?.context || '',
+                pickedTrend
+              );
             }
-          }
+            candidate = validated;
+            providerName = 'Cloudflare Workers AI (Indian Politics Multi-Source + Compliance)';
+            console.log(`[Cloudflare AI] ✓ Success! (${candidate.english.weightedCount}/280 X chars)`);
+          } else {
+            let validated = validateAIResponse(res, chosenTopic, chosenCategory, '', 120);
 
-          if (validated.english.charCount < MIN_CHARACTERS) {
-            throw new Error(`Cloudflare AI post still under ${MIN_CHARACTERS} chars (${validated.english.charCount} chars)`);
-          }
-          if (hasSelfAnnouncingLocationCliche(validated.english.text)) {
-            throw new Error(`Cloudflare AI post still contains banned self-announcing location cliché`);
-          }
-          if (hasOffTopicCountryDrift(validated.english.text)) {
-            throw new Error(`Cloudflare AI post mentioned unrelated India/Pakistan off-topic`);
-          }
+            const audit = auditDraftForSimplification(validated.english.text);
+            const offTopicCountryDrift = hasOffTopicCountryDrift(validated.english.text);
+            if (audit.needsPolish || validated.english.charCount < MIN_CHARACTERS || offTopicCountryDrift) {
+              console.log(`[Cloudflare AI] Pass 2 polish triggered (${[...audit.reasons, ...(offTopicCountryDrift ? ['off_topic_country_mention'] : [])].join(', ')})...`);
+              try {
+                const polished = await polishWithCloudflareAI(
+                  validated,
+                  isNeutralMode ? (liveTrendsBrief || liveFactsBrief) : liveFactsBrief,
+                  polishMode
+                );
+                if (polished) {
+                  validated = polished;
+                }
+              } catch (polishErr) {
+                console.warn(`[Cloudflare AI] Pass 2 polish warning: ${polishErr.message}`);
+              }
+            }
 
-          candidate = validated;
-          providerName = isGlobalWarsTrend
-            ? 'Cloudflare Workers AI (Global Wars Monitor + Human Story + Polish)'
-            : (isUsChinaTrend
-                ? 'Cloudflare Workers AI (US–China War Data + Polish)'
-                : (isForcedCustom && isNeutralMode
-                    ? 'Cloudflare Workers AI (Custom Topic + Polish)'
-                    : (isNeutralMode
-                        ? 'Cloudflare Workers AI (Daily Trend + Polish)'
-                        : 'Cloudflare Workers AI (Verified India Data + Polish)')));
-          console.log(`[Cloudflare AI] ✓ Success! (${candidate.english.charCount} chars)`);
+            if (validated.english.charCount < MIN_CHARACTERS) {
+              throw new Error(`Cloudflare AI post still under ${MIN_CHARACTERS} chars (${validated.english.charCount} chars)`);
+            }
+            if (hasSelfAnnouncingLocationCliche(validated.english.text)) {
+              throw new Error(`Cloudflare AI post still contains banned self-announcing location cliché`);
+            }
+            if (hasOffTopicCountryDrift(validated.english.text)) {
+              throw new Error(`Cloudflare AI post mentioned unrelated India/Pakistan off-topic`);
+            }
+
+            candidate = validated;
+            providerName = isGlobalWarsTrend
+              ? 'Cloudflare Workers AI (Global Wars Monitor + Human Story + Polish)'
+              : (isUsChinaTrend
+                  ? 'Cloudflare Workers AI (US–China War Data + Polish)'
+                  : (isForcedCustom && isNeutralMode
+                      ? 'Cloudflare Workers AI (Custom Topic + Polish)'
+                      : (isNeutralMode
+                          ? 'Cloudflare Workers AI (Daily Trend + Polish)'
+                          : 'Cloudflare Workers AI (Verified India Data + Polish)')));
+            console.log(`[Cloudflare AI] ✓ Success! (${candidate.english.charCount} chars)`);
+          }
         } catch (err) {
           console.warn(`[Cloudflare AI] ${err.message}. Trying next tier...`);
         }
@@ -2078,7 +2612,9 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
       if (geminiKey && !candidate) {
         try {
           const res = await callWithSimplify(callGemini, prompt, geminiKey);
-          const validated = validateAIResponse(res, chosenTopic, chosenCategory, '');
+          const validated = isIndianPoliticsTrend
+            ? validatePoliticalResponse(res, chosenTopic, pickedTrend?.category || 'POLITICS_MODI_GOVT', '', pickedTrend)
+            : validateAIResponse(res, chosenTopic, chosenCategory, '');
           if (hasOffTopicCountryDrift(validated.english.text)) {
             throw new Error('Gemini output drifted off-topic into unrelated India/Pakistan');
           }
@@ -2094,7 +2630,9 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
       if (xaiKey && !candidate) {
         try {
           const res = await callWithSimplify(callXai, prompt, 'grok-2-latest', activeSystemPrompt);
-          const validated = validateAIResponse(res, chosenTopic, chosenCategory, '');
+          const validated = isIndianPoliticsTrend
+            ? validatePoliticalResponse(res, chosenTopic, pickedTrend?.category || 'POLITICS_MODI_GOVT', '', pickedTrend)
+            : validateAIResponse(res, chosenTopic, chosenCategory, '');
           if (hasOffTopicCountryDrift(validated.english.text)) {
             throw new Error('xAI output drifted off-topic into unrelated India/Pakistan');
           }
@@ -2110,7 +2648,9 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
       if (groqKey && !candidate) {
         try {
           const res = await callWithSimplify(callGroq, prompt, groqKey, activeSystemPrompt);
-          const validated = validateAIResponse(res, chosenTopic, chosenCategory, '');
+          const validated = isIndianPoliticsTrend
+            ? validatePoliticalResponse(res, chosenTopic, pickedTrend?.category || 'POLITICS_MODI_GOVT', '', pickedTrend)
+            : validateAIResponse(res, chosenTopic, chosenCategory, '');
           if (hasOffTopicCountryDrift(validated.english.text)) {
             throw new Error('Groq output drifted off-topic into unrelated India/Pakistan');
           }
@@ -2122,22 +2662,26 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
         }
       }
 
-      /* ---------------- TIER 5. FALLBACK (CUSTOM / GLOBAL WARS / US-CHINA WAR / INDIA BANK) ---------------- */
+      /* ---------------- TIER 5. FALLBACK (CUSTOM / INDIAN POLITICS / GLOBAL WARS / US-CHINA WAR / INDIA BANK) ---------------- */
       if (!candidate) {
         const fallback = isForcedNeutralMode
           ? buildCustomTopicFallback(chosenTopic, attempt, customTrendItems)
-          : (isGlobalWarsModeDefault && !isForcedCustom
-              ? generateGlobalWarsFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)
-              : (isUsChinaModeDefault && !isForcedCustom
-                  ? generateUsChinaWarFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)
-                  : generateDynamicFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)));
+          : (isIndianPoliticsModeDefault && !isForcedCustom
+              ? generateIndianPoliticsFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)
+              : (isGlobalWarsModeDefault && !isForcedCustom
+                  ? generateGlobalWarsFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)
+                  : (isUsChinaModeDefault && !isForcedCustom
+                      ? generateUsChinaWarFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)
+                      : generateDynamicFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend))));
         if (fallback) {
           candidate = fallback;
           providerName = isForcedNeutralMode
             ? 'Custom Topic Fallback'
-            : (isGlobalWarsModeDefault && !isForcedCustom
-                ? 'Global Wars Conflict Monitor Bank'
-                : (isUsChinaModeDefault && !isForcedCustom ? 'US–China War Fallback Bank' : 'Engagement Fallback Bank'));
+            : (isIndianPoliticsModeDefault && !isForcedCustom
+                ? 'Indian Politics Verified Multi-Source Bank'
+                : (isGlobalWarsModeDefault && !isForcedCustom
+                    ? 'Global Wars Conflict Monitor Bank'
+                    : (isUsChinaModeDefault && !isForcedCustom ? 'US–China War Fallback Bank' : 'Engagement Fallback Bank')));
           console.log(`[Fallback Bank] Serving post for: "${candidate.topic}"`);
         }
       }
@@ -2253,20 +2797,24 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
   // If all retry attempts collided with history, guarantee a fresh post appropriate to the mode
   const guaranteedFallback = isForcedNeutralMode
     ? buildCustomTopicFallback(lastChosenTopic, MAX_ATTEMPTS + 1, forcedTrendItems)
-    : (isGlobalWarsModeDefault && !isForcedCustom
-        ? generateGlobalWarsFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)
-        : (isUsChinaModeDefault && !isForcedCustom
-            ? generateUsChinaWarFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)
-            : generateDynamicFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)));
+    : (isIndianPoliticsModeDefault && !isForcedCustom
+        ? generateIndianPoliticsFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)
+        : (isGlobalWarsModeDefault && !isForcedCustom
+            ? generateGlobalWarsFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)
+            : (isUsChinaModeDefault && !isForcedCustom
+                ? generateUsChinaWarFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)
+                : generateDynamicFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend))));
   if (guaranteedFallback) {
     console.log(`[Pipeline] Retries exhausted. Serving guaranteed fresh fallback: "${guaranteedFallback.topic}"`);
     return {
       ...guaranteedFallback,
       provider: isForcedNeutralMode
         ? 'Custom Topic Fallback'
-        : (isGlobalWarsModeDefault && !isForcedCustom
-            ? 'Global Wars Conflict Monitor Bank'
-            : (isUsChinaModeDefault && !isForcedCustom ? 'US–China War Fallback Bank' : 'Engagement Fallback Bank'))
+        : (isIndianPoliticsModeDefault && !isForcedCustom
+            ? 'Indian Politics Verified Multi-Source Bank'
+            : (isGlobalWarsModeDefault && !isForcedCustom
+                ? 'Global Wars Conflict Monitor Bank'
+                : (isUsChinaModeDefault && !isForcedCustom ? 'US–China War Fallback Bank' : 'Engagement Fallback Bank')))
     };
   }
 
@@ -2285,11 +2833,31 @@ export async function generateRomanUrduFromEnglish(englishPost, topic = '') {
   const xaiKey = process.env.GROK_API_KEY || process.env.XAI_API_KEY;
   const groqKey = process.env.GROQ_API_KEY;
 
-  const isIndiaFocused = INDIA_MENTION_REGEX.test(`${topic} ${englishPost?.text || ''}`);
-  const translationSystemPrompt = isIndiaFocused ? DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT : CUSTOM_TOPIC_SYSTEM_PROMPT;
+  const isPoliticalStandard280 = Boolean(englishPost?.isStandard280 || englishPost?.maxChars === 280 || englishPost?.sourceUrl);
+  const isIndiaFocused = !isPoliticalStandard280 && INDIA_MENTION_REGEX.test(`${topic} ${englishPost?.text || ''}`);
+  const translationSystemPrompt = isPoliticalStandard280
+    ? INDIAN_POLITICS_SYSTEM_PROMPT
+    : (isIndiaFocused ? DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT : CUSTOM_TOPIC_SYSTEM_PROMPT);
 
-  const prompt = isIndiaFocused
-    ? `Translate this post into natural, everyday Pakistani Roman Urdu, keeping the voice of a Pakistani talking about Indians and everyday life in India.
+  const prompt = isPoliticalStandard280
+    ? `Translate this verified Indian political X post into concise, accurate, non-partisan Roman Urdu while staying STRICTLY within 280 weighted X characters INCLUDING the exact source URL and hashtag.
+
+ENGLISH POST:
+"${englishPost.text}"
+
+RULES:
+- Keep confirmed facts clearly distinct from allegations.
+- Preserve responses from the politicians/parties involved.
+- Include this credible source URL verbatim: ${englishPost.sourceUrl || ''}
+- Include 1 relevant hashtag (e.g. ${englishPost.hashtags || '#IndianPolitics'}).
+- Total length MUST stay <= 280 weighted X characters (URL = 23 chars on X).
+- ZERO unnecessary emojis. NEVER fabricate quotes or facts.
+- Return ONLY valid JSON:
+{
+  "text": "Concise Roman Urdu post <= 280 weighted chars including source URL and hashtag"
+}`
+    : (isIndiaFocused
+        ? `Translate this post into natural, everyday Pakistani Roman Urdu, keeping the voice of a Pakistani talking about Indians and everyday life in India.
 
 ENGLISH POST:
 "${englishPost.text}"
@@ -2311,7 +2879,7 @@ RULES:
 {
   "text": "Line 1 hook\\n\\nBody paragraph\\n\\nConclusion line"
 }`
-    : `Translate this post accurately into natural, conversational Roman Urdu. Stay 100% on the topic of the English post and DO NOT bring in unrelated countries like India or Pakistan.
+        : `Translate this post accurately into natural, conversational Roman Urdu. Stay 100% on the topic of the English post and DO NOT bring in unrelated countries like India or Pakistan.
 
 ENGLISH POST:
 "${englishPost.text}"
@@ -2331,7 +2899,16 @@ RULES:
 - Return ONLY valid JSON:
 {
   "text": "Line 1 hook\\n\\nBody paragraph\\n\\nConclusion line"
-}`;
+}`);
+
+  const parseTranslationEntry = (rawText) => {
+    if (isPoliticalStandard280) {
+      const entry = formatPoliticalEntry(rawText, englishPost?.sourceUrl || '', englishPost?.hashtags || '#IndianPolitics');
+      return !entry.isOverLimit && entry.charCount >= 60 ? entry : null;
+    }
+    const entry = formatEntry(rawText);
+    return !entry.isOverLimit && entry.charCount >= MIN_CHARACTERS ? entry : null;
+  };
 
   let romanEntry = null;
 
@@ -2339,12 +2916,16 @@ RULES:
     try {
       let res = await callCloudflareAI(prompt, null, translationSystemPrompt);
       if (res && res.text) {
-        let entry = formatEntry(res.text);
-        if (!entry.isOverLimit && ((entry.charCount >= 120 && entry.charCount < MIN_CHARACTERS) || hasSelfAnnouncingLocationCliche(entry.text))) {
-          res = await callCloudflareAI(`${prompt}\n\nLENGTH FIX: Your last Roman Urdu draft was ${entry.charCount} characters or used a banned location opener. Ensure total length is strictly 420 to 580 characters (400+ required) and remove any cliché location opener like "Pakistan mein baith kar" or "Pakistan se".`, null, translationSystemPrompt);
-          if (res && res.text) entry = formatEntry(res.text);
+        if (isPoliticalStandard280) {
+          romanEntry = parseTranslationEntry(res.text);
+        } else {
+          let entry = formatEntry(res.text);
+          if (!entry.isOverLimit && ((entry.charCount >= 120 && entry.charCount < MIN_CHARACTERS) || hasSelfAnnouncingLocationCliche(entry.text))) {
+            res = await callCloudflareAI(`${prompt}\n\nLENGTH FIX: Your last Roman Urdu draft was ${entry.charCount} characters or used a banned location opener. Ensure total length is strictly 420 to 580 characters (400+ required) and remove any cliché location opener like "Pakistan mein baith kar" or "Pakistan se".`, null, translationSystemPrompt);
+            if (res && res.text) entry = formatEntry(res.text);
+          }
+          if (!entry.isOverLimit && entry.charCount >= MIN_CHARACTERS && !hasSelfAnnouncingLocationCliche(entry.text)) romanEntry = entry;
         }
-        if (!entry.isOverLimit && entry.charCount >= MIN_CHARACTERS && !hasSelfAnnouncingLocationCliche(entry.text)) romanEntry = entry;
       }
     } catch (error) {
       console.warn('[Roman Urdu Cloudflare AI]', error.message);
@@ -2355,8 +2936,7 @@ RULES:
     try {
       const res = await callGemini(prompt, geminiKey);
       if (res && res.text) {
-        const entry = formatEntry(res.text);
-        if (!entry.isOverLimit && entry.charCount >= MIN_CHARACTERS) romanEntry = entry;
+        romanEntry = parseTranslationEntry(res.text);
       }
     } catch (error) {
       console.warn('[Roman Urdu Gemini]', error.message);
@@ -2365,10 +2945,9 @@ RULES:
 
   if (xaiKey && !romanEntry) {
     try {
-      const res = await callXai(prompt, 'grok-2-latest');
+      const res = await callXai(prompt, 'grok-2-latest', translationSystemPrompt);
       if (res && res.text) {
-        const entry = formatEntry(res.text);
-        if (!entry.isOverLimit && entry.charCount >= MIN_CHARACTERS) romanEntry = entry;
+        romanEntry = parseTranslationEntry(res.text);
       }
     } catch (error) {
       console.warn('[Roman Urdu Grok]', error.message);
@@ -2377,10 +2956,9 @@ RULES:
 
   if (groqKey && !romanEntry) {
     try {
-      const res = await callGroq(prompt, groqKey);
+      const res = await callGroq(prompt, groqKey, translationSystemPrompt);
       if (res && res.text) {
-        const entry = formatEntry(res.text);
-        if (!entry.isOverLimit && entry.charCount >= MIN_CHARACTERS) romanEntry = entry;
+        romanEntry = parseTranslationEntry(res.text);
       }
     } catch (error) {
       console.warn('[Roman Urdu Groq]', error.message);
@@ -2388,11 +2966,13 @@ RULES:
   }
 
   if (!romanEntry) {
-    const found = [...FALLBACK_BANK, ...US_CHINA_WAR_BANK, ...GLOBAL_WARS_BANK].find(
+    const found = [...FALLBACK_BANK, ...US_CHINA_WAR_BANK, ...GLOBAL_WARS_BANK, ...INDIAN_POLITICS_BANK].find(
       item => item.topic === topic || (item.english && item.english.text === englishPost.text)
     );
     if (found && found.romanUrdu && found.romanUrdu.text) {
-      romanEntry = formatEntry(found.romanUrdu.text);
+      romanEntry = isPoliticalStandard280 || found.primarySourceUrl
+        ? formatPoliticalEntry(found.romanUrdu.text, found.primarySourceUrl || englishPost?.sourceUrl || '', found.hashtags || '#IndianPolitics')
+        : formatEntry(found.romanUrdu.text);
     } else {
       throw new Error(`Failed to generate Roman Urdu translation for "${topic || 'post'}": all AI providers failed and no matching bank entry found.`);
     }
@@ -2417,11 +2997,31 @@ export async function generatePlainUrduFromEnglish(englishPost, topic = '') {
   const xaiKey = process.env.GROK_API_KEY || process.env.XAI_API_KEY;
   const groqKey = process.env.GROQ_API_KEY;
 
-  const isIndiaFocused = INDIA_MENTION_REGEX.test(`${topic} ${englishPost?.text || ''}`);
-  const translationSystemPrompt = isIndiaFocused ? DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT : CUSTOM_TOPIC_SYSTEM_PROMPT;
+  const isPoliticalStandard280 = Boolean(englishPost?.isStandard280 || englishPost?.maxChars === 280 || englishPost?.sourceUrl);
+  const isIndiaFocused = !isPoliticalStandard280 && INDIA_MENTION_REGEX.test(`${topic} ${englishPost?.text || ''}`);
+  const translationSystemPrompt = isPoliticalStandard280
+    ? INDIAN_POLITICS_SYSTEM_PROMPT
+    : (isIndiaFocused ? DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT : CUSTOM_TOPIC_SYSTEM_PROMPT);
 
-  const prompt = isIndiaFocused
-    ? `Translate this post into very simple everyday Pakistani Urdu script (اردو), keeping the voice of a Pakistani talking about Indians and India's real issues.
+  const prompt = isPoliticalStandard280
+    ? `Translate this verified Indian political X post into concise, accurate, non-partisan Urdu script (اردو) while staying STRICTLY within 280 weighted X characters INCLUDING the exact source URL and hashtag.
+
+ENGLISH POST:
+"${englishPost.text}"
+
+RULES:
+- Keep confirmed facts clearly distinct from allegations.
+- Preserve responses from the politicians/parties involved.
+- Include this credible source URL verbatim: ${englishPost.sourceUrl || ''}
+- Include 1 relevant hashtag (e.g. ${englishPost.hashtags || '#IndianPolitics'}).
+- Total length MUST stay <= 280 weighted X characters (URL = 23 chars on X).
+- ZERO unnecessary emojis. NEVER fabricate quotes or facts.
+- Return ONLY valid JSON:
+{
+  "text": "Concise Urdu script post <= 280 weighted chars including source URL and hashtag"
+}`
+    : (isIndiaFocused
+        ? `Translate this post into very simple everyday Pakistani Urdu script (اردو), keeping the voice of a Pakistani talking about Indians and India's real issues.
 
 ENGLISH POST:
 "${englishPost.text}"
@@ -2444,7 +3044,7 @@ RULES:
 {
   "text": "اردو ہک لائن\\n\\nاردو باڈی پیراگراف\\n\\nاردو اختتامی لائن"
 }`
-    : `Translate this post accurately into simple everyday Urdu script (اردو). Stay 100% on the topic of the English post and DO NOT bring in unrelated countries like India or Pakistan.
+        : `Translate this post accurately into simple everyday Urdu script (اردو). Stay 100% on the topic of the English post and DO NOT bring in unrelated countries like India or Pakistan.
 
 ENGLISH POST:
 "${englishPost.text}"
@@ -2465,7 +3065,16 @@ RULES:
 - Return ONLY valid JSON:
 {
   "text": "اردو ہک لائن\\n\\nاردو باڈی پیراگراف\\n\\nاردو اختتامی لائن"
-}`;
+}`);
+
+  const parseTranslationEntry = (rawText) => {
+    if (isPoliticalStandard280) {
+      const entry = formatPoliticalEntry(rawText, englishPost?.sourceUrl || '', englishPost?.hashtags || '#IndianPolitics');
+      return !entry.isOverLimit && entry.charCount >= 50 ? entry : null;
+    }
+    const entry = formatEntry(rawText);
+    return !entry.isOverLimit && entry.charCount >= MIN_CHARACTERS ? entry : null;
+  };
 
   let urduEntry = null;
 
@@ -2473,12 +3082,16 @@ RULES:
     try {
       let res = await callCloudflareAI(prompt, null, translationSystemPrompt);
       if (res && res.text) {
-        let entry = formatEntry(res.text);
-        if (!entry.isOverLimit && ((entry.charCount >= 120 && entry.charCount < MIN_CHARACTERS) || hasSelfAnnouncingLocationCliche(entry.text))) {
-          res = await callCloudflareAI(`${prompt}\n\nLENGTH FIX: Your last Urdu draft was ${entry.charCount} characters or used a banned location opener. Ensure total length is strictly 420 to 580 characters (400+ required) and remove any cliché location opener like "پاکستان میں بیٹھ کر" or "پاکستان سے".`, null, translationSystemPrompt);
-          if (res && res.text) entry = formatEntry(res.text);
+        if (isPoliticalStandard280) {
+          urduEntry = parseTranslationEntry(res.text);
+        } else {
+          let entry = formatEntry(res.text);
+          if (!entry.isOverLimit && ((entry.charCount >= 120 && entry.charCount < MIN_CHARACTERS) || hasSelfAnnouncingLocationCliche(entry.text))) {
+            res = await callCloudflareAI(`${prompt}\n\nLENGTH FIX: Your last Urdu draft was ${entry.charCount} characters or used a banned location opener. Ensure total length is strictly 420 to 580 characters (400+ required) and remove any cliché location opener like "پاکستان میں بیٹھ کر" or "پاکستان سے".`, null, translationSystemPrompt);
+            if (res && res.text) entry = formatEntry(res.text);
+          }
+          if (!entry.isOverLimit && entry.charCount >= MIN_CHARACTERS && !hasSelfAnnouncingLocationCliche(entry.text)) urduEntry = entry;
         }
-        if (!entry.isOverLimit && entry.charCount >= MIN_CHARACTERS && !hasSelfAnnouncingLocationCliche(entry.text)) urduEntry = entry;
       }
     } catch (error) {
       console.warn('[Plain Urdu Cloudflare AI]', error.message);
@@ -2489,8 +3102,7 @@ RULES:
     try {
       const res = await callGemini(prompt, geminiKey);
       if (res && res.text) {
-        const entry = formatEntry(res.text);
-        if (!entry.isOverLimit && entry.charCount >= MIN_CHARACTERS) urduEntry = entry;
+        urduEntry = parseTranslationEntry(res.text);
       }
     } catch (error) {
       console.warn('[Plain Urdu Gemini]', error.message);
@@ -2499,10 +3111,9 @@ RULES:
 
   if (xaiKey && !urduEntry) {
     try {
-      const res = await callXai(prompt, 'grok-2-latest');
+      const res = await callXai(prompt, 'grok-2-latest', translationSystemPrompt);
       if (res && res.text) {
-        const entry = formatEntry(res.text);
-        if (!entry.isOverLimit && entry.charCount >= MIN_CHARACTERS) urduEntry = entry;
+        urduEntry = parseTranslationEntry(res.text);
       }
     } catch (error) {
       console.warn('[Plain Urdu Grok]', error.message);
@@ -2511,10 +3122,9 @@ RULES:
 
   if (groqKey && !urduEntry) {
     try {
-      const res = await callGroq(prompt, groqKey);
+      const res = await callGroq(prompt, groqKey, translationSystemPrompt);
       if (res && res.text) {
-        const entry = formatEntry(res.text);
-        if (!entry.isOverLimit && entry.charCount >= MIN_CHARACTERS) urduEntry = entry;
+        urduEntry = parseTranslationEntry(res.text);
       }
     } catch (error) {
       console.warn('[Plain Urdu Groq]', error.message);
@@ -2522,11 +3132,13 @@ RULES:
   }
 
   if (!urduEntry) {
-    const found = [...FALLBACK_BANK, ...US_CHINA_WAR_BANK, ...GLOBAL_WARS_BANK].find(
+    const found = [...FALLBACK_BANK, ...US_CHINA_WAR_BANK, ...GLOBAL_WARS_BANK, ...INDIAN_POLITICS_BANK].find(
       item => item.topic === topic || (item.english && item.english.text === englishPost.text)
     );
     if (found && found.plainUrdu && found.plainUrdu.text) {
-      urduEntry = formatEntry(found.plainUrdu.text);
+      urduEntry = isPoliticalStandard280 || found.primarySourceUrl
+        ? formatPoliticalEntry(found.plainUrdu.text, found.primarySourceUrl || englishPost?.sourceUrl || '', found.hashtags || '#IndianPolitics')
+        : formatEntry(found.plainUrdu.text);
     } else {
       throw new Error(`Failed to generate Plain Urdu translation for "${topic || 'post'}": all AI providers failed and no matching bank entry found.`);
     }
@@ -2611,6 +3223,7 @@ async function polishWithCloudflareAI(candidate, liveFactsBrief = '', polishMode
   const isCustomNeutralMode = resolvedMode === 'CUSTOM_NEUTRAL';
   const isUsChinaMode = resolvedMode === 'US_CHINA_WAR';
   const isGlobalWarsMode = resolvedMode === 'GLOBAL_WARS';
+  const isIndianPoliticsMode = resolvedMode === 'INDIAN_POLITICS';
 
   const currentLen = candidate.english.charCount || candidate.english.text.length;
   const lengthInstruction = currentLen < MIN_CHARACTERS
@@ -2619,6 +3232,37 @@ async function polishWithCloudflareAI(candidate, liveFactsBrief = '', polishMode
 
   let polishPrompt = '';
   let sysPrompt = DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT;
+
+  if (isIndianPoliticsMode) {
+    sysPrompt = INDIAN_POLITICS_SYSTEM_PROMPT;
+    const verifiedStory = candidate.verifiedStory || null;
+    const expectedUrl = verifiedStory?.primarySourceUrl || candidate.english?.sourceUrl || '';
+    const currentWeighted = candidate.english?.weightedCount || calculateXCharacterCount(candidate.english?.fullPost || candidate.english?.text || '', { maxChars: 280 }).weightedCount;
+    polishPrompt = `Rewrite and tighten this Indian political X post so it strictly obeys every AI Political News Bot rule.
+
+CURRENT DRAFT (${currentWeighted} weighted X chars):
+"${candidate.english.fullPost || candidate.english.text}"
+
+VERIFIED MULTI-SOURCE RESEARCH BRIEF:
+${liveFactsBrief || '- Keep facts verified and include the credible source link.'}
+
+STRICT COMPLIANCE FIX RULES:
+1. MAX LENGTH 280 X WEIGHTED CHARACTERS INCLUDING LINK & HASHTAGS (each URL counts as 23 weighted chars on X). Keep prose ~175-220 chars so total weighted count is strictly <= 280!
+2. INCLUDE CREDIBLE SOURCE URL VERBATIM: ${expectedUrl}
+3. INCLUDE 1-2 RELEVANT TRENDING HASHTAGS (e.g. ${verifiedStory?.hashtags || '#IndianPolitics'}).
+4. ZERO UNNECESSARY EMOJIS, ZERO CLICKBAIT, ZERO PERSONAL ATTACKS, ZERO FABRICATED FACTS OR QUOTES.
+5. DISTINGUISH ALLEGATIONS FROM CONFIRMED FACTS ("alleged", "probe", "court review", etc.) AND INCLUDE PARTY/POLITICIAN RESPONSE.
+
+Return ONLY valid JSON:
+{
+  "topic": "${(candidate.topic || '').replace(/"/g, "'")}",
+  "subtopic": "${(candidate.subtopic || '').replace(/"/g, "'")}",
+  "category": "${candidate.category || 'POLITICS_MODI_GOVT'}",
+  "text": "Tightened compliant political post <= 280 weighted chars including ${expectedUrl} and #Hashtag"
+}`;
+    const polishedRes = await callCloudflareAI(polishPrompt, null, sysPrompt);
+    return validatePoliticalResponse(polishedRes, candidate.topic, candidate.category, candidate.subtopic, verifiedStory);
+  }
 
   if (isCustomNeutralMode) {
     sysPrompt = CUSTOM_TOPIC_SYSTEM_PROMPT;
