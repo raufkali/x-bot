@@ -200,11 +200,8 @@ export class WhatsAppClient {
   async sendEnglishPostForReview(to, post) {
     const english = post.english || post;
     const body = english.fullPost || english.text;
-    const isStandard280 = Boolean(english.isStandard280 || english.maxChars === 280 || String(post.category || '').startsWith('POLITICS_'));
-    const rawCount = english.charCount || english.weightedCount || body.length;
-    const lengthLabel = isStandard280
-      ? `${english.weightedCount || english.charCount || body.length}/280 X weighted chars`
-      : (english.isLongFormX ? `${rawCount} characters (Long-Form X Essay)` : `${rawCount} characters`);
+    const rawCount = english.charCount || body.length;
+    const lengthLabel = `${rawCount} characters`;
     const verifiedLine = post.credibleSourceCount
       ? `\n_Verified across ${post.credibleSourceCount}+ credible news sources_`
       : '';
@@ -299,8 +296,8 @@ Reply with:
    */
   async sendApprovalConfirmation(to, language, approvedVersion, tweetDetails = null) {
     let confirmation;
-    const bodyContent = approvedVersion.fullPost || `${approvedVersion.text}\n\n${approvedVersion.hashtags || ''}`.trim();
-    const lengthCount = approvedVersion.weightedCount || approvedVersion.charCount || 240;
+    const bodyContent = (approvedVersion.fullPost || approvedVersion.text || '').trim();
+    const lengthCount = approvedVersion.charCount || approvedVersion.weightedCount || bodyContent.length;
 
     if (tweetDetails && tweetDetails.url) {
       const username = tweetDetails.username ? `@${tweetDetails.username}` : 'X';

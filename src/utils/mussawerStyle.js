@@ -34,10 +34,10 @@ export const MUSSAWER_SAFI_PROFILE = Object.freeze({
   displayName: 'Abdul Mussawer Safi',
   bio: 'IR Analyst | Writer @Intpolicydigest @MDiplomacyWorld @EurasiaReview @Countercurrents | Global trends, narratives & security',
   targetLength: {
-    essayMin: 420,
-    essayMax: 950,
+    essayMin: 400,
+    essayMax: 600,
     standardModeMin: 400,
-    standardModeMax: 580
+    standardModeMax: 600
   },
   clutterPolicy: {
     hashtags: 0,
@@ -252,7 +252,7 @@ export function classifyMussawerBeat(title = '', context = '', defaultCategory =
 export function auditMussawerStyle(text = '', options = {}) {
   const clean = String(text || '').trim();
   const minLength = Number(options.minLength) || 400;
-  const maxLength = Number(options.maxLength) || 1150;
+  const maxLength = Number(options.maxLength) || 600;
   const issues = [];
   const strengths = [];
 

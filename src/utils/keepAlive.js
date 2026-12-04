@@ -1,24 +1,53 @@
 /**
  * Keep-Alive Service for Free Cloud Hosting (Render, Railway, etc.)
- * Continuously pings the application public endpoint to prevent the container
- * from spinning down (sleeping).
- * 
- * When the bot is awaiting owner response on WhatsApp, it pings aggressively
- * every 4 minutes to guarantee the container never sleeps while waiting for the user.
+ * Pings the application public endpoint to help prevent idle sleep and
+ * automatically reverts active-wait 4-minute polling back to idle cadence
+ * if the owner does not reply within the configured wait window.
  */
 
 export class KeepAliveService {
-  constructor(targetUrl = process.env.RENDER_EXTERNAL_URL || process.env.KEEP_ALIVE_URL || '') {
-    this.targetUrl = targetUrl;
+  constructor(
+    targetUrl = process.env.RENDER_EXTERNAL_URL || process.env.KEEP_ALIVE_URL || '',
+    options = {}
+  ) {
+    this.targetUrl = String(targetUrl || '').trim().replace(/\/+$/, '');
     this.intervalTimer = null;
+    this.waitRevertTimer = null;
     this.isWaitingForResponse = false;
-    this.standardIntervalMs = 10 * 60 * 1000; // 10 minutes when idle
-    this.activeWaitIntervalMs = 4 * 60 * 1000; // 4 minutes when awaiting owner response
+    this.standardIntervalMs = Number(options.standardIntervalMs || 10 * 60 * 1000); // 10 minutes when idle
+    this.activeWaitIntervalMs = Number(options.activeWaitIntervalMs || 4 * 60 * 1000); // 4 minutes when awaiting owner response
+    this.maxWaitDurationMs = Number(options.maxWaitDurationMs || 60 * 60 * 1000); // Auto-revert to idle after 60 minutes
+    this.pingTimeoutMs = Number(options.pingTimeoutMs || 10000);
+  }
+
+  clearWaitRevertTimer() {
+    if (this.waitRevertTimer) {
+      clearTimeout(this.waitRevertTimer);
+      this.waitRevertTimer = null;
+    }
   }
 
   setWaitingForResponse(waiting = true) {
-    if (this.isWaitingForResponse === waiting) return;
-    this.isWaitingForResponse = Boolean(waiting);
+    const nextWaiting = Boolean(waiting);
+    if (nextWaiting) {
+      // Refresh the auto-revert window whenever a new post enters pending review
+      this.clearWaitRevertTimer();
+      if (this.maxWaitDurationMs > 0) {
+        this.waitRevertTimer = setTimeout(() => {
+          this.waitRevertTimer = null;
+          if (this.isWaitingForResponse) {
+            console.log('💤 [KeepAlive] No owner response within wait window. Auto-reverting to standard 10-minute keep-alive mode.');
+            this.setWaitingForResponse(false);
+          }
+        }, this.maxWaitDurationMs);
+        this.waitRevertTimer.unref?.();
+      }
+    } else {
+      this.clearWaitRevertTimer();
+    }
+
+    if (this.isWaitingForResponse === nextWaiting) return;
+    this.isWaitingForResponse = nextWaiting;
 
     if (this.isWaitingForResponse) {
       console.log('⚡ [KeepAlive] Bot is AWAITING OWNER RESPONSE. Switching to 4-minute active keep-alive mode.');
@@ -28,21 +57,49 @@ export class KeepAliveService {
 
     // Restart timer with the updated interval
     if (this.intervalTimer) {
-      this.stop();
+      this.stopIntervalOnly();
       this.start();
     }
   }
 
-  async triggerImmediatePing() {
-    if (!this.targetUrl) return;
+  async performHealthPing(label = 'Scheduled') {
+    if (!this.targetUrl) return null;
+    const pingUrl = `${this.targetUrl}/health`;
+    const controller = new AbortController();
+    const timeoutHandle = setTimeout(() => controller.abort(), this.pingTimeoutMs);
+    timeoutHandle.unref?.();
+
     try {
-      const pingUrl = `${this.targetUrl.replace(/\/$/, '')}/health`;
-      const res = await fetch(pingUrl);
+      const res = await fetch(pingUrl, {
+        method: 'GET',
+        headers: { 'User-Agent': 'X_BOT-KeepAlive/1.0' },
+        signal: controller.signal
+      });
       if (res.ok) {
-        console.log(`[KeepAlive Ping] Immediate wake ping sent to ${pingUrl} (HTTP ${res.status}).`);
+        const modeStr = this.isWaitingForResponse ? '(Awaiting User Response)' : '(Idle)';
+        console.log(`[KeepAlive Ping] ${label} ${pingUrl} (HTTP ${res.status}) ${modeStr}.`);
+      } else {
+        console.warn(`[KeepAlive Warning] ${label} ${pingUrl} returned HTTP ${res.status}.`);
       }
+      return res;
     } catch (err) {
-      // Quiet ignore on background ping errors
+      if (label !== 'Immediate') {
+        console.warn(`[KeepAlive Warning] Ping to ${pingUrl} failed:`, err.message);
+      }
+      return null;
+    } finally {
+      clearTimeout(timeoutHandle);
+    }
+  }
+
+  async triggerImmediatePing() {
+    return this.performHealthPing('Immediate');
+  }
+
+  stopIntervalOnly() {
+    if (this.intervalTimer) {
+      clearInterval(this.intervalTimer);
+      this.intervalTimer = null;
     }
   }
 
@@ -51,29 +108,19 @@ export class KeepAliveService {
     if (!this.targetUrl) return;
 
     const intervalMs = this.isWaitingForResponse ? this.activeWaitIntervalMs : this.standardIntervalMs;
-    const intervalMinutes = Math.round(intervalMs / 60000);
+    const intervalMinutes = Math.max(1, Math.round(intervalMs / 60000));
 
-    console.log(`[KeepAlive] Service active. Auto-pinging ${this.targetUrl}/health every ${intervalMinutes} minutes.`);
+    console.log(`[KeepAlive] Service active. Auto-pinging ${this.targetUrl}/health every ${intervalMinutes} minute(s).`);
 
-    this.intervalTimer = setInterval(async () => {
-      try {
-        const pingUrl = `${this.targetUrl.replace(/\/$/, '')}/health`;
-        const res = await fetch(pingUrl);
-        if (res.ok) {
-          const modeStr = this.isWaitingForResponse ? '(Awaiting User Response)' : '(Idle)';
-          console.log(`[KeepAlive Ping] ${pingUrl} (HTTP ${res.status}) ${modeStr}. Server kept awake.`);
-        }
-      } catch (err) {
-        console.warn(`[KeepAlive Warning] Ping to ${this.targetUrl} failed:`, err.message);
-      }
+    this.intervalTimer = setInterval(() => {
+      this.performHealthPing('Scheduled');
     }, intervalMs);
+    this.intervalTimer.unref?.();
   }
 
   stop() {
-    if (this.intervalTimer) {
-      clearInterval(this.intervalTimer);
-      this.intervalTimer = null;
-    }
+    this.stopIntervalOnly();
+    this.clearWaitRevertTimer();
   }
 }
 

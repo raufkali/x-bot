@@ -149,11 +149,11 @@ class WhatsAppWorkflowManager extends EventEmitter {
       `Currently Active: *${meta.shortLabel}*\n` +
       `_${meta.description}_\n\n` +
       `Reply to switch focus mode:\n` +
-      `• *1* ➔ 🇮🇳 *India Mode* (Default — daily India trends & paradoxes)\n` +
-      `• *2* ➔ 🌐 *US–China War Mode* (Daily US–China war, chips, defense & supply-chain paradoxes)\n` +
+      `• *1* ➔ 🇮🇳 *India Mode* (Default — daily India trends & paradoxes in @MussawerSafi style, 400–600 chars)\n` +
+      `• *2* ➔ 🌐 *US–China War Mode* (Daily US–China war, chips, defense & supply-chain paradoxes, 400–600 chars)\n` +
       `• *3* ➔ 🌍 *Ongoing Global Wars Mode* (7 ongoing wars: Yemen–Red Sea, Sudan, Israel–Lebanon, Myanmar, DR Congo, Ethiopia–Tigray, Pakistan–Afghanistan)\n` +
-      `• *4* ➔ 🏛️ *Indian Politics News Bot* (Multi-source verified news across 10 beats, <=280 X chars + source links & hashtags)\n` +
-      `• *5* ➔ ✍️ *@MussawerSafi Style* (IR Analyst & Narrative Critique Essays — thesis-contrast & antithesis voice)\n` +
+      `• *4* ➔ 🏛️ *Indian Politics News Bot* (Multi-source verified news across 10 beats, @MussawerSafi style, 400–600 chars, 0 URLs/hashtags)\n` +
+      `• *5* ➔ ✍️ *@MussawerSafi Style* (IR Analyst & Narrative Critique — thesis-contrast & antithesis voice, 400–600 chars, 0 URLs/hashtags)\n` +
       `${backHint}`
     );
   }

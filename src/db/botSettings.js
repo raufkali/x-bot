@@ -56,15 +56,15 @@ export const MODE_METADATA = Object.freeze({
     id: 'INDIAN_POLITICS',
     shortLabel: 'Indian Politics News',
     title: 'AI Political News Bot — Indian Politics',
-    description: 'Autonomous multi-source-verified Indian political news reporting across Modi/BJP, Congress/Rahul, AAP, Parliament, probes, elections, rights, India–Pakistan & public reactions (<=280 X chars + source links & hashtags).',
+    description: 'Autonomous multi-source-verified Indian political reporting across Modi/BJP, Congress/Rahul, AAP, Parliament, probes, elections, rights, India–Pakistan & public reactions in @MussawerSafi style (400–600 chars, zero URLs/hashtags/emojis).',
     regionBias: 'Indian Politics (10 Beats, Multi-Source Verified)',
-    persona: 'Independent, non-partisan political news researcher and X reporter distinguishing verified facts from allegations'
+    persona: 'Independent, non-partisan political news analyst in @MussawerSafi thesis-contrast voice distinguishing verified facts from allegations (zero URLs)'
   },
   MUSSAWER_SAFI: {
     id: 'MUSSAWER_SAFI',
     shortLabel: '@MussawerSafi Style',
     title: 'IR Analyst & Narrative Critique (@MussawerSafi Engine)',
-    description: 'Direct thesis-contrast essays modeled on @MussawerSafi: media/Bollywood propaganda, Global South vs West climate hypocrisy, cricket diplomacy, capitalism & rights, security & democracy (420–950 chars, parallel triplets & antithesis closers, 0 hashtags/emojis).',
+    description: 'Direct thesis-contrast essays modeled on @MussawerSafi: media/Bollywood propaganda, Global South vs West climate hypocrisy, cricket diplomacy, capitalism & rights, security & democracy (400–600 chars, parallel triplets & antithesis closers, 0 URLs/hashtags/emojis).',
     regionBias: 'South Asia, IR Narratives, Media & Global South Security',
     persona: 'Abdul Mussawer Safi (@MussawerSafi) — sharp thesis-contrast IR & narrative critic exposing PR slogans vs ground reality'
   }

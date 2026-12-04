@@ -105,8 +105,8 @@ export class MenuController {
     console.log(`  ${ansi.emeraldText('1.')} India Mode (Default — daily India downsides & paradoxes)`);
     console.log(`  ${ansi.emeraldText('2.')} US–China War Mode (Taiwan chips, drones/missiles, supply-chain paradoxes)`);
     console.log(`  ${ansi.emeraldText('3.')} Ongoing Global Wars Mode (7 ongoing wars — updates & human impact)`);
-    console.log(`  ${ansi.emeraldText('4.')} Indian Politics News Bot (10 beats, multi-source verified, <=280 X chars + links)`);
-    console.log(`  ${ansi.emeraldText('5.')} @MussawerSafi Style (IR Analyst & Narrative Critique Essays)`);
+    console.log(`  ${ansi.emeraldText('4.')} Indian Politics News Bot (10 beats, multi-source verified, @MussawerSafi style, 400–600 chars)`);
+    console.log(`  ${ansi.emeraldText('5.')} @MussawerSafi Style (IR Analyst & Narrative Critique — 400–600 chars)`);
     console.log(`  ${ansi.dimText('0. Back')}\n`);
 
     const pick = await askQuestion(this.rl, `${ansi.emeraldText('Select focus mode')} [1-5, 0=Back]: `);
@@ -209,13 +209,10 @@ export class MenuController {
     const indented = postData.text.split('\n').map(l => `    ${l}`).join('\n');
     console.log(indented);
 
-    if (postData.hashtags) {
-      console.log(`\n    ${ansi.cyanText(postData.hashtags)}`);
-    }
-
-    const counter = postData.isOverLimit
-      ? ansi.cyanText(`[${postData.weightedCount} chars — Long-Form X Post / Thread]`)
-      : ansi.emeraldText(`[${postData.weightedCount}/280 chars — Fits Standard X Post]`);
+    const charLen = postData.charCount || postData.text.length;
+    const counter = charLen >= 400 && charLen <= 600
+      ? ansi.emeraldText(`[${charLen} chars — 400–600 Target]`)
+      : ansi.cyanText(`[${charLen} chars — 400–600 Target]`);
 
     console.log(`\n  ${ansi.dimText('Length:')} ${counter}`);
   }
@@ -265,11 +262,8 @@ export class MenuController {
     console.log('\n' + ansi.boldText('Ready to publish on X:'));
     console.log(ansi.separator('-', 64, ansi.gray));
     console.log(chosen.text);
-    if (chosen.hashtags) {
-      console.log('\n' + ansi.cyanText(chosen.hashtags));
-    }
     console.log(ansi.separator('-', 64, ansi.gray));
-    console.log(`  Length: ${chosen.weightedCount}/280 chars`);
+    console.log(`  Length: ${chosen.charCount || chosen.text.length} chars`);
     console.log(ansi.separator('=', 64, ansi.emerald));
 
     const next = await askQuestion(this.rl, '\nWould you like to start a new post? (y/N): ');

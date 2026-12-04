@@ -151,8 +151,10 @@ test('Indian politics service covers all 10 required beats and credible news sou
 
   assert.match(RULES_SYSTEM_PROMPT, /Topics to Monitor/);
   assert.match(RULES_SYSTEM_PROMPT, /Verify information using multiple credible news sources/);
-  assert.match(RULES_SYSTEM_PROMPT, /within 280 characters, including links/);
-  assert.match(INDIAN_POLITICS_SYSTEM_PROMPT, /280 weighted characters/);
+  assert.match(RULES_SYSTEM_PROMPT, /400 to 600 characters/);
+  assert.match(RULES_SYSTEM_PROMPT, /ZERO URLs/);
+  assert.match(INDIAN_POLITICS_SYSTEM_PROMPT, /400 to 600 characters/);
+  assert.match(INDIAN_POLITICS_SYSTEM_PROMPT, /ZERO URLs/);
 });
 
 test('clusterAndVerifyPoliticalStories enforces >= 2 credible sources and SKIPS unverified or single-source stories', () => {
@@ -206,50 +208,63 @@ test('clusterAndVerifyPoliticalStories enforces >= 2 credible sources and SKIPS 
   assert.ok(result.skippedStories.some(s => s.skippedReason === 'UNCREDIBLE_OR_UNVERIFIED_SOURCE'));
 });
 
-test('auditPoliticalDraft enforces <=280 weighted limit, zero emojis, source URL, and allegation vs fact rules', () => {
-  const goodDraft = 'PRS data shows fewer bills routed to committees amid walkouts. Opposition alleges rushed laws; ruling coalition blames disruptions. https://prsindia.org/parliamenttrack #Parliament';
+test('auditPoliticalDraft enforces 400-600 length, zero URLs/hashtags/emojis, and allegation vs fact rules', () => {
+  const goodDraft = [
+    'Parliament scrutiny is no longer oversight — it has become rapid floor passage by majority vote. PRS data shows far fewer major bills now reach standing committees before passage.',
+    'Bills cleared? In hours. Committee review? Side-stepped. Opposition benches allege deliberate sidelining of oversight, while ruling leaders blame repeated floor walkouts for stalling debate.',
+    'When debate leaves the House faster than laws arrive, who checks the fine print?'
+  ].join('\n\n');
   const goodAudit = auditPoliticalDraft(goodDraft);
   assert.equal(goodAudit.compliant, true, `Expected compliant draft, got: ${goodAudit.reasons.join(', ')}`);
-  assert.ok(goodAudit.metrics.weightedCount <= 280);
+  assert.ok(goodAudit.metrics.charCount >= 400 && goodAudit.metrics.charCount <= 600);
 
-  const emojiDraft = `${goodDraft} 🚨🔥`;
+  const emojiDraft = `${goodDraft} 🚨`;
   const emojiAudit = auditPoliticalDraft(emojiDraft);
   assert.equal(emojiAudit.compliant, false);
   assert.ok(emojiAudit.reasons.includes('contains_unnecessary_emoji'));
 
-  const noLinkDraft = 'Parliament debate stalled over key legislation while BJP and Congress traded sharp remarks on House rules today. #IndianPolitics';
-  const noLinkAudit = auditPoliticalDraft(noLinkDraft);
-  assert.equal(noLinkAudit.compliant, false);
-  assert.ok(noLinkAudit.reasons.includes('missing_credible_source_link'));
+  const urlDraft = `${goodDraft} https://prsindia.org/parliamenttrack`;
+  const urlAudit = auditPoliticalDraft(urlDraft);
+  assert.equal(urlAudit.compliant, false);
+  assert.ok(urlAudit.reasons.includes('contains_forbidden_url'));
 
-  const unhedgedAccusationDraft = 'Minister took bribery and money laundering cash in contract deal. https://www.thehindu.com/news/national/ #India';
+  const hashDraft = `${goodDraft} #IndianPolitics`;
+  const hashAudit = auditPoliticalDraft(hashDraft);
+  assert.equal(hashAudit.compliant, false);
+  assert.ok(hashAudit.reasons.includes('contains_hashtag'));
+
+  const unhedgedAccusationDraft = 'Minister took bribery and money laundering cash in contract deal. ' + 'A'.repeat(360);
   const unhedgedAudit = auditPoliticalDraft(unhedgedAccusationDraft);
   assert.equal(unhedgedAudit.compliant, false);
   assert.ok(unhedgedAudit.reasons.includes('unhedged_allegation_stated_as_fact'));
 
-  const hedgedAccusationDraft = 'CBI probe investigates alleged bribery in excise policy row; accused leaders deny charges and await court ruling. https://www.thehindu.com/news/national/ #IndianPolitics';
+  const hedgedAccusationDraft = [
+    'Agency raids make loud television headlines far faster than court convictions ever arrive. Parliamentary records show a sharp jump in federal investigations alongside very low conviction closure rates.',
+    'Enforcement cases? Rising every quarter. Final court verdicts? Still rare. Opposition leaders allege selective targeting before polls, while ruling party spokespeople defend court-monitored seizures.',
+    'When headlines move faster than trials, how does the public judge accountability?'
+  ].join('\n\n');
   const hedgedAudit = auditPoliticalDraft(hedgedAccusationDraft);
   assert.equal(hedgedAudit.compliant, true, `Expected hedged draft compliant, got: ${hedgedAudit.reasons.join(', ')}`);
 });
 
-test('formatPoliticalEntry trims over-280 text cleanly while stripping emojis and keeping source link + hashtags', () => {
-  const longText = '🔥 BREAKING: Parliament witnessed intense debate today as treasury and opposition benches clashed over whether key regulatory bills received proper standing committee review across Lok Sabha and Rajya Sabha sessions before passage. Opposition MPs demanded JPC scrutiny while ministers insisted amendments reflected consultation and urgent public priorities for citizens nationwide. https://www.thehindu.com/news/national/ #IndianPolitics #Parliament #ExtraIgnoredTag';
+test('formatPoliticalEntry strips URLs, hashtags, and emojis cleanly and enforces <=600 char limit', () => {
+  const longText = '🔥 BREAKING: Parliament scrutiny is no longer real oversight — it is fast floor clearance. PRS records confirm fewer major bills now reach standing committees before passage.\n\nBills cleared? In hours. Committee review? Ignored. Opposition MPs allege rushed lawmaking without consultation, while ministers insist urgent public priorities justified faster House votes across Lok Sabha and Rajya Sabha sittings and accuse opposition benches of stalling regular scheduled debates across multiple ministries this entire session without compromise.\n\nWhen debate shrinks inside the House, who protects the fine print? https://www.thehindu.com/news/national/ #IndianPolitics #Parliament';
   const formatted = formatPoliticalEntry(longText);
 
   assert.equal(formatted.isOverLimit, false);
-  assert.ok(formatted.weightedCount <= 280);
+  assert.ok(formatted.charCount <= 600);
   assert.equal(/\p{Extended_Pictographic}/u.test(formatted.fullPost), false);
-  assert.ok(formatted.fullPost.includes('https://www.thehindu.com/news/national/'));
-  assert.ok(formatted.fullPost.includes('#IndianPolitics'));
-  assert.equal(formatted.fullPost.includes('#ExtraIgnoredTag'), false);
+  assert.equal(/https?:\/\//i.test(formatted.fullPost), false);
+  assert.equal(/#[\p{L}\p{N}_]+/u.test(formatted.fullPost), false);
 });
 
-test('Baseline political stories cover all 10 beats with zero emojis, <=280 weighted limit, and valid compliance', () => {
+test('Baseline political stories cover all 10 beats with 400-600 chars, zero URLs/hashtags/emojis, and valid compliance', () => {
   const beatIdsSeen = new Set();
   for (const story of VERIFIED_POLITICAL_BASELINE_STORIES) {
     beatIdsSeen.add(story.beatCategory);
-    const audit = auditPoliticalDraft(story.samplePost, { expectedSourceUrl: story.primarySourceUrl });
+    const audit = auditPoliticalDraft(story.samplePost, { minChars: 400, maxChars: 600 });
     assert.equal(audit.compliant, true, `Story ${story.storyId} failed compliance: ${audit.reasons.join(', ')}`);
+    assert.ok(story.samplePost.length >= 400 && story.samplePost.length <= 600, `Story ${story.storyId} length ${story.samplePost.length}`);
     assert.ok(story.credibleSourceCount >= 2);
   }
   assert.equal(beatIdsSeen.size, 10, 'Expected all 10 monitored beats represented');
@@ -279,10 +294,11 @@ test('botSettings supports INDIAN_POLITICS Option 4 switching and prompt creatio
       VERIFIED_POLITICAL_BASELINE_STORIES[0].summary,
       ['Previous Old Story'],
       researchBrief,
-      '#IndianPolitics',
+      '',
       'POLITICS_MODI_GOVT'
     );
-    assert.match(prompt, /280 characters/);
+    assert.match(prompt, /400 to 600 characters/);
+    assert.match(prompt, /ABSOLUTELY ZERO URLs/);
     assert.match(prompt, /CONFIRMED FACTS/);
     assert.match(prompt, /RESPONSES FROM POLITICIANS \/ PARTIES INVOLVED/);
   } finally {
@@ -290,7 +306,7 @@ test('botSettings supports INDIAN_POLITICS Option 4 switching and prompt creatio
   }
 });
 
-test('INDIAN_POLITICS generates non-duplicate, <=280 compliant posts across beats offline and skips unverified selected trends', async () => {
+test('INDIAN_POLITICS generates non-duplicate, 400-600 char zero-URL @MussawerSafi posts across beats offline and skips unverified selected trends', async () => {
   const snap = snapshotTestEnv();
   try {
     delete process.env.CLOUDFLARE_API_TOKEN;
@@ -336,22 +352,25 @@ test('INDIAN_POLITICS generates non-duplicate, <=280 compliant posts across beat
     for (let i = 0; i < 4; i++) {
       const res = await generateEnglishPost('', '', null, false, i === 0 ? { selectedTrend: unverifiedCandidate } : {});
       assert.notEqual(res.topic, unverifiedCandidate.topic, 'Unverified story must be skipped!');
-      assert.ok(res.english.weightedCount <= 280, `Weighted X length exceeded 280: ${res.english.weightedCount}`);
-      assert.ok(res.english.sourceUrl.startsWith('https://'), 'Must include credible source link');
-      assert.equal(auditPoliticalDraft(res.english.fullPost, { expectedSourceUrl: res.english.sourceUrl }).compliant, true);
+      assert.ok(res.english.charCount >= 400 && res.english.charCount <= 600, `Length out of 400-600 bounds: ${res.english.charCount}`);
+      assert.equal(/https?:\/\//i.test(res.english.fullPost), false, 'Post must NOT contain any URL');
+      assert.equal(/#[\p{L}\p{N}_]+/u.test(res.english.fullPost), false, 'Post must NOT contain any hashtag');
+      assert.equal(auditPoliticalDraft(res.english.fullPost, { minChars: 400, maxChars: 600 }).compliant, true);
       assert.equal(generatedTopics.has(res.topic), false, `Duplicate topic generated: ${res.topic}`);
       generatedTopics.add(res.topic);
       generatedBeats.add(res.category);
 
-      // Verify Roman Urdu & Plain Urdu translations for the <=280 political post also succeed offline within 280 X chars
+      // Verify Roman Urdu & Plain Urdu translations for the 400-600 political post also succeed offline with 0 URLs/hashtags
       if (i === 0) {
         const roman = await generateRomanUrduFromEnglish(res.english, res.topic);
-        assert.ok(roman.weightedCount <= 280);
-        assert.ok(roman.fullPost.includes(res.english.sourceUrl));
+        assert.ok(roman.charCount >= 400 && roman.charCount <= 600, `Roman Urdu length ${roman.charCount}`);
+        assert.equal(/https?:\/\//i.test(roman.fullPost), false);
+        assert.equal(/#[\p{L}\p{N}_]+/u.test(roman.fullPost), false);
 
         const urdu = await generatePlainUrduFromEnglish(res.english, res.topic);
-        assert.ok(urdu.weightedCount <= 280);
-        assert.ok(urdu.fullPost.includes(res.english.sourceUrl));
+        assert.ok(urdu.charCount >= 400 && urdu.charCount <= 600, `Plain Urdu length ${urdu.charCount}`);
+        assert.equal(/https?:\/\//i.test(urdu.fullPost), false);
+        assert.equal(/#[\p{L}\p{N}_]+/u.test(urdu.fullPost), false);
       }
     }
 
@@ -365,7 +384,7 @@ test('INDIAN_POLITICS generates non-duplicate, <=280 compliant posts across beat
   }
 });
 
-test('Cloudflare AI 2-pass compliance polish tightens over-280 emoji draft into compliant <=280 X political post', async () => {
+test('Cloudflare AI 2-pass compliance polish rewrites short/URL/emoji draft into 400-600 char zero-URL @MussawerSafi political post', async () => {
   const snap = snapshotTestEnv();
   try {
     process.env.CLOUDFLARE_API_TOKEN = 'test-cf-token';
@@ -385,7 +404,7 @@ test('Cloudflare AI 2-pass compliance polish tightens over-280 emoji draft into 
       if (u.includes('api.cloudflare.com')) {
         cfCallCount += 1;
         if (cfCallCount === 1) {
-          // Pass 1 returns a verbose, >280 draft with an emoji and no source link -> should trigger Pass 2 polish!
+          // Pass 1 returns a short draft with URL, hashtag, and emoji -> MUST trigger Pass 2 polish!
           return {
             ok: true,
             json: async () => ({
@@ -395,13 +414,13 @@ test('Cloudflare AI 2-pass compliance polish tightens over-280 emoji draft into 
                   topic: 'Parliament committee scrutiny declines amid heated sessions',
                   subtopic: 'Legislative oversight vs floor disruptions',
                   category: 'POLITICS_PARLIAMENT_LAWS',
-                  text: '🚨 Parliament bills are facing far less standing committee scrutiny over the past year while walkouts and adjournments keep rising across Lok Sabha and Rajya Sabha sittings, sparking strong objections from opposition parties while ruling coalition leaders blame constant opposition disruptions on the House floor for delaying formal debates and policy revisions across ministries.'
+                  text: '🚨 Parliament bills face less review now. Read more https://prsindia.org/parliamenttrack #Parliament'
                 })
               }
             })
           };
         }
-        // Pass 2 returns a crisp <= 280 compliant political post with credible source link & hashtag
+        // Pass 2 returns a compliant 400-600 char @MussawerSafi political post with zero URLs/hashtags/emojis
         return {
           ok: true,
           json: async () => ({
@@ -411,7 +430,7 @@ test('Cloudflare AI 2-pass compliance polish tightens over-280 emoji draft into 
                 topic: 'Parliament committee scrutiny declines amid heated sessions',
                 subtopic: 'Legislative oversight vs floor disruptions',
                 category: 'POLITICS_PARLIAMENT_LAWS',
-                text: 'PRS data confirms fewer major bills sent to House committees. Opposition alleges rushed laws; ruling benches blame floor disruptions. Who wins when debate shrinks? https://prsindia.org/parliamenttrack #Parliament'
+                text: 'Parliament is no longer a chamber of clause-by-clause review — it has turned into an express lane of floor passage. PRS records confirm far fewer major bills now reach standing committees.\n\nFloor votes? Finished in hours. Detailed review? Sidestepped. Opposition benches allege rushed laws without scrutiny, while ministers blame constant walkouts for blocking scheduled debates.\n\nWhen loud protests and fast votes replace slow study, who checks the fine print?'
               })
             }
           })
@@ -425,11 +444,11 @@ test('Cloudflare AI 2-pass compliance polish tightens over-280 emoji draft into 
       selectedTrend: buildPoliticsTopicsFromVerifiedStories(null).find(t => t.category === 'POLITICS_PARLIAMENT_LAWS')
     });
 
-    assert.equal(cfCallCount, 2, 'Expected Pass 2 polish when Pass 1 violated <=280 / emoji / missing link rules');
-    assert.ok(res.english.weightedCount <= 280);
+    assert.equal(cfCallCount, 2, 'Expected Pass 2 polish when Pass 1 violated 400-600 / emoji / URL / hashtag rules');
+    assert.ok(res.english.charCount >= 400 && res.english.charCount <= 600, `Unexpected charCount: ${res.english.charCount}`);
     assert.equal(/\p{Extended_Pictographic}/u.test(res.english.fullPost), false);
-    assert.ok(res.english.fullPost.includes('https://prsindia.org/parliamenttrack'));
-    assert.ok(res.english.fullPost.includes('#Parliament'));
+    assert.equal(/https?:\/\//i.test(res.english.fullPost), false);
+    assert.equal(/#[\p{L}\p{N}_]+/u.test(res.english.fullPost), false);
     assert.match(res.provider, /Indian Politics/);
   } finally {
     restoreTestEnv(snap);
@@ -496,7 +515,7 @@ test('WhatsApp Bot Settings Option 4 & HTTP API switch seamlessly into INDIAN_PO
     const realFetch = snap.fetch;
     const statusRes = await realFetch(`${baseUrl}/status`).then(r => r.json());
     assert.equal(statusRes.botSettings.focusMode, FOCUS_MODES.INDIAN_POLITICS);
-    assert.equal(statusRes.contentEngine.mode, 'INDIAN_POLITICAL_NEWS_MULTI_SOURCE_280_ENGINE');
+    assert.equal(statusRes.contentEngine.mode, 'INDIAN_POLITICAL_NEWS_MUSSAWER_SAFI_ENGINE');
     assert.equal(statusRes.contentEngine.monitoredBeats.length, 10);
 
     const polDataRes = await realFetch(`${baseUrl}/politics-data`).then(r => r.json());

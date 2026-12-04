@@ -118,7 +118,7 @@ test('auditMussawerStyle & hasWeakFillerOpener enforce @MussawerSafi thesis-cont
     'This is not entertainment. It is consent engineering. Cinema once taught ordinary people how to question power. Now it teaches them whom to fear.'
   ].join('\n\n');
 
-  const strongAudit = auditMussawerStyle(strongEssay, { minLength: 400, maxLength: 950 });
+  const strongAudit = auditMussawerStyle(strongEssay, { minLength: 400, maxLength: 600 });
   assert.equal(strongAudit.compliant, true, `Expected compliant essay, got issues: ${strongAudit.issues.join(', ')}`);
   assert.ok(strongAudit.score >= 64);
   assert.ok(strongAudit.strengths.includes('thesis_contrast_opener'));
@@ -187,12 +187,12 @@ test('FALLBACK_BANK, INDIA_EXTENDED_TREND_BANK, and MUSSAWER_SAFI_BANK pass zero
   for (const item of MUSSAWER_SAFI_BANK) {
     seenCats.add(item.category);
     const engEntry = formatSafiEntry(item.english.text);
-    assert.ok(engEntry.charCount >= 420 && engEntry.charCount <= 950, `Safi essay out of range (${engEntry.charCount}): ${item.topic}`);
-    assert.equal(engEntry.isLongFormX, true);
-    const safiAudit = auditMussawerStyle(engEntry.text, { minLength: 420, maxLength: 950 });
+    assert.ok(engEntry.charCount >= 400 && engEntry.charCount <= 600, `Safi essay out of range (${engEntry.charCount}): ${item.topic}`);
+    assert.equal(engEntry.isLongFormX, false);
+    const safiAudit = auditMussawerStyle(engEntry.text, { minLength: 400, maxLength: 600 });
     assert.equal(safiAudit.compliant, true, `Safi bank item failed audit (${safiAudit.issues.join(', ')}): ${item.topic}`);
-    assert.ok(item.romanUrdu?.text && item.romanUrdu.text.length >= 420, `Missing long Roman Urdu for ${item.topic}`);
-    assert.ok(item.plainUrdu?.text && item.plainUrdu.text.length >= 420, `Missing long Plain Urdu for ${item.topic}`);
+    assert.ok(item.romanUrdu?.text && item.romanUrdu.text.length >= 400 && item.romanUrdu.text.length <= 600, `Roman Urdu out of 400-600 range for ${item.topic}: ${item.romanUrdu?.text?.length}`);
+    assert.ok(item.plainUrdu?.text && item.plainUrdu.text.length >= 400 && item.plainUrdu.text.length <= 600, `Plain Urdu out of 400-600 range for ${item.topic}: ${item.plainUrdu?.text?.length}`);
   }
   assert.equal(seenCats.size, 8);
 });
@@ -300,11 +300,12 @@ test('Cloudflare Pass 1 weak-opener triggers Pass 2 @MussawerSafi rewrite in IND
     const safiPost = await generateEnglishPost();
     assert.equal(cfCallsSafi.length, 2, 'Weak/short draft in MUSSAWER_SAFI mode must trigger Pass 2 polish');
     assert.equal(cfCallsSafi[0].messages[0].content, MUSSAWER_SAFI_SYSTEM_PROMPT);
-    assert.equal(safiPost.english.isLongFormX, true);
-    assert.equal(safiPost.english.maxChars, 950);
-    assert.ok(safiPost.english.charCount >= 420 && safiPost.english.charCount <= 950);
+    assert.equal(safiPost.english.isLongFormX, false);
+    assert.equal(safiPost.english.maxChars, 600);
+    assert.ok(safiPost.english.charCount >= 400 && safiPost.english.charCount <= 600);
+    assert.equal(/https?:\/\//i.test(safiPost.english.text), false);
     assert.equal(hasWeakFillerOpener(safiPost.english.text), false);
-    assert.equal(auditMussawerStyle(safiPost.english.text, { minLength: 420, maxLength: 950 }).compliant, true);
+    assert.equal(auditMussawerStyle(safiPost.english.text, { minLength: 400, maxLength: 600 }).compliant, true);
   } finally {
     restoreTestEnv(snap);
   }
@@ -335,17 +336,20 @@ test('Offline MUSSAWER_SAFI mode rotates unique essays + generates Roman Urdu & 
     const uniqueTopics = new Set([post1.topic, post2.topic, post3.topic]);
     assert.equal(uniqueTopics.size, 3, 'Offline @MussawerSafi generation should rotate to unique topics');
     for (const p of [post1, post2, post3]) {
-      assert.equal(p.english.isLongFormX, true);
-      assert.ok(p.english.charCount >= 420 && p.english.charCount <= 950);
-      assert.equal(auditMussawerStyle(p.english.text, { minLength: 420, maxLength: 950 }).compliant, true);
+      assert.equal(p.english.isLongFormX, false);
+      assert.ok(p.english.charCount >= 400 && p.english.charCount <= 600);
+      assert.equal(/https?:\/\//i.test(p.english.text), false);
+      assert.equal(auditMussawerStyle(p.english.text, { minLength: 400, maxLength: 600 }).compliant, true);
     }
 
     const roman = await generateRomanUrduFromEnglish(post1.english, post1.topic);
     const urdu = await generatePlainUrduFromEnglish(post1.english, post1.topic);
-    assert.equal(roman.isLongFormX, true);
-    assert.equal(urdu.isLongFormX, true);
-    assert.ok(roman.charCount >= 420);
-    assert.ok(urdu.charCount >= 420);
+    assert.equal(roman.isLongFormX, false);
+    assert.equal(urdu.isLongFormX, false);
+    assert.ok(roman.charCount >= 400 && roman.charCount <= 600);
+    assert.ok(urdu.charCount >= 400 && urdu.charCount <= 600);
+    assert.equal(/https?:\/\//i.test(roman.text), false);
+    assert.equal(/https?:\/\//i.test(urdu.text), false);
   } finally {
     restoreTestEnv(snap);
   }

@@ -18,7 +18,7 @@
  *   - Automatic skipping of unverified or single-source stories
  *   - Fact vs allegation distinction & party response inclusion
  *   - Non-partisan equal scrutiny across ruling and opposition parties
- *   - Standard 280-char X compliance check (including 23-char t.co URLs & hashtags)
+ *   - Unified @MussawerSafi commentary style (400–600 chars, zero URLs, zero hashtags, zero emojis)
  */
 
 import fs from 'node:fs';
@@ -370,41 +370,37 @@ export function clusterAndVerifyPoliticalStories(rawArticles = [], options = {})
 }
 
 /**
- * Pure compliance audit for X Indian Politics posts.
+ * Pure compliance audit for X Indian Politics posts (@MussawerSafi style, 400–600 chars, ZERO URLs).
  * Checks:
- *   1. Weighted character count <= 280 (with X's 23-char t.co URL rule)
- *   2. Credible HTTPS source URL included
- *   3. Zero emojis / unnecessary decorative symbols
+ *   1. Length strictly 400 to 600 characters
+ *   2. Zero URLs / web links (`https://`, `http://`, `www.`)
+ *   3. Zero hashtags and zero emojis
  *   4. No unhedged defamatory accusations (must distinguish allegations vs confirmed facts)
  *   5. No personal attacks, clickbait headers, or placeholders
  */
 export function auditPoliticalDraft(text = '', options = {}) {
   const clean = String(text || '').trim();
   const reasons = [];
-  const metrics = calculateXCharacterCount(clean, { maxChars: 280 });
+  const minChars = Number(options.minChars) || 400;
+  const maxChars = Number(options.maxChars) || 600;
+  const metrics = calculateXCharacterCount(clean, { maxChars });
 
-  if (!clean || metrics.charCount < 60) {
+  if (!clean || metrics.charCount < minChars) {
     reasons.push(`too_short:${metrics.charCount}`);
   }
-  if (metrics.isOverLimit || metrics.weightedCount > 280) {
-    reasons.push(`over_280_x_limit:${metrics.weightedCount}`);
+  if (metrics.charCount > maxChars) {
+    reasons.push(`over_${maxChars}_limit:${metrics.charCount}`);
   }
 
-  // Must include a valid HTTPS source link
+  // Strictly forbid URLs / web links in post copy
   const foundUrls = clean.match(URL_EXTRACT_REGEX) || [];
-  const cleanUrls = foundUrls.map(cleanSourceUrl).filter(Boolean);
-  if (cleanUrls.length === 0) {
-    reasons.push('missing_credible_source_link');
-  } else if (options.requireCredibleDomain !== false) {
-    const expectedUrl = cleanSourceUrl(options.expectedSourceUrl || '');
-    const hasTrustedUrl = cleanUrls.some(u =>
-      isCredibleNewsSource(u, u) ||
-      (expectedUrl && u === expectedUrl) ||
-      (expectedUrl && u.includes('news.google.com') && u === expectedUrl)
-    );
-    if (!hasTrustedUrl) {
-      reasons.push('untrusted_source_domain');
-    }
+  if (foundUrls.length > 0 || /\bwww\.[a-z0-9.-]+\.[a-z]{2,}\b/i.test(clean)) {
+    reasons.push('contains_forbidden_url');
+  }
+
+  // Zero hashtags
+  if (/(^|\s)#[\p{L}\p{N}_]+/u.test(clean)) {
+    reasons.push('contains_hashtag');
   }
 
   // Zero unnecessary emojis
@@ -435,14 +431,14 @@ export function auditPoliticalDraft(text = '', options = {}) {
     compliant: reasons.length === 0,
     reasons,
     metrics,
-    urls: cleanUrls
+    urls: foundUrls
   };
 }
 
 /**
  * Curated multi-source-verified Indian politics baseline stories covering all 10 beats.
- * Every item has >= 2 credible sources, strict fact-vs-allegation separation, party
- * responses, promise-vs-action framing, and concise <= 280 X copy with credible links & hashtags.
+ * Every item has >= 2 credible verification sources in metadata, strict fact-vs-allegation separation,
+ * party responses, promise-vs-action framing, and @MussawerSafi 400–600 char copy (ZERO URLs/hashtags/emojis).
  */
 export const VERIFIED_POLITICAL_BASELINE_STORIES = [
   {
@@ -462,9 +458,9 @@ export const VERIFIED_POLITICAL_BASELINE_STORIES = [
     ],
     credibleSourceCount: 3,
     isVerified: true,
-    hashtags: '#IndianPolitics #YouthJobs',
+    hashtags: '',
     keywords: ['Modi', 'internship', 'jobs', 'youth', 'policy', 'Parliament'],
-    samplePost: 'Central internship targets promised rapid youth relief, yet official Phase 1 filings show slower firm uptake. Ministers cite a phased ramp-up while opposition asks about vacant state posts. Will policy delivery catch up? https://www.thehindu.com/news/national/ #IndianPolitics #Jobs'
+    samplePost: 'Flagship youth schemes are no longer judged by stage launches. They are judged by real jobs.\n\nOfficial Phase 1 filings confirm corporate internship uptake lagged far behind headline targets. Ministers cite a gradual portal ramp-up while Congress alleges weak hiring support and points to unfilled state posts. Glossy posters vs slow offers. Big promises vs thin paychecks.\n\nWait until headline targets meet real factory floors — stage applause ends, joblessness stays.'
   },
   {
     storyId: 'pol_bjp_welfare_promise_check',
@@ -483,9 +479,9 @@ export const VERIFIED_POLITICAL_BASELINE_STORIES = [
     ],
     credibleSourceCount: 3,
     isVerified: true,
-    hashtags: '#BJP #FiscalPolicy',
+    hashtags: '',
     keywords: ['BJP', 'budget', 'welfare', 'promises', 'debt', 'states'],
-    samplePost: 'BJP leaders often criticize rival welfare pledges, yet state budgets show similar cash schemes stretching local finances. Party spokespersons cite GST growth while auditors urge capex caution. Does fiscal discipline apply evenly? https://indianexpress.com/section/political-pulse/ #BJP'
+    samplePost: 'Welfare payouts were once slammed as reckless freebies. Now they sit at the heart of BJP state budgets.\n\nRBI fiscal reviews and state papers confirm cash-transfer pledges are squeezing room for roads and schools. Opposition rivals allege blatant hypocrisy after years of sermons; BJP leaders counter that rising GST collections fund targeted DBT relief.\n\nEarlier speeches preached tight fiscal discipline. New budgets chase pre-poll calm.'
   },
   {
     storyId: 'pol_congress_rahul_caste_promise',
@@ -504,9 +500,9 @@ export const VERIFIED_POLITICAL_BASELINE_STORIES = [
     ],
     credibleSourceCount: 3,
     isVerified: true,
-    hashtags: '#Congress #RahulGandhi',
+    hashtags: '',
     keywords: ['Rahul Gandhi', 'Congress', 'caste census', 'Karnataka', 'Telangana'],
-    samplePost: 'Rahul Gandhi presses for a national caste census, yet internal cabinet disagreements in Congress-run Karnataka slowed earlier survey action. Congress cites verification steps while BJP calls it poll rhetoric. Where is policy consistency? https://www.deccanherald.com/india #Congress'
+    samplePost: 'Caste justice sounds simple on a rally stage. Inside state cabinets, it moves at a crawl.\n\nRahul Gandhi campaigns nationwide for a caste census and breaking the 50% quota cap, yet Congress-led Karnataka saw cabinet divisions delay older survey data. BJP alleges pure election drama; Congress insists careful verification took time. Loud rallies vs quiet files.\n\nWhen party manifestos clash with cabinet delays, which version should voters believe?'
   },
   {
     storyId: 'pol_aap_opposition_governance',
@@ -525,9 +521,9 @@ export const VERIFIED_POLITICAL_BASELINE_STORIES = [
     ],
     credibleSourceCount: 3,
     isVerified: true,
-    hashtags: '#AAP #IndianPolitics',
+    hashtags: '',
     keywords: ['AAP', 'Punjab', 'subsidies', 'opposition', 'INDIA bloc'],
-    samplePost: 'After Delhi losses, AAP highlights free power in Punjab while auditors flag rising state debt. AAP blames inherited deficits; BJP and Congress demand fiscal clarity. Can welfare pledges survive heavy borrowing? https://www.hindustantimes.com/india-news/ #AAP #IndianPolitics'
+    samplePost: 'Free power wins applause at the booth. Empty state coffers collect the bill later.\n\nAfter its Delhi defeat, AAP showcases zero electricity bills and Punjab clinics while CAG records show rising state debt. Congress and BJP allege reckless borrowing; AAP leaders blame legacy debt and claim higher tax revenue. Relief at home vs strain in the treasury.\n\nEasy subsidies win elections fast. Heavy debt stays long after the banners fade.'
   },
   {
     storyId: 'pol_scandals_probes_agency_scrutiny',
@@ -546,9 +542,9 @@ export const VERIFIED_POLITICAL_BASELINE_STORIES = [
     ],
     credibleSourceCount: 3,
     isVerified: true,
-    hashtags: '#Accountability #IndianPolitics',
+    hashtags: '',
     keywords: ['ED', 'CBI', 'PMLA', 'probes', 'corruption', 'Parliament'],
-    samplePost: 'Parliament data shows high ED case filings alongside low final trial convictions, sparking fierce row. Opposition alleges selective probes; BJP cites court-monitored asset seizures. Should investigation timelines face strict audits? https://www.livelaw.in/ #IndianPolitics'
+    samplePost: 'Anti-graft raids dominate prime-time screens. Final court convictions rarely make the news.\n\nParliamentary replies confirm thousands of ED money-laundering cases filed over ten years alongside very few completed trials. Opposition alleges selective probes targeting rivals who turn clean after switching sides; BJP denies bias and points to seized cash.\n\nInvestigations without speedy verdicts turn law enforcement into endless political theatre.'
   },
   {
     storyId: 'pol_parliament_legislation_scrutiny',
@@ -567,9 +563,9 @@ export const VERIFIED_POLITICAL_BASELINE_STORIES = [
     ],
     credibleSourceCount: 3,
     isVerified: true,
-    hashtags: '#Parliament #Legislation',
+    hashtags: '',
     keywords: ['Parliament', 'PRS', 'bills', 'Lok Sabha', 'committee'],
-    samplePost: 'PRS records show fewer major bills receiving detailed parliamentary committee review amid frequent House walkouts. Opposition alleges rushed laws; ruling benches blame disruptions. Who loses when Parliament stops debating? https://prsindia.org/parliamenttrack #Parliament'
+    samplePost: 'Parliament was built for line-by-line debate. Today it runs on walkouts and voice votes.\n\nPRS Legislative Research records confirm falling House sitting hours and fewer major bills sent to standing committees. Opposition alleges rushed lawmaking without scrutiny; ruling ministers blame daily floor disruptions for lost time. Noise in the well vs silence on the bill.\n\nWhen both sides trade blame instead of arguments, citizens inherit laws nobody debated.'
   },
   {
     storyId: 'pol_elections_eci_voter_rolls',
@@ -588,9 +584,9 @@ export const VERIFIED_POLITICAL_BASELINE_STORIES = [
     ],
     credibleSourceCount: 3,
     isVerified: true,
-    hashtags: '#ECI #IndianElections',
+    hashtags: '',
     keywords: ['ECI', 'voter list', 'elections', 'Supreme Court', 'transparency'],
-    samplePost: 'Special voter-roll revisions have sparked court petitions over deletion checks. Opposition alleges uneven edits; ECI states booth agents verify every roll under statutory rules. Would public audit logs boost voter trust? https://www.eci.gov.in/ #IndianElections'
+    samplePost: 'Clean voter rolls are the bedrock of any election. Secret edits turn trust into suspicion.\n\nSupreme Court hearings and ECI circulars confirm sharp legal disputes over special roll deletions and booth-level upload formats. Opposition alleges partisan bias; ECI and BJP deny rigging and cite multi-party booth verification under Form-7 rules. Paper trails vs locked data.\n\nIf every booth roll is already fair, why fear open, machine-readable audit logs?'
   },
   {
     storyId: 'pol_rights_minorities_bail_demolitions',
@@ -609,9 +605,9 @@ export const VERIFIED_POLITICAL_BASELINE_STORIES = [
     ],
     credibleSourceCount: 3,
     isVerified: true,
-    hashtags: '#RuleOfLaw #HumanRights',
+    hashtags: '',
     keywords: ['Supreme Court', 'demolitions', 'minorities', 'human rights', 'due process'],
-    samplePost: 'India Supreme Court barred punitive property demolitions without prior notice and legal review. Rights groups allege minority targeting; state officials cite municipal rules. Will local authorities enforce strict due process? https://www.bbc.com/news/world/asia/india #RuleOfLaw'
+    samplePost: 'Bulldozers moved faster than courtrooms. Then India\'s top judges finally drew a constitutional line.\n\nSupreme Court orders explicitly barred executive home demolitions of accused persons without prior notice and legal review. Rights groups and opposition allege minority homes faced selective targeting; state officials claim drives only cleared illegal encroachments.\n\nLaw without equal due process stops being justice and becomes raw state power.'
   },
   {
     storyId: 'pol_foreign_policy_india_pakistan',
@@ -630,9 +626,9 @@ export const VERIFIED_POLITICAL_BASELINE_STORIES = [
     ],
     credibleSourceCount: 3,
     isVerified: true,
-    hashtags: '#ForeignPolicy #IndiaPakistan',
+    hashtags: '',
     keywords: ['India', 'Pakistan', 'Indus Waters', 'MEA', 'foreign policy'],
-    samplePost: 'Bilateral India-Pakistan diplomacy remains frozen as New Delhi links any talks to cross-border security while seeking Indus treaty reviews. Analysts debate security deterrence versus regional trade costs. Can stalemate hold? https://www.reuters.com/world/india/ #ForeignPolicy'
+    samplePost: 'Cricket ties stay frozen and envoys stay silent. Yet Indus water notices keep the heat alive.\n\nOfficial MEA statements confirm New Delhi still links bilateral talks strictly to cross-border security while pressing formal Indus Waters Treaty reviews. Opposition urges clearer long-term regional strategy; the Centre argues firm deterrence protects security.\n\nTough posture plays well on evening TV. A billion South Asians still pay the cost of stalemate.'
   },
   {
     storyId: 'pol_public_reaction_tax_inflation',
@@ -651,9 +647,9 @@ export const VERIFIED_POLITICAL_BASELINE_STORIES = [
     ],
     credibleSourceCount: 3,
     isVerified: true,
-    hashtags: '#TaxPolicy #IndianPolitics',
+    hashtags: '',
     keywords: ['tax', 'GST', 'inflation', 'voters', 'middle class', 'budget'],
-    samplePost: 'Direct tax slab relief cheered salaried voters, yet debate flares as indirect GST keeps pressure on daily household bills. Ministry cites steady inflation moderation; opposition demands GST simplification. Fair trade-off? https://www.livemint.com/politics #IndianPolitics'
+    samplePost: 'Income-tax cuts made salaried headlines cheer. Daily GST bills quietly took that relief back.\n\nBudget filings raised tax-free income slabs, yet indirect GST continues to dominate total tax collections across groceries and medicine. Opposition alleges regressive taxes squeeze poorer households; the Finance Ministry says lower slabs and food subsidies ease real pressure.\n\nYou celebrate a tax cut in February, then pay it back at the corner shop all year.'
   }
 ];
 
@@ -822,7 +818,7 @@ export function buildPoliticsTopicsFromVerifiedStories(snapshot) {
       allegations: s.allegations,
       partyResponse: s.partyResponse,
       promiseVsRecord: s.promiseVsRecord,
-      hashtags: s.hashtags || '#IndianPolitics',
+      hashtags: '',
       isVerified: true,
       isIndianPoliticsTopic: true
     }));
@@ -841,8 +837,8 @@ export function formatPoliticalResearchBrief(topic = '', snapshot = null, select
     VERIFIED_POLITICAL_BASELINE_STORIES[0];
 
   const sourceNames = (matchedStory.verifiedSources || [])
-    .map(v => `${v.name} (${v.url || v.domain})`)
-    .join('; ');
+    .map(v => `${v.name}`)
+    .join(', ');
 
   return [
     `BEAT: ${matchedStory.beatCategory || 'POLITICS_PUBLIC_REACTION'}`,
@@ -851,6 +847,6 @@ export function formatPoliticalResearchBrief(topic = '', snapshot = null, select
     `ALLEGATIONS / DISPUTED CLAIMS (DO NOT STATE AS PROVEN FACT): ${matchedStory.allegations}`,
     `RESPONSES FROM POLITICIANS / PARTIES INVOLVED: ${matchedStory.partyResponse}`,
     `PROMISES VS DOCUMENTED ACTIONS CHECK: ${matchedStory.promiseVsRecord || 'Cross-check statements against official records.'}`,
-    `CREDIBLE SOURCE LINK TO INCLUDE VERBATIM: ${matchedStory.primarySourceUrl}`
+    `STRICT OUTPUT RULE: Write in @MussawerSafi style (400 to 600 chars, 3 stacked paragraphs). DO NOT INCLUDE ANY URL, WEB LINK, HASHTAG, OR EMOJI IN THE POST.`
   ].join('\n');
 }

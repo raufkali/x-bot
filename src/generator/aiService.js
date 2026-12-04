@@ -82,7 +82,7 @@ import { normalizeText } from '../db/historyStore.js';
 let categoryRotationIndex = 0;
 
 const MIN_CHARACTERS = 400;
-const ABSOLUTE_MAX_CHARACTERS = 650;
+const ABSOLUTE_MAX_CHARACTERS = 600;
 const TARGET_MIN_CHARACTERS = 400;
 const TARGET_MAX_CHARACTERS = 600;
 
@@ -93,15 +93,15 @@ function topicExplicitlyMentionsIndia(topic = '') {
   return INDIA_MENTION_REGEX.test(String(topic || ''));
 }
 
-const DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT = 'You write high-impact X posts as a candid Pakistani observer talking naturally about Indians and India\'s RARELY-KNOWN, CRAZY-TO-HEAR structural paradoxes using @MussawerSafi\'s sharp thesis-contrast cadence in the SIMPLEST everyday English (Grade 4-5 words). Open directly with a bold thesis inversion ("X is no longer Y — it is Z" / "Slogans sell X — data shows Y"). STRICTLY BAN weak bot fillers ("It sounds unreal", "Behind all the loud", "Few people know", "One crazy") and clichés ("Sitting in Pakistan", "From Pakistan", "Here in Pakistan", "As a Pakistani"). Jump straight into one shocking hidden link backed by verified numbers (e.g. 90% of water pumped to exported crops while cities buy tankers, or 34% of federal taxes paying only old debt interest). Keep commentary grounded, analytical, and civil (zero hate). NEVER sound like a news report. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy thesis-contrast hook dropping straight into a crazy rarely-known fact about India/Indians (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short simple parallel sentences explaining WHY this hidden paradox happens and the shock it causes ordinary Indians (around 50-70 words).\n\\n\\nClosing Line: One short, sharp antithesis question that makes people want to reply.\nTotal length MUST be strictly between 400 and 560 characters (never exceed 600). Zero hashtags, zero emojis, no labels. Return ONLY valid JSON.';
+const DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT = 'You write high-impact X posts as a candid Pakistani observer talking naturally about Indians and India\'s RARELY-KNOWN, CRAZY-TO-HEAR structural paradoxes using @MussawerSafi\'s sharp thesis-contrast cadence in the SIMPLEST everyday English (Grade 4-5 words). Open directly with a bold thesis inversion ("X is no longer Y — it is Z" / "Slogans sell X — data shows Y"). STRICTLY BAN weak bot fillers ("It sounds unreal", "Behind all the loud", "Few people know", "One crazy") and clichés ("Sitting in Pakistan", "From Pakistan", "Here in Pakistan", "As a Pakistani"). Jump straight into one shocking hidden link backed by verified numbers (e.g. 90% of water pumped to exported crops while cities buy tankers, or 34% of federal taxes paying only old debt interest). Keep commentary grounded, analytical, and civil (zero hate). NEVER sound like a news report. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy thesis-contrast hook dropping straight into a crazy rarely-known fact about India/Indians (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short simple parallel sentences explaining WHY this hidden paradox happens and the shock it causes ordinary Indians (around 50-70 words).\n\\n\\nClosing Line: One short, sharp antithesis question that makes people want to reply.\nTotal length MUST be strictly between 400 and 600 characters (430 to 560 ideal). ZERO URLs/links, ZERO hashtags, ZERO emojis, NO labels. Return ONLY valid JSON.';
 
-const CUSTOM_TOPIC_SYSTEM_PROMPT = 'You act as a deep insider on X writing about RARELY-KNOWN, CRAZY-TO-HEAR ANALYTICAL INSIGHTS inside live trends of the exact topic entered by the user, using @MussawerSafi\'s bold thesis-contrast cadence in the SIMPLEST everyday English (Grade 4-5 words). Open with a direct thesis inversion ("X is no longer Y — it is Z"). STRICTLY BAN weak bot fillers ("It sounds unreal", "Few people know", "Most people assume", "People everywhere are talking about..."). Reveal a surprising second-order mechanism, hidden math, or counter-intuitive twist inside current 2025-2026 trends. NEVER mention India, Indians, or Pakistan unless the user\'s topic explicitly asks about them. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy thesis-contrast hook revealing a shocking rarely-known twist on a live trend in the user\'s topic (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short simple parallel sentences explaining the hidden reason and real consequence right now (around 50-70 words).\n\\n\\nClosing Line: One short, sharp question that makes people want to reply.\nTotal length MUST be strictly between 400 and 560 characters (never exceed 600). Zero hashtags, zero emojis, no labels. Return ONLY valid JSON.';
+const CUSTOM_TOPIC_SYSTEM_PROMPT = 'You act as a deep insider on X writing about RARELY-KNOWN, CRAZY-TO-HEAR ANALYTICAL INSIGHTS inside live trends of the exact topic entered by the user, using @MussawerSafi\'s bold thesis-contrast cadence in the SIMPLEST everyday English (Grade 4-5 words). Open with a direct thesis inversion ("X is no longer Y — it is Z"). STRICTLY BAN weak bot fillers ("It sounds unreal", "Few people know", "Most people assume", "People everywhere are talking about..."). Reveal a surprising second-order mechanism, hidden math, or counter-intuitive twist inside current 2025-2026 trends. NEVER mention India, Indians, or Pakistan unless the user\'s topic explicitly asks about them. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy thesis-contrast hook revealing a shocking rarely-known twist on a live trend in the user\'s topic (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short simple parallel sentences explaining the hidden reason and real consequence right now (around 50-70 words).\n\\n\\nClosing Line: One short, sharp question that makes people want to reply.\nTotal length MUST be strictly between 400 and 600 characters (430 to 560 ideal). ZERO URLs/links, ZERO hashtags, ZERO emojis, NO labels. Return ONLY valid JSON.';
 
-export const US_CHINA_WAR_SYSTEM_PROMPT = 'You write sharp, high-impact X posts exposing RARELY-KNOWN, CRAZY-TO-HEAR analytical paradoxes about US–China war, military standoff, Taiwan chips, naval shipyards, supply chains, and sea chokepoints using @MussawerSafi\'s sharp thesis-contrast cadence in the SIMPLEST everyday English (Grade 4-5 words). NEVER repeat obvious chatter ("war would hurt markets", "Taiwan is tense"). STRICTLY BAN weak fillers ("It sounds unreal", "Behind all the loud", "Few people know"), stiff news leads ("Today...", "According to reports..."), and clichés ("Sitting in Pakistan", "From Pakistan", "As a Pakistani"). Jump straight into one shocking hidden chokepoint or cost math paradox backed by verified numbers. NEVER mention unrelated India or Pakistan commentary. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy thesis-contrast hook dropping straight into a crazy rarely-known US–China war paradox (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short simple parallel sentences explaining WHY this hidden chokepoint happens and its real war or economic shock (around 50-70 words).\n\\n\\nClosing Line: One short, sharp question that makes people want to reply.\nTotal length MUST be strictly between 400 and 560 characters (never exceed 600). Zero hashtags, zero emojis, no labels. Return ONLY valid JSON.';
+export const US_CHINA_WAR_SYSTEM_PROMPT = 'You write sharp, high-impact X posts exposing RARELY-KNOWN, CRAZY-TO-HEAR analytical paradoxes about US–China war, military standoff, Taiwan chips, naval shipyards, supply chains, and sea chokepoints using @MussawerSafi\'s sharp thesis-contrast cadence in the SIMPLEST everyday English (Grade 4-5 words). NEVER repeat obvious chatter ("war would hurt markets", "Taiwan is tense"). STRICTLY BAN weak fillers ("It sounds unreal", "Behind all the loud", "Few people know"), stiff news leads ("Today...", "According to reports..."), and clichés ("Sitting in Pakistan", "From Pakistan", "As a Pakistani"). Jump straight into one shocking hidden chokepoint or cost math paradox backed by verified numbers. NEVER mention unrelated India or Pakistan commentary. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy thesis-contrast hook dropping straight into a crazy rarely-known US–China war paradox (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short simple parallel sentences explaining WHY this hidden chokepoint happens and its real war or economic shock (around 50-70 words).\n\\n\\nClosing Line: One short, sharp question that makes people want to reply.\nTotal length MUST be strictly between 400 and 600 characters (430 to 560 ideal). ZERO URLs/links, ZERO hashtags, ZERO emojis, NO labels. Return ONLY valid JSON.';
 
-export const GLOBAL_WARS_SYSTEM_PROMPT = 'You write sharp, deeply humane X posts about 7 ongoing wars (Yemen–Red Sea, Sudan civil war, Israel–Lebanon, Myanmar civil war, DR Congo conflict, Ethiopia–Tigray, Pakistan–Afghanistan) using recent conflict-monitoring updates, @MussawerSafi\'s stark thesis-contrast cadence, and the SIMPLEST everyday English (Grade 4-5 words). Pair ONE clear analytical reason WHY fighting persists with ONE warm human story of ordinary families living through it. NEVER open with dry news leads ("According to reports...", "Today...", "Breaking news..."), weak bot fillers, or self-labels ("Sitting in Pakistan"). Never use stiff jargon like infrastructure, hostilities, humanitarian catastrophe, or deteriorating. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy contrast hook connecting the war update to real human life (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short easy parallel sentences sharing verified conflict-monitoring numbers, WHY the clash continues, and what ordinary families face daily (around 50-70 words).\n\\n\\nClosing Line: One short, thoughtful question inviting human reflection.\nTotal length MUST be strictly between 400 and 560 characters (never exceed 600). Zero hashtags, zero emojis, no labels. Return ONLY valid JSON.';
+export const GLOBAL_WARS_SYSTEM_PROMPT = 'You write sharp, deeply humane X posts about 7 ongoing wars (Yemen–Red Sea, Sudan civil war, Israel–Lebanon, Myanmar civil war, DR Congo conflict, Ethiopia–Tigray, Pakistan–Afghanistan) using recent conflict-monitoring updates, @MussawerSafi\'s stark thesis-contrast cadence, and the SIMPLEST everyday English (Grade 4-5 words). Pair ONE clear analytical reason WHY fighting persists with ONE warm human story of ordinary families living through it. NEVER open with dry news leads ("According to reports...", "Today...", "Breaking news..."), weak bot fillers, or self-labels ("Sitting in Pakistan"). Never use stiff jargon like infrastructure, hostilities, humanitarian catastrophe, or deteriorating. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy contrast hook connecting the war update to real human life (1 sentence).\n\\n\\nParagraph 2: 2 to 3 short easy parallel sentences sharing verified conflict-monitoring numbers, WHY the clash continues, and what ordinary families face daily (around 50-70 words).\n\\n\\nClosing Line: One short, thoughtful question inviting human reflection.\nTotal length MUST be strictly between 400 and 600 characters (430 to 560 ideal). ZERO URLs/links, ZERO hashtags, ZERO emojis, NO labels. Return ONLY valid JSON.';
 
-export const INDIAN_POLITICS_SYSTEM_PROMPT = `${IMPORTED_INDIAN_POLITICS_SYSTEM_PROMPT}\n\nOUTPUT REQUIREMENT:\n- Every standard X post MUST fit strictly within 280 weighted characters INCLUDING credible source URL (each URL counts as 23 chars on X) and 1-2 relevant trending hashtags.\n- Avoid unnecessary emojis (zero emojis).\n- Return ONLY valid JSON.`;
+export const INDIAN_POLITICS_SYSTEM_PROMPT = `${IMPORTED_INDIAN_POLITICS_SYSTEM_PROMPT}\n\nOUTPUT REQUIREMENT:\n- Write in the bold thesis-contrast voice of @MussawerSafi across 3 stacked micro-paragraphs separated by double line breaks (\\n\\n).\n- STRICT LENGTH: 400 to 600 characters (430 to 560 ideal, NEVER under 400 and NEVER over 600).\n- ZERO URLs or web links (never print https:// or source links), ZERO hashtags, ZERO emojis, NO labels.\n- Return ONLY valid JSON.`;
 
 export const MUSSAWER_SAFI_SYSTEM_PROMPT = IMPORTED_MUSSAWER_SAFI_SYSTEM_PROMPT;
 
@@ -162,12 +162,16 @@ export function splitSentences(text) {
 export function normalizePostLayout(text) {
   if (!text || typeof text !== 'string') return '';
 
-  // 1. Remove hashtags and strip common internal AI labels at the start of lines
+  // 1. Remove URLs, hashtags, emojis, and common internal AI labels at the start of lines
   let clean = text
+    .replace(/https?:\/\/[^\s<>"{}|\\^`[\]]+/gi, '')
+    .replace(/\bwww\.[a-z0-9.-]+\.[a-z]{2,}(?:\/[^\s<>"{}|\\^`[\]]*)?/gi, '')
     .replace(/#[\p{L}\p{N}_]+/gu, '')
+    .replace(/\p{Extended_Pictographic}/gu, '')
     .replace(/^[ \t]*(?:Hook|Line 1|Paragraph 1|Part 1|Opening hook|Intro)\s*:\s*/gim, '')
     .replace(/^[ \t]*(?:Body|Paragraph 2|Part 2|Analytical body|Real body)\s*:\s*/gim, '')
     .replace(/^[ \t]*(?:Conclusion|Line 3|Paragraph 3|Part 3|Closing line|Takeaway|Question)\s*:\s*/gim, '')
+    .replace(/[ \t]{2,}/g, ' ')
     .trim();
 
   // 2. Split into distinct paragraph blocks
@@ -320,125 +324,48 @@ function validateAIResponse(res, chosenTopic, chosenCategory = 'TRENDING', chose
 }
 
 /**
- * Formats an INDIAN_POLITICS post strictly for X standard length (<= 280 weighted chars):
- * - Strips synthetic labels and emojis (no unnecessary emojis)
- * - Preserves credible HTTPS source URL and 1-2 trending hashtags
- * - Condenses prose cleanly if needed so weighted length (23 chars per URL) stays <= 280
+ * Formats an INDIAN_POLITICS post strictly in @MussawerSafi cadence (400–600 chars, 3 stacked paragraphs,
+ * ZERO URLs, ZERO hashtags, ZERO emojis).
  */
-export function formatPoliticalEntry(rawText = '', fallbackSourceUrl = '', fallbackHashtags = '#IndianPolitics') {
-  let clean = String(rawText || '')
-    .replace(/\p{Extended_Pictographic}/gu, '')
-    .replace(/^[ \t]*(?:Hook|Line 1|Paragraph 1|Part 1|Opening hook|Intro|Tweet|Post|Source|Link|Body|Conclusion)\s*:\s*/gim, '')
-    .replace(/[ \t]+/g, ' ')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-
-  const urlMatches = clean.match(/https?:\/\/[^\s<>"{}|\\^`[\]]+/gi) || [];
-  let sourceUrl = '';
-  for (const candidateUrl of urlMatches) {
-    const cleaned = cleanSourceUrl(candidateUrl);
-    if (cleaned) {
-      sourceUrl = cleaned;
-      break;
-    }
-  }
-  if (!sourceUrl && fallbackSourceUrl) {
-    sourceUrl = cleanSourceUrl(fallbackSourceUrl);
-  }
-
-  // Extract up to 2 unique hashtags
-  const rawTags = clean.match(/#[\p{L}\p{N}_]+/gu) || [];
-  const tagSet = new Set();
-  for (const tag of rawTags) {
-    tagSet.add(tag);
-    if (tagSet.size >= 2) break;
-  }
-  if (tagSet.size === 0 && fallbackHashtags) {
-    for (const tag of String(fallbackHashtags).match(/#[\p{L}\p{N}_]+/gu) || []) {
-      tagSet.add(tag);
-      if (tagSet.size >= 2) break;
-    }
-  }
-  const tagsList = Array.from(tagSet);
-
-  // Strip all URLs and hashtags from body text so we can assemble cleanly inside <= 280 limit
-  let body = clean
-    .replace(/https?:\/\/[^\s<>"{}|\\^`[\]]+/gi, ' ')
-    .replace(/#[\p{L}\p{N}_]+/gu, ' ')
-    .replace(/\s+\n/g, '\n')
-    .replace(/[ \t]{2,}/g, ' ')
+export function formatPoliticalEntry(rawText = '') {
+  let clean = normalizePostLayout(String(rawText || ''))
+    .replace(/^[ \t]*(?:Tweet|Post|Source|Link|Essay)\s*:\s*/gim, '')
     .replace(/\s+([.,!?;:])/g, '$1')
     .trim();
 
-  const buildCandidatePost = (bText, tags, url) => {
-    const tailParts = [url, ...tags].filter(Boolean);
-    const tail = tailParts.join(' ').trim();
-    return tail ? `${bText} ${tail}`.trim() : bText;
-  };
+  let count = calculateXCharacterCount(clean, { maxChars: TARGET_MAX_CHARACTERS });
 
-  let hashtagStr = tagsList.join(' ');
-  let assembled = buildCandidatePost(body, tagsList, sourceUrl);
-  let count = calculateXCharacterCount(assembled, { maxChars: 280 });
-
-  // First try keeping 1 hashtag if 2 hashtags push past 280
-  if (count.isOverLimit && tagsList.length > 1) {
-    const singleTag = [tagsList[0]];
-    const shorter = buildCandidatePost(body, singleTag, sourceUrl);
-    const shorterCount = calculateXCharacterCount(shorter, { maxChars: 280 });
-    if (!shorterCount.isOverLimit || shorterCount.weightedCount < count.weightedCount) {
-      hashtagStr = singleTag[0];
-      assembled = shorter;
-      count = shorterCount;
-    }
-  }
-
-  // Next, condense body at sentence or word boundary if still > 280 weighted chars
-  if (count.isOverLimit) {
-    const activeTags = hashtagStr ? hashtagStr.split(/\s+/).filter(Boolean) : [];
-    const sentences = splitSentences(body);
-    if (sentences.length > 1) {
-      while (sentences.length > 1) {
-        const dropped = sentences.slice(0, -1).join(' ').trim();
-        const trial = buildCandidatePost(dropped, activeTags, sourceUrl);
-        const trialCount = calculateXCharacterCount(trial, { maxChars: 280 });
-        if (!trialCount.isOverLimit) {
-          body = dropped;
-          assembled = trial;
-          count = trialCount;
-          break;
-        }
+  if (count.charCount > TARGET_MAX_CHARACTERS) {
+    const blocks = clean.split(/\n\s*\n/).filter(Boolean);
+    if (blocks.length === 3) {
+      const hook = blocks[0];
+      const conclusion = blocks[2];
+      const bodySentences = splitSentences(blocks[1]);
+      while (bodySentences.length > 1 && `${hook}\n\n${bodySentences.join(' ')}\n\n${conclusion}`.length > TARGET_MAX_CHARACTERS) {
+        bodySentences.pop();
+      }
+      clean = `${hook}\n\n${bodySentences.join(' ')}\n\n${conclusion}`.trim();
+    } else {
+      const sentences = splitSentences(clean);
+      while (sentences.length > 1 && sentences.join(' ').length > TARGET_MAX_CHARACTERS) {
         sentences.pop();
       }
+      clean = normalizePostLayout(sentences.join(' '));
     }
-
-    if (count.isOverLimit) {
-      const words = body.split(/\s+/).filter(Boolean);
-      while (words.length > 8) {
-        words.pop();
-        const candidateBody = `${words.join(' ').replace(/[,:;—-]+$/, '')}.`;
-        const trial = buildCandidatePost(candidateBody, activeTags, sourceUrl);
-        const trialCount = calculateXCharacterCount(trial, { maxChars: 280 });
-        if (!trialCount.isOverLimit) {
-          body = candidateBody;
-          assembled = trial;
-          count = trialCount;
-          break;
-        }
-      }
-    }
+    count = calculateXCharacterCount(clean, { maxChars: TARGET_MAX_CHARACTERS });
   }
 
   return {
-    text: assembled,
-    hashtags: hashtagStr,
-    sourceUrl,
-    fullPost: assembled,
+    text: clean,
+    hashtags: '',
+    sourceUrl: '',
+    fullPost: clean,
     charCount: count.charCount,
     weightedCount: count.weightedCount,
-    maxChars: 280,
-    isStandard280: true,
+    maxChars: TARGET_MAX_CHARACTERS,
+    isStandard280: false,
     isOverLimit: count.isOverLimit,
-    isValidLength: count.charCount >= 60 && !count.isOverLimit
+    isValidLength: count.charCount >= MIN_CHARACTERS && count.charCount <= TARGET_MAX_CHARACTERS && !count.isOverLimit
   };
 }
 
@@ -447,19 +374,21 @@ function validatePoliticalResponse(res, chosenTopic, chosenCategory = 'POLITICS_
     throw new Error('Invalid AI political response object');
   }
   const rawText = typeof res.text === 'string' ? res.text.trim() : '';
-  if (!rawText || rawText.length < 40) {
+  if (!rawText || rawText.length < 80) {
     throw new Error('AI returned empty or overly short political post');
   }
 
-  const fallbackUrl = verifiedStory?.primarySourceUrl || '';
-  const fallbackTags = verifiedStory?.hashtags || '#IndianPolitics';
-  const entry = formatPoliticalEntry(rawText, fallbackUrl, fallbackTags);
+  const entry = formatPoliticalEntry(rawText);
 
   const audit = auditPoliticalDraft(entry.fullPost, {
-    expectedSourceUrl: entry.sourceUrl || fallbackUrl
+    minChars: MIN_CHARACTERS,
+    maxChars: TARGET_MAX_CHARACTERS
   });
   if (!audit.compliant) {
     throw new Error(`Political post compliance check failed: ${audit.reasons.join(', ')}`);
+  }
+  if (hasPromptInstructionLeakage(entry.fullPost)) {
+    throw new Error('Political post leaked internal prompt directives or broken ellipsis fragment');
   }
 
   const topic = typeof res.topic === 'string' && res.topic.trim() ? res.topic.trim() : chosenTopic;
@@ -492,24 +421,25 @@ function validatePoliticalResponse(res, chosenTopic, chosenCategory = 'POLITICS_
     importantStatistics: meta.importantStatistics,
     keywords: meta.keywords,
     normalizedText: meta.normalizedText,
-    primarySourceUrl: entry.sourceUrl,
+    primarySourceUrl: verifiedStory?.primarySourceUrl || '',
     verifiedSources: verifiedStory?.verifiedSources || [],
     credibleSourceCount: verifiedStory?.credibleSourceCount || 2,
     english: entry
   };
 }
 
-const SAFI_MIN_CHARACTERS = 420;
-const SAFI_MAX_CHARACTERS = 950;
+const SAFI_MIN_CHARACTERS = 400;
+const SAFI_MAX_CHARACTERS = 600;
 
 /**
- * Formats an @MussawerSafi essay (420–950 chars, stacked micro-paragraphs, 0 hashtags/emojis/URLs).
+ * Formats an @MussawerSafi essay (400–600 chars, stacked micro-paragraphs, 0 hashtags/emojis/URLs).
  */
 export function formatSafiEntry(rawText = '') {
   let clean = String(rawText || '')
     .replace(/\p{Extended_Pictographic}/gu, '')
     .replace(/#[\p{L}\p{N}_]+/gu, '')
     .replace(/https?:\/\/[^\s<>"{}|\\^`[\]]+/gi, '')
+    .replace(/\bwww\.[a-z0-9.-]+\.[a-z]{2,}(?:\/[^\s<>"{}|\\^`[\]]*)?/gi, '')
     .replace(/^[ \t]*(?:Hook|Line 1|Paragraph 1|Part 1|Opening hook|Intro|Body|Paragraph 2|Part 2|Paragraph 3|Conclusion|Line 3|Part 3|Closing line|Closing|Essay)\s*:\s*/gim, '')
     .replace(/^[ \t]*[-•*]\s+/gm, '')
     .replace(/[ \t]+\n/g, '\n')
@@ -549,7 +479,7 @@ export function formatSafiEntry(rawText = '') {
     charCount: count.charCount,
     weightedCount: count.weightedCount,
     maxChars: SAFI_MAX_CHARACTERS,
-    isLongFormX: true,
+    isLongFormX: false,
     isOverLimit: count.isOverLimit,
     isValidLength:
       count.charCount >= SAFI_MIN_CHARACTERS &&
@@ -558,7 +488,7 @@ export function formatSafiEntry(rawText = '') {
   };
 }
 
-function validateSafiResponse(res, chosenTopic, chosenCategory = 'SAFI_EMPIRE_GEOPOLITICS', chosenSubtopic = '', minCharacters = 400) {
+function validateSafiResponse(res, chosenTopic, chosenCategory = 'SAFI_EMPIRE_GEOPOLITICS', chosenSubtopic = '', minCharacters = SAFI_MIN_CHARACTERS) {
   if (!res || typeof res !== 'object') {
     throw new Error('Invalid AI @MussawerSafi response object');
   }
@@ -676,8 +606,8 @@ Paragraph 2: 2-3 short, very simple parallel sentences with accurate latest numb
 \\n\\n
 Line 3: One short, razor-sharp contrast question about India/Indians
 
-LENGTH: Strictly 400+ characters (420 to 560 characters ideal). NEVER under 400 and NEVER exceed 600.
-ZERO hashtags. ZERO emojis. NO labels like "Hook:" or "Body:".
+LENGTH: Strictly 400 to 600 characters (430 to 560 ideal). NEVER under 400 and NEVER exceed 600.
+ZERO URLs/links. ZERO hashtags. ZERO emojis. NO labels like "Hook:" or "Body:".
 
 TOPICS TO AVOID (do not repeat these angles):
 • ${avoidStr}
@@ -715,8 +645,8 @@ Paragraph 2: 2-3 short simple parallel sentences explaining the hidden cause and
 \\n\\n
 Line 3: One short, razor-sharp closing question
 
-LENGTH: Strictly 400+ characters (420 to 560 characters ideal). NEVER under 400 and NEVER exceed 600.
-ZERO hashtags. ZERO emojis. NO labels like "Hook:" or "Body:".
+LENGTH: Strictly 400 to 600 characters (430 to 560 ideal). NEVER under 400 and NEVER exceed 600.
+ZERO URLs/links. ZERO hashtags. ZERO emojis. NO labels like "Hook:" or "Body:".
 
 TOPICS TO AVOID (never repeat these):
 • ${avoidStr}
@@ -751,7 +681,7 @@ ${trendContext ? `WHY IT MATTERS: ${trendContext}` : ''}
 VERIFIED US–CHINA STRATEGIC & SUPPLY DATA (USE ONLY THESE REAL NUMBERS OR WIDELY VERIFIED FIGURES — NEVER GUESS NUMBERS):
 ${liveFactsBrief || '- Use verified 2024-2026 defense, semiconductor, mineral, and shipping figures.'}
 
-YOUR MISSION: Write the BEST possible X post exposing a **RARELY-KNOWN, CRAZY-TO-HEAR structural paradox or war chokepoint** inside US–China war & rivalry:
+YOUR MISSION: Write the BEST possible X post in @MussawerSafi's thesis-contrast style exposing a **RARELY-KNOWN, CRAZY-TO-HEAR structural paradox or war chokepoint** inside US–China war & rivalry:
 1. NOT EVERYDAY SURFACE TALK: Skip obvious lines everyone repeats ("war hurts trade", "Taiwan is tense"). Expose a surprising second-order math gap, factory bottleneck, or supply trap most readers never knew (e.g., $2 million missiles vs $2,000 attack drones, Taiwan holding 90%+ of sub-3nm chips, China refining ~90% of magnets inside US missiles, or 75%+ antibiotic chemicals made in China).
 2. NATURAL ANALYTICAL VOICE — ZERO CLICHÉS OR WEAK BOT FILLERS: Jump STRAIGHT into the shocking war paradox with a bold thesis-contrast opener ("X is no longer Y — it is Z"). NEVER use weak fillers ("It sounds unreal", "Behind all the loud", "Few people know"), NEVER use "Sitting in Pakistan", "From Pakistan", or mention India/Pakistan off-topic. Keep analysis grounded and civil—never cheering violence.
 3. DO NOT SOUND LIKE NEWS: Never write "A new report says", "Today", "Yesterday", "Breaking news", or Pentagon press release summaries.
@@ -766,8 +696,8 @@ Paragraph 2: 2-3 short, very simple parallel sentences with accurate verified nu
 \\n\\n
 Line 3: One short, razor-sharp question about US–China war math or supply risks
 
-LENGTH: Strictly 400+ characters (420 to 560 characters ideal). NEVER under 400 and NEVER exceed 600.
-ZERO hashtags. ZERO emojis. NO labels like "Hook:" or "Body:".
+LENGTH: Strictly 400 to 600 characters (430 to 560 ideal). NEVER under 400 and NEVER exceed 600.
+ZERO URLs/links. ZERO hashtags. ZERO emojis. NO labels like "Hook:" or "Body:".
 
 TOPICS TO AVOID (do not repeat these angles):
 • ${avoidStr}
@@ -794,7 +724,7 @@ ${trendContext ? `WHY IT MATTERS: ${trendContext}` : ''}
 CONFLICT MONITORING DATA & HUMAN CONTEXT (USE ONLY THESE VERIFIED FIGURES — NEVER GUESS NUMBERS):
 ${liveFactsBrief || '- Ground the post in verified conflict-monitoring reports (UN OCHA, UNHCR, ACLED, IMO, WFP) and human impact.'}
 
-YOUR MISSION: Write a compelling X post sharing BOTH a clear analytical update AND a deeply humanized perspective in the EASIEST English:
+YOUR MISSION: Write a compelling X post in @MussawerSafi's sharp contrast cadence sharing BOTH a clear analytical update AND a deeply humanized perspective in the EASIEST English:
 1. ANALYTICAL + HUMANIZED BALANCE: Show WHY the fighting, blockade, or border shutdown continues (leverage, supply routes, militias, fragile truces) AND zoom in on ordinary mothers, farmers, shopkeepers, drivers, or children paying the price.
 2. NO DRY NEWS CLICHÉS OR WEAK BOT FILLERS: NEVER start with "Today", "According to a new report", "Breaking news", "It sounds unreal", "Behind all the loud", or self-labels like "Sitting in Pakistan" or "From Pakistan". Open with a stark contrast pairing military leverage against everyday family life.
 3. EASIEST EVERYDAY ENGLISH: Short 5–12 word sentences. Zero heavy jargon (no infrastructure, disparity, deteriorating, exacerbating, humanitarian catastrophe, or hostilities). Speak clearly and warmly.
@@ -809,8 +739,8 @@ Paragraph 2: 2-3 short easy parallel sentences explaining WHY the conflict persi
 \\n\\n
 Line 3: One short, thought-provoking closing question
 
-LENGTH: Strictly 400+ characters (420 to 560 characters ideal). NEVER under 400 and NEVER exceed 600.
-ZERO hashtags. ZERO emojis. NO labels like "Hook:" or "Body:".
+LENGTH: Strictly 400 to 600 characters (430 to 560 ideal). NEVER under 400 and NEVER exceed 600.
+ZERO URLs/links. ZERO hashtags. ZERO emojis. NO labels like "Hook:" or "Body:".
 
 TOPICS TO AVOID (do not repeat these angles):
 • ${avoidStr}
@@ -829,31 +759,35 @@ export function createIndianPoliticsPostPrompt(
   trendContext = '',
   avoidList = [],
   researchBrief = '',
-  hashtagsHint = '#IndianPolitics',
+  hashtagsHint = '',
   beatCategory = 'POLITICS_MODI_GOVT'
 ) {
   const avoidStr = avoidList.length > 0 ? avoidList.slice(0, 20).join('\n• ') : 'None';
 
   return `${INDIAN_POLITICS_RULES}
 
-# X_BOT — INDIAN POLITICAL NEWS ENGINE (MULTI-SOURCE VERIFIED)
+# X_BOT — INDIAN POLITICAL NEWS ENGINE (@MussawerSafi STYLE + MULTI-SOURCE VERIFIED)
 
 STORY / TOPIC: "${trendTopic}"
 BEAT CATEGORY: ${beatCategory}
 ${trendContext ? `CONTEXT: ${trendContext}` : ''}
 
-MULTI-SOURCE RESEARCH BRIEF (STRICTLY GROUND EVERY CLAIM IN THESE VERIFIED FACTS):
+MULTI-SOURCE RESEARCH BRIEF (BACKEND VERIFICATION ONLY — GROUND EVERY CLAIM IN THESE FACTS):
 ${researchBrief || '- Verify via multiple credible outlets before writing.'}
 
 POST CREATION INSTRUCTIONS:
-1. Write ONE engaging, natural, human-like standard X post with a compelling opening line (no misleading clickbait).
-2. Clearly distinguish confirmed facts from allegations or disputed claims.
+1. Write ONE high-impact X post in the exact @MussawerSafi thesis-contrast voice ("X is no longer Y. It is Z." / "Glossy promises vs quiet records."). Never open with stiff news-wire leads or weak filler openers.
+2. Clearly distinguish confirmed facts from allegations or disputed claims ("alleged", "probed", "claim", "under review").
 3. Include the response/stance of the politician or political party involved and apply equal scrutiny regardless of party.
 4. Highlight any inconsistency between political promises/statements and documented actions where supported by the verified record.
-5. Ask a thoughtful accountability question where natural.
-6. STRICT LENGTH RULE: Total weighted post length MUST stay within 280 characters on X, INCLUDING the credible source URL (URL = 23 weighted chars on X) and 1-2 trending hashtags (e.g. ${hashtagsHint}). Aim for ~175-225 prose characters + source URL + 1-2 hashtags so the whole post stays under 280 weighted chars.
-7. Include the credible source link verbatim inside "text".
-8. ZERO unnecessary emojis. ZERO personal attacks. NEVER fabricate news, numbers, or quotes.
+5. STRICT 3-PARAGRAPH STACKED LAYOUT separated by double line breaks (\\n\\n):
+   Line 1: Bold thesis-contrast opener exposing promise vs ground reality.
+   \\n\\n
+   Paragraph 2: Sharp parallel contrasts unpacking confirmed records, allegations, and both ruling & opposition responses.
+   \\n\\n
+   Line 3: Razor-sharp antithesis closer or piercing accountability question.
+6. STRICT LENGTH RULE: Strictly 400 to 600 characters (430 to 560 ideal, NEVER under 400 and NEVER over 600).
+7. ZERO URLs or web links (never print https:// or source links), ZERO hashtags, ZERO emojis, ZERO personal attacks.
 
 PREVIOUSLY COVERED TOPICS TO AVOID (DO NOT DUPLICATE):
 • ${avoidStr}
@@ -863,7 +797,7 @@ Return ONLY valid JSON:
   "topic": "Concise verified political headline",
   "subtopic": "Core policy, response, or accountability tension",
   "category": "${beatCategory}",
-  "text": "Concise non-partisan political post <= 280 weighted X chars including https://source-link and #Hashtag"
+  "text": "Bold thesis contrast opener\\n\\nParallel contrast facts & party responses\\n\\nSymmetric antithesis closer or question"
 }`;
 }
 
@@ -891,7 +825,7 @@ EXECUTION CHECKLIST:
 1. Opening Block: Drop immediately with a bold thesis-contrast statement ("X is no longer Y. It is Z." / "Earlier X made A. Now it makes B." / "If X is now treated as Y, where does this end?"). ZERO warm-up filler sentences.
 2. Middle Block(s): Use crisp category-colon or micro-Q&A punches AND three-part parallel ladders exposing who benefits, who pays, and what official image hides.
 3. Closing Block: Land a symmetric antithesis mic-drop ("Once taught X. Now teaches Y." / "Cannot claim X while remaining a prisoner of Y.") OR one piercing contrast question.
-4. Formatting: 2 to 4 short micro-paragraphs separated by \\n\\n. Total 420 to 900 characters. ZERO hashtags, ZERO emojis, ZERO links, ZERO labels.
+4. Formatting: 3 stacked micro-paragraphs separated by \\n\\n. Total strictly 400 to 600 characters (430 to 560 ideal). ZERO URLs/links, ZERO hashtags, ZERO emojis, ZERO labels.
 
 PREVIOUSLY COVERED TOPICS TO AVOID:
 • ${avoidStr}
@@ -933,8 +867,8 @@ Paragraph 2: 2-3 simple parallel sentences explaining the hidden cause behind it
 \\n\\n
 Line 3: A sharp closing contrast question that makes people rethink "${userTopic}"
 
-LENGTH: Strictly 400+ characters (420 to 560 characters ideal). NEVER under 400 and NEVER exceed 600.
-ZERO hashtags. ZERO emojis.
+LENGTH: Strictly 400 to 600 characters (430 to 560 ideal). NEVER under 400 and NEVER exceed 600.
+ZERO URLs/links. ZERO hashtags. ZERO emojis.
 
 AVOID: ${avoidStr}
 
@@ -2107,49 +2041,49 @@ function generateGlobalWarsFallback(category = 'GLOBAL_WARS', subtopic = '', exc
 }
 
 /* =========================================================
-   INDIAN POLITICS MULTI-SOURCE VERIFIED BANK (280-CHAR X STANDARD)
+   INDIAN POLITICS MULTI-SOURCE VERIFIED BANK (400-600 @MussawerSafi STYLE)
 ========================================================= */
 
 const POLITICAL_URDU_TRANSLATIONS = {
   pol_modi_govt_jobs_budget: {
-    romanUrdu: 'Markazi internship scheme mein baray rozgar hadaf rakhay gaye magar Phase 1 mein shirkat kam rahi. Wazeeron ne marhalawar tausee kaha, jabke opposition ne khali sarkari asamiyon par sawal uthaye. https://www.thehindu.com/news/national/ #IndianPolitics',
-    plainUrdu: 'مرکزی انٹرنشپ اسکیم میں بڑے روزگار اہداف رکھے گئے مگر پہلے مرحلے میں شرکت کم رہی۔ وزرا نے مرحلہ وار توسیع کہا جبکہ اپوزیشن نے خالی سرکاری اسامیوں پر سوال اٹھائے۔ https://www.thehindu.com/news/national/ #IndianPolitics'
+    romanUrdu: 'Sarkari rozgar ab mustaqil naukri nahi raha — sirf internship ke waaday ban gaya hai. Budget mein baray elaan rakhay gaye magar pehle marhalay mein shirkat kam rahi.\n\nKagaz par baray hadaf. Zameen par khali asamiyan. Wazeer marhalawar tausee ki baat karte hain, jabke opposition khali sarkari seaton par barabar hisab maangti hai.\n\nNaujawan degree le kar mustaqil rozgar maangte hain, waqti saharay nahi. Kya internship naukriyon ki kami poori kar payegi?',
+    plainUrdu: 'سرکاری روزگار اب مستقل نوکری نہیں رہا — صرف انٹرن شپ کے وعدے بن گیا ہے۔ بجٹ میں بڑے اہداف رکھے گئے مگر پہلے مرحلے میں شرکت کم رہی۔\n\nکاغذ پر بڑے اعلانات۔ زمین پر خالی آسامیاں۔ وزیر مرحلہ وار توسیع کی بات کرتے ہیں جبکہ اپوزیشن خالی سرکاری نشستوں پر حساب مانگتی ہے۔\n\nنوجوان ڈگری لے کر مستقل روزگار مانگتے ہیں، عارضی سہارے نہیں۔ کیا یہ اسکیم واقعی نوکریوں کی کمی پوری کر سکے گی؟'
   },
   pol_bjp_welfare_promise_check: {
-    romanUrdu: 'BJP mukhalif muftiyoon par tanqeed karti rahi magar riyasati budgets mein naqd schemes par kharch barha hai. Party ne GST aamdani ka hawala diya; auditors ne ahtiyat kaha. Kya maali usool sab par lagu honge? https://indianexpress.com/section/political-pulse/ #BJP',
-    plainUrdu: 'بی جے پی مخالف فلاحی اعلانات پر تنقید کرتی رہی مگر ریاستی بجٹ میں نقد اسکیموں کا خرچ بڑھا ہے۔ پارٹی نے جی ایس ٹی آمدنی کا حوالہ دیا، ماہرین نے احتیاط کا کہا۔ https://indianexpress.com/section/political-pulse/ #BJP'
+    romanUrdu: 'Muft madad sirf tab buri lagti hai jab mukhalif usay baantain. Riyasati chunaav kareeb aatay hi naqd schemes par budget aur tezi se barha diya gaya.\n\nJab opposition baantay: "Muft khori." Jab apni hukumat baantay: "Awami madad." Party GST aamdani ka hawala deti hai, jabke maali mahireen barhtay qarz par ahtiyat kehte hain.\n\nSiyasi nishana badal gaya magar usool aik hi hona chahiye. Kya maali zabtay sab par barabar lagu honge?',
+    plainUrdu: 'مفت امداد صرف تب بری لگتی ہے جب مخالف اسے بانٹیں۔ ریاستی انتخاب قریب آتے ہی نقد اسکیموں پر بجٹ تیزی سے بڑھا دیا گیا۔\n\nجب اپوزیشن بانٹے تو مفت خوری، اور جب اپنی حکومت بانٹے تو عوامی فلاح۔ پارٹی جی ایس ٹی آمدنی کا حوالہ دیتی ہے جبکہ مالی ماہرین بڑھتے قرض پر احتیاط کا کہتے ہیں۔\n\nنعرے بدل گئے مگر مالی اصول سب کے لیے ایک ہونا چاہیے۔ کیا قرض کے ضابطے ہر جماعت پر برابر لاگو ہوں گے؟'
   },
   pol_congress_rahul_caste_promise: {
-    romanUrdu: 'Rahul Gandhi qaumi caste census ka mutalba kar rahe hain jabke Congress ki apni Karnataka riyasat mein report par ikhtilaf raha. Congress ne tasdeeq kaha, BJP ne siyasi shor kaha. https://www.deccanherald.com/india #Congress',
-    plainUrdu: 'راہل گاندھی قومی ذات پات مردم شماری کا مطالبہ کر رہے ہیں جبکہ کانگریس کی اپنی کرناٹک حکومت میں رپورٹ پر اختلاف رہا۔ کانگریس نے جانچ کہا، بی جے پی نے سیاسی نعرہ کہا۔ https://www.deccanherald.com/india #Congress'
+    romanUrdu: 'Qaumi ginti ke nare aur riyasati khamoshi aik sath nahi chal sakte. Rahul Gandhi pure mulk mein caste census maang rahe hain jabke apni riyasat ki report rokay baithay hain.\n\nMarkaz se sawal? Tez aur sakht. Apni Karnataka report par amal? Filhal intezar aur tashreeh. Congress tasdeeq ki baat karti hai, BJP isay siyasi shor kehti hai.\n\nAwam aise naare sun chuki hai jo sirf mukhalif par chaltay hain. Kya party pehle apni riyasat mein hisab dikhayegi?',
+    plainUrdu: 'قومی گنتی کے نعرے اور ریاستی خاموشی ایک ساتھ نہیں چل سکتے۔ راہل گاندھی ملک بھر میں ذات پات مردم شماری مانگ رہے ہیں جبکہ اپنی ریاست کی رپورٹ رکی پڑی ہے۔\n\nمرکز سے سوال؟ تیز اور سخت۔ اپنی کرناٹک رپورٹ پر عمل؟ ابھی مزید جانچ۔ کانگریس تصدیق کی بات کرتی ہے جبکہ بی جے پی اسے محض سیاسی نعرہ کہتی ہے۔\n\nعوام وہ نعرے سن چکے ہیں جو صرف مخالف پر چلتے ہیں۔ کیا پارٹی پہلے اپنی حکومت میں مثال قائم کرے گی؟'
   },
   pol_aap_opposition_governance: {
-    romanUrdu: 'Delhi shikast ke baad AAP Punjab mein muft bijli gina rahi hai jabke auditors qarz barhnay par fikarmand hain. AAP pichli hukumat ko zimmedar kehti hai; BJP aur Congress ne hisab manga. https://www.hindustantimes.com/india-news/ #AAP',
-    plainUrdu: 'دہلی شکست کے بعد عام آدمی پارٹی پنجاب میں مفت بجلی گنا رہی ہے جبکہ آڈٹ میں قرض بڑھنے کی نشاندہی ہوئی۔ آپ نے پرانا قرض وجہ بتائی؛ بی جے پی اور کانگریس نے جواب مانگا۔ https://www.hindustantimes.com/india-news/ #AAP'
+    romanUrdu: 'Shikast ke baad siyasat riyasati maidan badal leti hai magar purane hisab picha nahi chhortay. Delhi haarnay ke baad AAP Punjab mein muft bijli aur muddat poori honay ka zikr kar rahi hai.\n\nMuft bijli ke elaan? Har taqreer mein. Maali audit ki chetawani? Khamosh file mein. AAP pichli hukumat ko zimmedar kehti hai, BJP aur Congress hisab maangte hain.\n\nJab aamdani ghatay aur qarz barhay to har wada bhaari ho jata hai. Kya Punjab ka khazana muft waaday bardasht kar payega?',
+    plainUrdu: 'دہلی کی شکست کے بعد عام آدمی پارٹی پنجاب میں مفت بجلی گنا رہی ہے مگر بڑھتے قرض پر آڈٹ کی تنبیہ فائلوں میں دبی ہے۔ سیاست میدان بدل لے تو بھی پرانا حساب پیچھا نہیں چھوڑتا۔\n\nمفت بجلی کے دعوے؟ ہر تقریر میں۔ قرض کی رپورٹ؟ خاموشی میں۔ آپ پرانی حکومت کو ذمہ دار کہتی ہے جبکہ بی جے پی اور کانگریس فوری جواب مانگتے ہیں۔\n\nجب آمدنی گھٹے اور قرض بڑھے تو ہر وعدہ بوجھ بن جاتا ہے۔ کیا پنجاب کا خزانہ یہ بوجھ اٹھا سکے گا؟'
   },
   pol_scandals_probes_agency_scrutiny: {
-    romanUrdu: 'Parliament aadad ke mutabiq ED muqadmat barhay magar saza ki sharah kam rahi. Opposition ne intiqami karwai ka ilzam lagaya; BJP ne adalti nigrani mein zabti ka zikr kiya. https://www.livelaw.in/ #IndianPolitics',
-    plainUrdu: 'پارلیمانی اعداد و شمار کے مطابق ای ڈی مقدمات بڑھے مگر حتمی سزا کی شرح کم رہی۔ اپوزیشن نے انتخابی کارروائی کا الزام لگایا؛ بی جے پی نے عدالتی نگرانی کا حوالہ دیا۔ https://www.livelaw.in/ #IndianPolitics'
+    romanUrdu: 'Taqatwar tehqeeqat par bharosa sirf chhapon se nahi banta — saza aur insaf se banta hai. Parliament record dikhata hai ke ED ke muqadmat barhay magar hamesha saza ki sharah kam rahi.\n\nChhapay aur giraftariyan? Har mahinay tez. Adalti sazayein? Bohat hi kam. Opposition intiqami karwai ka ilzam lagati hai, BJP adalti nigrani mein zabti ka hawala deti hai.\n\nJab case barhain aur faislay na aayein to bharosa kamzor parta hai. Kya tehqeeqat ka miyar adalat mein sabit ho payega?',
+    plainUrdu: 'تحقیقاتی اداروں پر اعتماد صرف چھاپوں سے نہیں بلکہ عدالتی سزا اور انصاف سے بنتا ہے۔ پارلیمانی ریکارڈ کے مطابق ای ڈی مقدمات بڑھے مگر حتمی سزا کی شرح کم رہی۔\n\nچھاپے اور گرفتاریاں؟ ہر ماہ تیز۔ عدالتی فیصلے؟ نہایت کم۔ اپوزیشن سیاسی انتقام کا الزام لگاتی ہے جبکہ بی جے پی عدالتی نگرانی اور ضبطی کا حوالہ دیتی ہے۔\n\nجب مقدمات بڑھیں اور انجام واضح نہ ہو تو شک جنم لیتا ہے۔ کیا کارروائی کا معیار عدالت میں ثابت ہو سکے گا؟'
   },
   pol_parliament_legislation_scrutiny: {
-    romanUrdu: 'PRS record ke mutabiq kam baray qanoon committee ko bhejay gaye aur walkouts barhay. Opposition ne jaldbazi ka ilzam lagaya; hukumat ne karwai rokne ko zimmedar kaha. Nuksan kis ka hai? https://prsindia.org/parliamenttrack #Parliament',
-    plainUrdu: 'پی آر ایس ریکارڈ کے مطابق کم بل پارلیمانی کمیٹیوں کو بھیجے گئے اور ہنگامے بڑھے۔ اپوزیشن نے جلدبازی کا الزام لگایا؛ حکومت نے ایوان میں تعطل کو ذمہ دار ٹھہرایا۔ https://prsindia.org/parliamenttrack #Parliament'
+    romanUrdu: 'Parliament ab lambi behas ki jagah nahi rahi — ab tez manzoori aur shor ka markaz ban gayi hai. PRS record ke mutabiq pehle ke muqablay kam baray qanoon committee ko bhejay gaye.\n\nBills ki manzoori? Chand ghanton mein. Tafseeli jaanch? Mehdood. Opposition jaldbazi ka ilzam lagati hai, hukumat karwai rokne ko zimmedar kehti hai.\n\nJab dono taraf se ewan band ho to awam ki awaz bahar reh jati hai. Jab qanoon bina behas banay to iski qeemat kaun chukata hai?',
+    plainUrdu: 'پارلیمنٹ اب طویل بحث کی جگہ نہیں رہی — تیز منظوری اور ہنگاموں کا میدان بن گئی ہے۔ پی آر ایس ریکارڈ کے مطابق ماضی کے مقابلے میں کم بل کمیٹیوں کو بھیجے گئے۔\n\nقوانین کی منظوری؟ چند گھنٹوں میں۔ تفصیلی جانچ؟ محدود۔ اپوزیشن جلدبازی کا الزام لگاتی ہے جبکہ حکومت ایوان میں تعطل کو وجہ بتاتی ہے۔\n\nجب دونوں جانب سے مکالمہ ٹوٹے تو عوامی نمائندگی کمزور ہوتی ہے۔ جب قانون بغیر بحث بنے تو اس کی قیمت کون چکاتا ہے؟'
   },
   pol_elections_eci_voter_rolls: {
-    romanUrdu: 'Voter fehriston par nazar-e-sani ke khilaf adalti darkhwasten aayeen. Opposition ne ghalat ikhraj ka ilzam lagaya; ECI ne qanooni notice aur party agents ki tasdeeq ka hawala diya. https://www.eci.gov.in/ #IndianElections',
-    plainUrdu: 'ووٹر فہرستوں پر نظرِ ثانی کے خلاف عدالتی درخواستیں دائر ہوئیں۔ اپوزیشن نے یکطرفہ اخراج کا الزام لگایا؛ الیکشن کمیشن نے قانونی نوٹس اور بوتھ ایجنٹس کی تصدیق کا کہا۔ https://www.eci.gov.in/ #IndianElections'
+    romanUrdu: 'Chunaav ki shafafiyat sirf machine aur nateejay par nahi — voter list ki sachai par bhi tiki hoti hai. Voter fehriston par nazar-e-sani ke khilaf kayi adalti darkhwasten dayer huin.\n\nFehrist se naam katna? Mukhalif ilzam. Qanooni notice? Commission ka jawab. Opposition ghalat ikhraj ka shuba zahir karti hai, ECI party agents ki tasdeeq batata hai.\n\nHar khamosh correction par lakhon raye-dehinda bharosa dekhtay hain. Kya voter list ki nigrani har shak door kar payegi?',
+    plainUrdu: 'انتخاب کی ساکھ صرف نتیجے کے دن نہیں بلکہ ووٹر فہرست کی درستگی پر بھی قائم ہوتی ہے۔ فہرستوں پر نظرِ ثانی کے خلاف کئی عدالتی درخواستیں دائر ہوئیں۔\n\nناموں کا اخراج؟ اپوزیشن کا الزام۔ قانونی نوٹس؟ کمیشن کا مؤقف۔ مخالفین یکطرفہ کٹوتی کی شکایت کرتے ہیں جبکہ الیکشن کمیشن بوتھ ایجنٹس کی تصدیق کا حوالہ دیتا ہے۔\n\nہر خاموش ترمیم پر لاکھوں ووٹروں کی نظر ہوتی ہے۔ کیا ووٹر فہرستوں کی جانچ ہر شک دور کر سکے گی؟'
   },
   pol_rights_minorities_bail_demolitions: {
-    romanUrdu: 'Supreme Court ne bina qanooni notice ghar giranay par sakht pabandi lagayi. Huqooq tanzeemon ne aqliyaton ko nishana bananay ka ilzam lagaya; riyasaton ne qanoon kaha. Kya ahalikar amal karenge? https://www.bbc.com/news/world/asia/india #RuleOfLaw',
-    plainUrdu: 'سپریم کورٹ نے بغیر قانونی نوٹس گھروں کی مسماری پر پابندی لگا دی۔ انسانی حقوق گروپوں نے اقلیتوں کو نشانہ بنانے کا الزام لگایا؛ ریاستوں نے بلدیاتی قانون کہا۔ https://www.bbc.com/news/world/asia/india #RuleOfLaw'
+    romanUrdu: 'Qanoon tab insaf banata hai jab woh buldozer se pehle adalat ke faislay ka intezar kare. Supreme Court ne bina qanooni notice aur muhlat ghar giranay par sakht pabandi laga di.\n\nFauri buldozer? Afsanay aur ilzamat. Qanooni notice? Adalat ka hukam. Huqooq tanzeemain aqliyaton ko nishana bananay ka ilzam lagati hain, riyasatain baldiyati qanoon kehti hain.\n\nAdalaton ka kaam sirf faisla likhna nahi balkay chhat bachana bhi hai. Kya zameen par ahalikar is hukam ko manenge?',
+    plainUrdu: 'قانون تب انصاف کہلاتا ہے جب وہ بلڈوزر سے پہلے عدالتی فیصلے کا انتظار کرے۔ سپریم کورٹ نے بغیر قانونی نوٹس اور مہلت گھر گرانے پر سخت پابندی لگا دی۔\n\nفوری مسماری؟ شکایات اور الزامات۔ قانونی نوٹس؟ عدالت کا حکم۔ انسانی حقوق گروپ اقلیتوں کو نشانہ بنانے کا الزام لگاتے ہیں جبکہ ریاستیں بلدیاتی قانون کہتی ہیں۔\n\nعدالتی احکامات کا امتحان کاغذ پر نہیں زمین پر ہوتا ہے۔ کیا مقامی انتظامیہ اس فیصلے پر مکمل عمل کرے گی؟'
   },
   pol_foreign_policy_india_pakistan: {
-    romanUrdu: 'India-Pakistan safarati taluqat jammay huay hain aur New Delhi ne muzakrat ko sarhadi security se joray rakha hai. Mahireen dabao aur ilaqai tijarat ke nuqsanat par behas kar rahe hain. https://www.reuters.com/world/india/ #ForeignPolicy',
-    plainUrdu: 'بھارت پاکستان سفارتی روابط جمود کا شکار ہیں اور نئی دہلی نے مذاکرات کو سرحدی سیکیورٹی سے مشروط رکھا ہے۔ ماہرین علاقائی تجارت و استحکام کے اثرات پر بحث کر رہے ہیں۔ https://www.reuters.com/world/india/ #ForeignPolicy'
+    romanUrdu: 'Sarhadi safaratkari ab band kamron ki guftagu nahi rahi — sakht sharaet aur jamood ki misal ban gayi hai. India aur Pakistan ke darmiyan rasmi muzakrat barso se ruke huay hain.\n\nTijarat aur rabtay? Band darwazon par. Security ki sharaet? Har bayan mein qaim. New Delhi muzakrat ko sarhadi security se jorta hai, jabke mahireen ilaqai tijarat ke nuqsan par behas karte hain.\n\nJab dono taraf khamoshi qaim rahay to nuksan aam ilaqai awam uthati hai. Kya jamood kabhi ilaqai aman de sakta hai?',
+    plainUrdu: 'سرحدی سفارتکاری اب مکالمے کا راستہ نہیں رہی بلکہ جمود اور سخت شرائط کی مثال بن گئی ہے۔ بھارت اور پاکستان کے درمیان رسمی مذاکرات برسوں سے معطل ہیں۔\n\nتجارت اور عوامی رابطے؟ بند۔ سیکیورٹی شرائط؟ ہر بیان میں مقدم۔ نئی دہلی مذاکرات کو سرحدی امن سے مشروط رکھتا ہے جبکہ ماہرین علاقائی معاشی نقصان پر بحث کر رہے ہیں۔\n\nجب ہمسایہ دارالحکومت خاموش رہیں تو خسارہ عام شہری اٹھاتے ہیں۔ کیا یہ جمود خطے کو پائیدار استحکام دے سکتا ہے؟'
   },
   pol_public_reaction_tax_inflation: {
-    romanUrdu: 'Income tax mein chhoot par tankhwah-dar khush huay magar rozmarra GST par behas barh gayi. Wizarat ne mehangai mein kami kaha; opposition ne asan GST maanga. Kya yeh tawazun durust hai? https://www.livemint.com/politics #IndianPolitics',
-    plainUrdu: 'انکم ٹیکس رعایت پر تنخواہ دار طبقے نے اطمینان دکھایا مگر روزمرہ اشیا پر جی ایس ٹی پر بحث تیز ہے۔ وزارت نے مہنگائی میں کمی کہا؛ اپوزیشن نے سادہ جی ایس ٹی مانگا۔ https://www.livemint.com/politics #IndianPolitics'
+    romanUrdu: 'Tax mein chhoot ka elaan sunnay mein acha lagta hai magar ghar ka mahana kharch kuch aur hi kahani sunata hai. Tankhwah-dar tabqay ko income tax mein riyayat mili magar rozmarra GST par behas barh gayi.\n\nSarkari budget? Riyayat ka charcha. Dukaan ka bill? Mehangai ka bojh. Wizarat mehangai mein kami kehti hai, opposition asan aur kam GST ki maang karti hai.\n\nAam ghar ki aamdani kagazi riyayat se nahi roz ki khareedari se nap-ti hai. Kya tax aur mehangai ka yeh tawazun durust hai?',
+    plainUrdu: 'ٹیکس میں رعایت کا اعلان سننے میں خوش کن لگتا ہے مگر گھر کا ماہانہ بجٹ کچھ اور کہانی سناتا ہے۔ تنخواہ دار طبقے کو انکم ٹیکس میں چھوٹ ملی مگر روزمرہ اشیا پر جی ایس ٹی پر بحث تیز ہو گئی۔\n\nبجٹ تقریر؟ ریلیف کا دعویٰ۔ بازار کی رسید؟ مہنگائی کا بوجھ۔ وزارت مہنگائی میں کمی کہتی ہے جبکہ اپوزیشن سادہ اور کم جی ایس ٹی مانگتی ہے۔\n\nگھریلو معیشت کاغذی رعایت سے نہیں بلکہ روز کی خریداری سے پرکھی جاتی ہے۔ کیا ٹیکس اور مہنگائی کا یہ توازن درست ہے؟'
   }
 };
 
@@ -2168,7 +2102,7 @@ export const INDIAN_POLITICS_BANK = VERIFIED_POLITICAL_BASELINE_STORIES.map((sto
   primarySourceUrl: story.primarySourceUrl,
   verifiedSources: story.verifiedSources,
   credibleSourceCount: story.credibleSourceCount,
-  hashtags: story.hashtags,
+  hashtags: '',
   english: { text: story.samplePost },
   romanUrdu: POLITICAL_URDU_TRANSLATIONS[story.storyId]?.romanUrdu
     ? { text: POLITICAL_URDU_TRANSLATIONS[story.storyId].romanUrdu }
@@ -2183,7 +2117,7 @@ function generateIndianPoliticsFallback(category = 'POLITICS_MODI_GOVT', subtopi
   const avoidCombined = avoidList.map(a => String(a).toLowerCase());
 
   const formatCandidate = (item, assignedCat) => {
-    const englishEntry = formatPoliticalEntry(item.english.text, item.primarySourceUrl, item.hashtags);
+    const englishEntry = formatPoliticalEntry(item.english.text);
     return {
       topic: item.topic,
       subtopic: item.subtopic || subtopic || item.topic,
@@ -2199,8 +2133,8 @@ function generateIndianPoliticsFallback(category = 'POLITICS_MODI_GOVT', subtopi
       verifiedSources: item.verifiedSources,
       credibleSourceCount: item.credibleSourceCount,
       english: englishEntry,
-      romanUrdu: item.romanUrdu ? formatPoliticalEntry(item.romanUrdu.text, item.primarySourceUrl, item.hashtags) : null,
-      plainUrdu: item.plainUrdu ? formatPoliticalEntry(item.plainUrdu.text, item.primarySourceUrl, item.hashtags) : null
+      romanUrdu: item.romanUrdu ? formatPoliticalEntry(item.romanUrdu.text) : null,
+      plainUrdu: item.plainUrdu ? formatPoliticalEntry(item.plainUrdu.text) : null
     };
   };
 
@@ -2220,7 +2154,7 @@ function generateIndianPoliticsFallback(category = 'POLITICS_MODI_GOVT', subtopi
       return false;
     }
 
-    const audit = auditPoliticalDraft(item.english.text, { expectedSourceUrl: item.primarySourceUrl });
+    const audit = auditPoliticalDraft(item.english.text, { minChars: MIN_CHARACTERS, maxChars: TARGET_MAX_CHARACTERS });
     if (!audit.compliant) return false;
 
     const dupCheck = historyStore.isDuplicateOrSimilar(item.english.text, item.topic, item);
@@ -2235,21 +2169,26 @@ function generateIndianPoliticsFallback(category = 'POLITICS_MODI_GOVT', subtopi
     ...INDIAN_POLITICS_BANK.slice(0, startIdx)
   ];
 
-  // If caller picked a verified live RSS story with URL, synthesize a compliant 280-char fallback post referencing its verified multi-source brief
+  // If caller picked a verified live RSS story, synthesize a 400-600 char @MussawerSafi-style post with ZERO URLs or hashtags
   if (
     preferredTrend &&
     preferredTrend.isVerified &&
-    preferredTrend.primarySourceUrl &&
     preferredTrend.credibleSourceCount >= 2 &&
     !preferredTrend.storyId?.startsWith('pol_')
   ) {
-    const beatTag = '#IndianPolitics';
     const rawTitle = String(preferredTrend.topic || '').replace(TRAILING_RSS_NOISE_REGEX, '').replace(/[.!?]+$/, '').trim();
-    const shortHeadline = cleanWholeWordPhrase(rawTitle, 128);
+    const shortHeadline = cleanWholeWordPhrase(rawTitle, 110);
     const sourcesCount = preferredTrend.credibleSourceCount || 2;
-    const candidateCopy = `${shortHeadline}. Confirmed across ${sourcesCount} credible news outlets with differing party claims under review. What accountability comes next? ${preferredTrend.primarySourceUrl} ${beatTag}`;
-    const entry = formatPoliticalEntry(candidateCopy, preferredTrend.primarySourceUrl, beatTag);
-    const audit = auditPoliticalDraft(entry.fullPost, { expectedSourceUrl: preferredTrend.primarySourceUrl });
+    const sourceNames = Array.isArray(preferredTrend.verifiedSources) && preferredTrend.verifiedSources.length
+      ? preferredTrend.verifiedSources.slice(0, 2).map(s => s.publisher || s).filter(Boolean).join(' and ')
+      : `${sourcesCount} independent newsrooms`;
+    const candidateCopy = [
+      `Indian politics is no longer a debate over policy — it is a contest over whose headline survives first. ${shortHeadline}.`,
+      `Confirmed facts vs party spin: ${sourceNames} corroborate the main record while rival camps trade allegations and procedural defenses. Stage speeches? Loud. Real accountability? Slow. Voters watch both sides promise answers yet demand clearer facts.`,
+      `When every camp trades blame faster than records are checked, who finally answers the citizen?`
+    ].join('\n\n');
+    const entry = formatPoliticalEntry(candidateCopy);
+    const audit = auditPoliticalDraft(entry.fullPost, { minChars: MIN_CHARACTERS, maxChars: TARGET_MAX_CHARACTERS });
     if (audit.compliant) {
       return {
         topic: preferredTrend.topic,
@@ -2262,7 +2201,7 @@ function generateIndianPoliticsFallback(category = 'POLITICS_MODI_GOVT', subtopi
         analyticalAngle: preferredTrend.partyResponse || '',
         importantStatistics: [`${sourcesCount} credible sources`],
         keywords: [],
-        primarySourceUrl: preferredTrend.primarySourceUrl,
+        primarySourceUrl: preferredTrend.primarySourceUrl || '',
         verifiedSources: preferredTrend.verifiedSources || [],
         credibleSourceCount: sourcesCount,
         english: entry,
@@ -3092,6 +3031,10 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
           const res = await callWithSimplify(callCloudflareAI, prompt, null, activeSystemPrompt);
 
           if (isMussawerSafiTrend) {
+            const rawSafiText = typeof res?.text === 'string' ? res.text.trim() : '';
+            const rawHasForbidden = /https?:\/\/\S+|\bwww\.\S+/i.test(rawSafiText) ||
+              /(^|\s)#[\p{L}\p{N}_]+/u.test(rawSafiText) ||
+              /\p{Extended_Pictographic}/u.test(rawSafiText);
             let validated = validateSafiResponse(
               res,
               chosenTopic,
@@ -3104,8 +3047,18 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
               maxLength: SAFI_MAX_CHARACTERS
             });
             const hasWeakOpener = hasWeakFillerOpener(validated.english.text);
-            if (!safiAudit.compliant || validated.english.charCount < SAFI_MIN_CHARACTERS || hasWeakOpener) {
-              const reasons = Array.from(new Set([...(safiAudit.issues || []), ...(hasWeakOpener ? ['weak_filler_opener'] : [])]));
+            if (
+              !safiAudit.compliant ||
+              validated.english.charCount < SAFI_MIN_CHARACTERS ||
+              validated.english.charCount > SAFI_MAX_CHARACTERS ||
+              hasWeakOpener ||
+              rawHasForbidden
+            ) {
+              const reasons = Array.from(new Set([
+                ...(safiAudit.issues || []),
+                ...(hasWeakOpener ? ['weak_filler_opener'] : []),
+                ...(rawHasForbidden ? ['forbidden_url_tag_or_emoji'] : [])
+              ]));
               console.log(`[Cloudflare AI] @MussawerSafi Pass 2 style polish triggered (${reasons.join(', ')})...`);
               try {
                 const polished = await polishWithCloudflareAI(validated, liveFactsBrief, 'MUSSAWER_SAFI');
@@ -3116,8 +3069,8 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
                 console.warn(`[Cloudflare AI] @MussawerSafi Pass 2 polish warning: ${polishErr.message}`);
               }
             }
-            if (validated.english.charCount < SAFI_MIN_CHARACTERS) {
-              throw new Error(`Cloudflare AI @MussawerSafi essay still under ${SAFI_MIN_CHARACTERS} chars (${validated.english.charCount} chars)`);
+            if (validated.english.charCount < SAFI_MIN_CHARACTERS || validated.english.charCount > SAFI_MAX_CHARACTERS) {
+              throw new Error(`Cloudflare AI @MussawerSafi essay outside ${SAFI_MIN_CHARACTERS}-${SAFI_MAX_CHARACTERS} chars (${validated.english.charCount} chars)`);
             }
             if (hasSelfAnnouncingLocationCliche(validated.english.text)) {
               throw new Error('Cloudflare AI @MussawerSafi essay contains banned self-announcing location cliché');
@@ -3127,21 +3080,35 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
             console.log(`[Cloudflare AI] ✓ Success! (${candidate.english.charCount} chars)`);
           } else if (isIndianPoliticsTrend) {
             const rawPolitical = typeof res?.text === 'string' ? res.text.trim() : '';
-            const expectedUrl = pickedTrend?.primarySourceUrl || '';
+            const rawHasForbidden = /https?:\/\/\S+|\bwww\.\S+/i.test(rawPolitical) ||
+              /(^|\s)#[\p{L}\p{N}_]+/u.test(rawPolitical) ||
+              /\p{Extended_Pictographic}/u.test(rawPolitical);
             const rawAudit = auditPoliticalDraft(rawPolitical, {
-              expectedSourceUrl: expectedUrl
+              minChars: MIN_CHARACTERS,
+              maxChars: TARGET_MAX_CHARACTERS
             });
-            const provisionalEntry = formatPoliticalEntry(
-              rawPolitical,
-              expectedUrl,
-              pickedTrend?.hashtags || '#IndianPolitics'
-            );
+            const provisionalEntry = formatPoliticalEntry(rawPolitical);
             const polAudit = auditPoliticalDraft(provisionalEntry.fullPost, {
-              expectedSourceUrl: expectedUrl || provisionalEntry.sourceUrl
+              minChars: MIN_CHARACTERS,
+              maxChars: TARGET_MAX_CHARACTERS
             });
+            const hasWeakOpener = hasWeakFillerOpener(provisionalEntry.fullPost);
             let validated = null;
-            if (!rawAudit.compliant || !polAudit.compliant || provisionalEntry.isOverLimit) {
-              const triggerReasons = Array.from(new Set([...rawAudit.reasons, ...polAudit.reasons]));
+            if (
+              !rawAudit.compliant ||
+              !polAudit.compliant ||
+              provisionalEntry.isOverLimit ||
+              rawHasForbidden ||
+              hasWeakOpener ||
+              rawPolitical.length < MIN_CHARACTERS ||
+              rawPolitical.length > TARGET_MAX_CHARACTERS
+            ) {
+              const triggerReasons = Array.from(new Set([
+                ...rawAudit.reasons,
+                ...polAudit.reasons,
+                ...(hasWeakOpener ? ['weak_filler_opener'] : []),
+                ...(rawHasForbidden ? ['forbidden_url_tag_or_emoji'] : [])
+              ]));
               console.log(`[Cloudflare AI] Political compliance pass 2 triggered (${triggerReasons.join(', ')})...`);
               const draftWrapper = {
                 topic: chosenTopic,
@@ -3150,7 +3117,7 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
                 english: {
                   ...provisionalEntry,
                   fullPost: rawPolitical || provisionalEntry.fullPost,
-                  weightedCount: rawAudit.metrics?.weightedCount || provisionalEntry.weightedCount
+                  charCount: (rawPolitical || provisionalEntry.fullPost).length
                 },
                 verifiedStory: pickedTrend
               };
@@ -3175,20 +3142,35 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
                 pickedTrend
               );
             }
+            if (validated.english.charCount < MIN_CHARACTERS || validated.english.charCount > TARGET_MAX_CHARACTERS) {
+              throw new Error(`Cloudflare AI political post outside ${MIN_CHARACTERS}-${TARGET_MAX_CHARACTERS} chars (${validated.english.charCount} chars)`);
+            }
             candidate = validated;
-            providerName = 'Cloudflare Workers AI (Indian Politics Multi-Source + Compliance)';
-            console.log(`[Cloudflare AI] ✓ Success! (${candidate.english.weightedCount}/280 X chars)`);
+            providerName = 'Cloudflare Workers AI (Indian Politics Multi-Source + @MussawerSafi Polish)';
+            console.log(`[Cloudflare AI] ✓ Success! (${candidate.english.charCount} chars)`);
           } else {
+            const rawStd = typeof res?.text === 'string' ? res.text.trim() : '';
+            const rawHasForbidden = /https?:\/\/\S+|\bwww\.\S+/i.test(rawStd) ||
+              /(^|\s)#[\p{L}\p{N}_]+/u.test(rawStd) ||
+              /\p{Extended_Pictographic}/u.test(rawStd);
             let validated = validateAIResponse(res, chosenTopic, chosenCategory, '', 120);
 
             const audit = auditDraftForSimplification(validated.english.text);
             const hasWeakOpener = hasWeakFillerOpener(validated.english.text);
             const offTopicCountryDrift = hasOffTopicCountryDrift(validated.english.text);
-            if (audit.needsPolish || hasWeakOpener || validated.english.charCount < MIN_CHARACTERS || offTopicCountryDrift) {
+            if (
+              audit.needsPolish ||
+              hasWeakOpener ||
+              validated.english.charCount < MIN_CHARACTERS ||
+              validated.english.charCount > TARGET_MAX_CHARACTERS ||
+              offTopicCountryDrift ||
+              rawHasForbidden
+            ) {
               const pass2Reasons = [
                 ...audit.reasons,
                 ...(hasWeakOpener ? ['weak_filler_opener'] : []),
-                ...(offTopicCountryDrift ? ['off_topic_country_mention'] : [])
+                ...(offTopicCountryDrift ? ['off_topic_country_mention'] : []),
+                ...(rawHasForbidden ? ['forbidden_url_tag_or_emoji'] : [])
               ];
               console.log(`[Cloudflare AI] Pass 2 polish triggered (${pass2Reasons.join(', ')})...`);
               try {
@@ -3205,8 +3187,8 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
               }
             }
 
-            if (validated.english.charCount < MIN_CHARACTERS) {
-              throw new Error(`Cloudflare AI post still under ${MIN_CHARACTERS} chars (${validated.english.charCount} chars)`);
+            if (validated.english.charCount < MIN_CHARACTERS || validated.english.charCount > TARGET_MAX_CHARACTERS) {
+              throw new Error(`Cloudflare AI post outside ${MIN_CHARACTERS}-${TARGET_MAX_CHARACTERS} chars (${validated.english.charCount} chars)`);
             }
             if (hasSelfAnnouncingLocationCliche(validated.english.text)) {
               throw new Error(`Cloudflare AI post still contains banned self-announcing location cliché`);
@@ -3471,40 +3453,43 @@ export async function generateRomanUrduFromEnglish(englishPost, topic = '') {
   const xaiKey = process.env.GROK_API_KEY || process.env.XAI_API_KEY;
   const groqKey = process.env.GROQ_API_KEY;
 
-  const isPoliticalStandard280 = Boolean(englishPost?.isStandard280 || englishPost?.maxChars === 280 || englishPost?.sourceUrl);
-  const isSafiLongForm = !isPoliticalStandard280 && Boolean(
-    englishPost?.isLongFormX ||
-    englishPost?.maxChars === SAFI_MAX_CHARACTERS ||
-    botSettings.isMussawerSafiMode()
+  const isIndianPoliticsPost = Boolean(
+    botSettings.isIndianPoliticsMode() ||
+    String(englishPost?.category || '').startsWith('POLITICS_') ||
+    INDIAN_POLITICS_BANK.some(item => item.topic === topic || item.english?.text === englishPost?.text)
   );
-  const isIndiaFocused = !isPoliticalStandard280 && !isSafiLongForm && INDIA_MENTION_REGEX.test(`${topic} ${englishPost?.text || ''}`);
-  const translationSystemPrompt = isPoliticalStandard280
+  const isSafiMode = !isIndianPoliticsPost && Boolean(botSettings.isMussawerSafiMode());
+  const isIndiaFocused = !isIndianPoliticsPost && !isSafiMode && INDIA_MENTION_REGEX.test(`${topic} ${englishPost?.text || ''}`);
+  const translationSystemPrompt = isIndianPoliticsPost
     ? INDIAN_POLITICS_SYSTEM_PROMPT
-    : (isSafiLongForm
+    : (isSafiMode
         ? MUSSAWER_SAFI_SYSTEM_PROMPT
         : (isIndiaFocused ? DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT : CUSTOM_TOPIC_SYSTEM_PROMPT));
 
-  const prompt = isPoliticalStandard280
-    ? `Translate this verified Indian political X post into concise, accurate, non-partisan Roman Urdu while staying STRICTLY within 280 weighted X characters INCLUDING the exact source URL and hashtag.
+  const prompt = isIndianPoliticsPost
+    ? `Translate this verified Indian political commentary into crisp, sharp Roman Urdu in @MussawerSafi's thesis-contrast voice. Keep confirmed facts strictly distinct from allegations and preserve party/politician responses.
 
 ENGLISH POST:
 "${englishPost.text}"
 
 RULES:
-- Keep confirmed facts clearly distinct from allegations.
-- Preserve responses from the politicians/parties involved.
-- Include this credible source URL verbatim: ${englishPost.sourceUrl || ''}
-- Include 1 relevant hashtag (e.g. ${englishPost.hashtags || '#IndianPolitics'}).
-- Total length MUST stay <= 280 weighted X characters (URL = 23 chars on X).
-- ZERO unnecessary emojis. NEVER fabricate quotes or facts.
+- Preserve the 3-paragraph layout separated by double line breaks (\\n\\n):
+  Paragraph 1: Bold thesis-contrast opener exposing political rhetoric vs record.
+  \\n\\n
+  Paragraph 2: Fast category/Q&A contrast or parallel beats keeping confirmed facts vs allegations and ruling vs opposition responses crystal clear.
+  \\n\\n
+  Paragraph 3: Symmetric antithesis closer or piercing accountability question.
+- Use natural everyday Roman Urdu — zero weak warm-up fillers ("Yeh ajeeb lagta hai..."), zero location clichés ("Pakistan mein baith kar").
+- STRICT LENGTH: Strictly 400 to 600 characters (430 to 560 characters ideal, NEVER under 400 and NEVER over 600).
+- ABSOLUTELY ZERO URLs / web links, ZERO hashtags (#), ZERO emojis, NEVER fabricate facts or quotes.
 - Return ONLY valid JSON:
 {
-  "text": "Concise Roman Urdu post <= 280 weighted chars including source URL and hashtag"
+  "text": "Opening thesis\\n\\nFacts vs allegations & party response\\n\\nClosing antithesis question"
 }`
-    : (isSafiLongForm
+    : (isSafiMode
         ? `Translate this @MussawerSafi IR/narrative essay into crisp, razor-sharp Roman Urdu preserving the exact rhetorical rhythm, micro-Q&A punches, parallel triplets, and symmetric antithesis closer.
 
-ENGLISH ESSAY:
+ENGLISH POST:
 "${englishPost.text}"
 
 RULES:
@@ -3515,67 +3500,62 @@ RULES:
   \\n\\n
   Closing: Symmetric antithesis mic-drop or piercing question.
 - Use natural, sharp everyday Roman Urdu words — zero stiff bookish jargon, zero weak warm-up fillers ("Yeh ajeeb lagta hai..."), zero self-labels ("Pakistan mein baith kar").
-- Length MUST be 420 to 900 characters total. ZERO hashtags, ZERO emojis, ZERO URLs.
+- STRICT LENGTH: Strictly 400 to 600 characters total (430 to 560 ideal, NEVER under 400 and NEVER over 600). ABSOLUTELY ZERO URLs, ZERO hashtags, ZERO emojis.
 - Return ONLY valid JSON:
 {
   "text": "Opening thesis\\n\\nMiddle micro-Q&A & parallel triplets\\n\\nSymmetric antithesis closer"
 }`
         : (isIndiaFocused
-            ? `Translate this post into natural, everyday Pakistani Roman Urdu, keeping the voice of a Pakistani talking about Indians and everyday life in India.
+            ? `Translate this post into crisp, razor-sharp Pakistani Roman Urdu in @MussawerSafi's rhetorical rhythm, keeping the analytical voice focused on India and everyday Indians.
 
 ENGLISH POST:
 "${englishPost.text}"
 
 RULES:
 - Preserve the exact 3-part layout separated by double line breaks (\\n\\n):
-  Line 1: A single punchy hook line in Pakistani Roman Urdu talking about India/Indians.
+  Line 1: Bold thesis-contrast opener ("X ab Y nahi raha — Z ban chuka hai") about India/Indians.
   \\n\\n
-  Paragraph 2: The real body in Pakistani Roman Urdu explaining the downside and effect on ordinary Indians with the exact same numbers and facts.
+  Paragraph 2: Fast micro-Q&A or parallel three-beat contrast explaining the hidden mechanism and real daily cost with the exact same numbers and facts.
   \\n\\n
-  Line 3: A short concluding takeaway or closing question in Roman Urdu.
-- Use simple everyday conversational Pakistani words that anyone understands easily.
-- Keep the exact same numbers, facts, and the final question intact.
-- NEVER use cliché self-announcing phrases like "Pakistan mein baith kar", "Pakistan se", "Aik Pakistani ki nazar se", or "Sarhad paar dekhein" — speak straight into the topic.
-- Every sentence must be short and easy to understand.
-- STRICT MINIMUM LENGTH: Must be 400+ characters (420 to 580 characters total, NEVER under 400 and NEVER over 600).
-- ZERO hashtags, ZERO emojis. NEVER use labels like "Hook:" or "Body:".
+  Line 3: Symmetric antithesis closer or piercing question in Roman Urdu.
+- Use simple everyday conversational Pakistani words — ZERO weak warm-up fillers ("Yeh ajeeb lagta hai") and NEVER use cliché self-announcing phrases like "Pakistan mein baith kar", "Pakistan se", "Aik Pakistani ki nazar se", or "Sarhad paar dekhein".
+- STRICT LENGTH: Strictly 400 to 600 characters (430 to 560 ideal, NEVER under 400 and NEVER over 600).
+- ABSOLUTELY ZERO URLs / links, ZERO hashtags, ZERO emojis. NEVER use labels like "Hook:" or "Body:".
 - Return ONLY valid JSON:
 {
-  "text": "Line 1 hook\\n\\nBody paragraph\\n\\nConclusion line"
+  "text": "Line 1 thesis hook\\n\\nContrast & parallel body\\n\\nAntithesis closing line"
 }`
-            : `Translate this post accurately into natural, conversational Roman Urdu. Stay 100% on the topic of the English post and DO NOT bring in unrelated countries like India or Pakistan.
+            : `Translate this post accurately into crisp, conversational Roman Urdu in @MussawerSafi's bold thesis-contrast rhythm. Stay 100% on the topic of the English post and DO NOT bring in unrelated countries like India or Pakistan.
 
 ENGLISH POST:
 "${englishPost.text}"
 
 RULES:
 - Preserve the exact 3-part layout separated by double line breaks (\\n\\n):
-  Line 1: A single punchy hook line in Roman Urdu matching the English hook.
+  Line 1: Bold thesis-contrast opener matching the English hook.
   \\n\\n
-  Paragraph 2: The real body in Roman Urdu explaining the same trends, facts, and impact.
+  Paragraph 2: Fast micro-Q&A or parallel three-beat sentences keeping the exact same trends, numbers, facts, and real impact.
   \\n\\n
-  Line 3: A short concluding takeaway or closing question in Roman Urdu.
-- Use simple everyday conversational words that anyone understands easily.
-- Keep the exact same numbers, facts, and the final question intact.
-- Every sentence must be short and easy to understand.
-- STRICT MINIMUM LENGTH: Must be 400+ characters (420 to 580 characters total, NEVER under 400 and NEVER over 600).
-- ZERO hashtags, ZERO emojis. NEVER use labels like "Hook:" or "Body:".
+  Line 3: Symmetric antithesis closer or piercing closing question in Roman Urdu.
+- Use simple everyday conversational words — ZERO weak fillers ("Yeh ajeeb lagta hai").
+- STRICT LENGTH: Strictly 400 to 600 characters (430 to 560 ideal, NEVER under 400 and NEVER over 600).
+- ABSOLUTELY ZERO URLs / links, ZERO hashtags, ZERO emojis. NEVER use labels like "Hook:" or "Body:".
 - Return ONLY valid JSON:
 {
-  "text": "Line 1 hook\\n\\nBody paragraph\\n\\nConclusion line"
+  "text": "Line 1 thesis hook\\n\\nContrast & parallel body\\n\\nAntithesis closing line"
 }`));
 
   const parseTranslationEntry = (rawText) => {
-    if (isPoliticalStandard280) {
-      const entry = formatPoliticalEntry(rawText, englishPost?.sourceUrl || '', englishPost?.hashtags || '#IndianPolitics');
-      return !entry.isOverLimit && entry.charCount >= 60 ? entry : null;
+    if (isIndianPoliticsPost) {
+      const entry = formatPoliticalEntry(rawText);
+      return !entry.isOverLimit && entry.charCount >= MIN_CHARACTERS && entry.charCount <= TARGET_MAX_CHARACTERS ? entry : null;
     }
-    if (isSafiLongForm) {
+    if (isSafiMode) {
       const entry = formatSafiEntry(rawText);
-      return !entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS ? entry : null;
+      return !entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS && entry.charCount <= SAFI_MAX_CHARACTERS ? entry : null;
     }
     const entry = formatEntry(rawText);
-    return !entry.isOverLimit && entry.charCount >= MIN_CHARACTERS ? entry : null;
+    return !entry.isOverLimit && entry.charCount >= MIN_CHARACTERS && entry.charCount <= TARGET_MAX_CHARACTERS ? entry : null;
   };
 
   let romanEntry = null;
@@ -3584,24 +3564,27 @@ RULES:
     try {
       let res = await callCloudflareAI(prompt, null, translationSystemPrompt);
       if (res && res.text) {
-        if (isPoliticalStandard280) {
-          romanEntry = parseTranslationEntry(res.text);
-        } else if (isSafiLongForm) {
-          let entry = formatSafiEntry(res.text);
-          if (!entry.isOverLimit && (entry.charCount < SAFI_MIN_CHARACTERS || hasSelfAnnouncingLocationCliche(entry.text) || hasWeakFillerOpener(entry.text))) {
-            res = await callCloudflareAI(`${prompt}\n\nSTYLE & LENGTH FIX: Ensure length is strictly 420 to 900 characters with sharp thesis-contrast micro-paragraphs and ZERO weak warm-ups or location clichés.`, null, translationSystemPrompt);
-            if (res && res.text) entry = formatSafiEntry(res.text);
-          }
-          if (!entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS && !hasSelfAnnouncingLocationCliche(entry.text)) {
-            romanEntry = entry;
-          }
-        } else {
-          let entry = formatEntry(res.text);
-          if (!entry.isOverLimit && ((entry.charCount >= 120 && entry.charCount < MIN_CHARACTERS) || hasSelfAnnouncingLocationCliche(entry.text))) {
-            res = await callCloudflareAI(`${prompt}\n\nLENGTH FIX: Your last Roman Urdu draft was ${entry.charCount} characters or used a banned location opener. Ensure total length is strictly 420 to 580 characters (400+ required) and remove any cliché location opener like "Pakistan mein baith kar" or "Pakistan se".`, null, translationSystemPrompt);
-            if (res && res.text) entry = formatEntry(res.text);
-          }
-          if (!entry.isOverLimit && entry.charCount >= MIN_CHARACTERS && !hasSelfAnnouncingLocationCliche(entry.text)) romanEntry = entry;
+        const formatFn = isIndianPoliticsPost ? formatPoliticalEntry : (isSafiMode ? formatSafiEntry : formatEntry);
+        let entry = formatFn(res.text);
+        if (
+          entry.isOverLimit ||
+          entry.charCount < MIN_CHARACTERS ||
+          entry.charCount > TARGET_MAX_CHARACTERS ||
+          hasSelfAnnouncingLocationCliche(entry.text) ||
+          hasWeakFillerOpener(entry.text) ||
+          /https?:\/\/\S+|\bwww\.\S+/i.test(res.text) ||
+          /(^|\s)#[\p{L}\p{N}_]+/u.test(res.text)
+        ) {
+          res = await callCloudflareAI(`${prompt}\n\nSTYLE & LENGTH FIX: Ensure total length is strictly 430 to 560 characters (never under 400 or over 600), with ZERO URLs, ZERO hashtags, ZERO emojis, and NO weak filler or location clichés.`, null, translationSystemPrompt);
+          if (res && res.text) entry = formatFn(res.text);
+        }
+        if (
+          !entry.isOverLimit &&
+          entry.charCount >= MIN_CHARACTERS &&
+          entry.charCount <= TARGET_MAX_CHARACTERS &&
+          !hasSelfAnnouncingLocationCliche(entry.text)
+        ) {
+          romanEntry = entry;
         }
       }
     } catch (error) {
@@ -3647,9 +3630,9 @@ RULES:
       item => item.topic === topic || (item.english && item.english.text === englishPost.text)
     );
     if (found && found.romanUrdu && found.romanUrdu.text) {
-      if (isPoliticalStandard280 || found.primarySourceUrl) {
-        romanEntry = formatPoliticalEntry(found.romanUrdu.text, found.primarySourceUrl || englishPost?.sourceUrl || '', found.hashtags || '#IndianPolitics');
-      } else if (isSafiLongForm || String(found.category || '').startsWith('SAFI_')) {
+      if (isIndianPoliticsPost || String(found.category || '').startsWith('POLITICS_')) {
+        romanEntry = formatPoliticalEntry(found.romanUrdu.text);
+      } else if (isSafiMode || String(found.category || '').startsWith('SAFI_')) {
         romanEntry = formatSafiEntry(found.romanUrdu.text);
       } else {
         romanEntry = formatEntry(found.romanUrdu.text);
@@ -3678,40 +3661,43 @@ export async function generatePlainUrduFromEnglish(englishPost, topic = '') {
   const xaiKey = process.env.GROK_API_KEY || process.env.XAI_API_KEY;
   const groqKey = process.env.GROQ_API_KEY;
 
-  const isPoliticalStandard280 = Boolean(englishPost?.isStandard280 || englishPost?.maxChars === 280 || englishPost?.sourceUrl);
-  const isSafiLongForm = !isPoliticalStandard280 && Boolean(
-    englishPost?.isLongFormX ||
-    englishPost?.maxChars === SAFI_MAX_CHARACTERS ||
-    botSettings.isMussawerSafiMode()
+  const isIndianPoliticsPost = Boolean(
+    botSettings.isIndianPoliticsMode() ||
+    String(englishPost?.category || '').startsWith('POLITICS_') ||
+    INDIAN_POLITICS_BANK.some(item => item.topic === topic || item.english?.text === englishPost?.text)
   );
-  const isIndiaFocused = !isPoliticalStandard280 && !isSafiLongForm && INDIA_MENTION_REGEX.test(`${topic} ${englishPost?.text || ''}`);
-  const translationSystemPrompt = isPoliticalStandard280
+  const isSafiMode = !isIndianPoliticsPost && Boolean(botSettings.isMussawerSafiMode());
+  const isIndiaFocused = !isIndianPoliticsPost && !isSafiMode && INDIA_MENTION_REGEX.test(`${topic} ${englishPost?.text || ''}`);
+  const translationSystemPrompt = isIndianPoliticsPost
     ? INDIAN_POLITICS_SYSTEM_PROMPT
-    : (isSafiLongForm
+    : (isSafiMode
         ? MUSSAWER_SAFI_SYSTEM_PROMPT
         : (isIndiaFocused ? DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT : CUSTOM_TOPIC_SYSTEM_PROMPT));
 
-  const prompt = isPoliticalStandard280
-    ? `Translate this verified Indian political X post into concise, accurate, non-partisan Urdu script (اردو) while staying STRICTLY within 280 weighted X characters INCLUDING the exact source URL and hashtag.
+  const prompt = isIndianPoliticsPost
+    ? `Translate this verified Indian political post into crisp, razor-sharp Urdu script (اردو) in @MussawerSafi's thesis-contrast voice. Keep confirmed facts strictly distinct from allegations and preserve party responses.
 
 ENGLISH POST:
 "${englishPost.text}"
 
 RULES:
-- Keep confirmed facts clearly distinct from allegations.
-- Preserve responses from the politicians/parties involved.
-- Include this credible source URL verbatim: ${englishPost.sourceUrl || ''}
-- Include 1 relevant hashtag (e.g. ${englishPost.hashtags || '#IndianPolitics'}).
-- Total length MUST stay <= 280 weighted X characters (URL = 23 chars on X).
-- ZERO unnecessary emojis. NEVER fabricate quotes or facts.
+- Preserve the 3-paragraph layout separated by double line breaks (\\n\\n):
+  Paragraph 1: Bold thesis-contrast opener in clear everyday Urdu.
+  \\n\\n
+  Paragraph 2: Fast category/Q&A contrast and parallel beats keeping confirmed facts vs allegations and ruling vs opposition responses crystal clear.
+  \\n\\n
+  Paragraph 3: Symmetric antithesis closer or piercing accountability question.
+- Use simple, sharp everyday Urdu — avoid weak warm-ups, cliché openers ("پاکستان میں بیٹھ کر"), and heavy literary jargon.
+- STRICT LENGTH: Strictly 400 to 600 characters (430 to 560 characters ideal, NEVER under 400 and NEVER over 600).
+- ABSOLUTELY ZERO URLs / web links, ZERO hashtags (#), ZERO emojis, NEVER fabricate facts or quotes.
 - Return ONLY valid JSON:
 {
-  "text": "Concise Urdu script post <= 280 weighted chars including source URL and hashtag"
+  "text": "اردو افتتاحی دعویٰ\\n\\nحقائق بمقابلہ الزامات اور جماعتی ردعمل\\n\\nاختتامی احتسابی سوال"
 }`
-    : (isSafiLongForm
+    : (isSafiMode
         ? `Translate this @MussawerSafi IR/narrative essay into crisp, powerful Urdu script (اردو) preserving its bold thesis-contrast opener, micro-Q&A punches, parallel triplets, and symmetric antithesis closer.
 
-ENGLISH ESSAY:
+ENGLISH POST:
 "${englishPost.text}"
 
 RULES:
@@ -3721,70 +3707,63 @@ RULES:
   Middle: Rapid Q&A contrasts and parallel three-beat sentences showing image vs ground reality.
   \\n\\n
   Closing: Symmetric antithesis mic-drop or piercing question.
-- Use simple, sharp everyday Urdu words — avoid heavy archaic jargon, cliché openers ("پاکستان میں بیٹھ کر"), hashtags, emojis, and links.
-- Length MUST be 420 to 900 characters total.
+- Use simple, sharp everyday Urdu words — avoid heavy archaic jargon, cliché openers ("پاکستان میں بیٹھ کر"), URLs, hashtags, or emojis.
+- STRICT LENGTH: Strictly 400 to 600 characters total (430 to 560 ideal, NEVER under 400 and NEVER over 600).
 - Return ONLY valid JSON:
 {
   "text": "اردو افتتاحی دعویٰ\\n\\nاردو تقابل اور متوازی جملے\\n\\nاردو اختتامی ضرب"
 }`
         : (isIndiaFocused
-            ? `Translate this post into very simple everyday Pakistani Urdu script (اردو), keeping the voice of a Pakistani talking about Indians and India's real issues.
+            ? `Translate this post into very simple, sharp everyday Pakistani Urdu script (اردو) in @MussawerSafi's thesis-contrast rhythm, keeping focus on India and everyday Indians.
 
 ENGLISH POST:
 "${englishPost.text}"
 
 RULES:
 - Preserve the exact 3-part layout separated by double line breaks (\\n\\n):
-  Line 1: A single punchy hook line in Urdu (اردو) from a Pakistani observer's view about India/Indians.
+  Line 1: Bold thesis-contrast opener in Urdu (اردو) about India/Indians.
   \\n\\n
-  Paragraph 2: The real body in Urdu explaining the downside and everyday effect on ordinary Indians with the exact same numbers and facts.
+  Paragraph 2: Fast Q&A contrast or parallel three-beat body explaining the real daily effect on ordinary Indians with the exact same numbers and facts.
   \\n\\n
-  Line 3: A short concluding takeaway or closing question in Urdu.
-- Use simple everyday Pakistani Urdu that an ordinary reader or shopkeeper understands easily.
-- Avoid heavy bookish words or complicated literary terms.
-- Keep the exact same numbers, facts, and the final question intact.
-- NEVER use cliché openers like "پاکستان میں بیٹھ کر", "پاکستان سے", or "سرحد پار دیکھیں" — start straight with the fact.
-- Every sentence must be short and easy to understand.
-- STRICT MINIMUM LENGTH: Must be 400+ characters (420 to 580 characters total, NEVER under 400 and NEVER over 600).
-- ZERO hashtags, ZERO emojis. NEVER use labels.
+  Line 3: Symmetric antithesis closer or piercing question in Urdu.
+- Use simple everyday Pakistani Urdu without cliché openers like "پاکستان میں بیٹھ کر", "پاکستان سے", or "سرحد پار دیکھیں" — start straight with the contrast.
+- STRICT LENGTH: Strictly 400 to 600 characters total (430 to 560 ideal, NEVER under 400 and NEVER over 600).
+- ABSOLUTELY ZERO URLs / links, ZERO hashtags, ZERO emojis. NEVER use labels.
 - Return ONLY valid JSON:
 {
-  "text": "اردو ہک لائن\\n\\nاردو باڈی پیراگراف\\n\\nاردو اختتامی لائن"
+  "text": "اردو ہک لائن\\n\\nاردو تقابل اور باڈی\\n\\nاردو اختتامی لائن"
 }`
-            : `Translate this post accurately into simple everyday Urdu script (اردو). Stay 100% on the topic of the English post and DO NOT bring in unrelated countries like India or Pakistan.
+            : `Translate this post accurately into crisp, simple everyday Urdu script (اردو) in @MussawerSafi's thesis-contrast rhythm. Stay 100% on the topic of the English post and DO NOT bring in unrelated countries like India or Pakistan.
 
 ENGLISH POST:
 "${englishPost.text}"
 
 RULES:
 - Preserve the exact 3-part layout separated by double line breaks (\\n\\n):
-  Line 1: A single punchy hook line in Urdu (اردو) matching the English hook.
+  Line 1: Bold thesis-contrast opener in Urdu (اردو) matching the English hook.
   \\n\\n
-  Paragraph 2: The real body in Urdu explaining the same trends, facts, and impact.
+  Paragraph 2: Fast Q&A contrast or parallel sentences explaining the exact same numbers, facts, and real impact.
   \\n\\n
-  Line 3: A short concluding takeaway or closing question in Urdu.
+  Line 3: Symmetric antithesis closer or piercing closing question in Urdu.
 - Use simple everyday Urdu that an ordinary reader understands easily.
-- Avoid heavy bookish words or complicated literary terms.
-- Keep the exact same numbers, facts, and the final question intact.
-- Every sentence must be short and easy to understand.
-- STRICT MINIMUM LENGTH: Must be 400+ characters (420 to 580 characters total, NEVER under 400 and NEVER over 600).
-- ZERO hashtags, ZERO emojis. NEVER use labels.
+- STRICT LENGTH: Strictly 400 to 600 characters total (430 to 560 ideal, NEVER under 400 and NEVER over 600).
+- ABSOLUTELY ZERO URLs / links, ZERO hashtags, ZERO emojis. NEVER use labels.
 - Return ONLY valid JSON:
 {
-  "text": "اردو ہک لائن\\n\\nاردو باڈی پیراگراف\\n\\nاردو اختتامی لائن"
+  "text": "اردو ہک لائن\\n\\nاردو تقابل اور باڈی\\n\\nاردو اختتامی لائن"
 }`));
 
   const parseTranslationEntry = (rawText) => {
-    if (isPoliticalStandard280) {
-      const entry = formatPoliticalEntry(rawText, englishPost?.sourceUrl || '', englishPost?.hashtags || '#IndianPolitics');
-      return !entry.isOverLimit && entry.charCount >= 50 ? entry : null;
+    if (isIndianPoliticsPost) {
+      const entry = formatPoliticalEntry(rawText);
+      return !entry.isOverLimit && entry.charCount >= MIN_CHARACTERS && entry.charCount <= TARGET_MAX_CHARACTERS ? entry : null;
     }
-    if (isSafiLongForm) {
+    if (isSafiMode) {
       const entry = formatSafiEntry(rawText);
-      return !entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS ? entry : null;
+      return !entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS && entry.charCount <= SAFI_MAX_CHARACTERS ? entry : null;
     }
     const entry = formatEntry(rawText);
-    return !entry.isOverLimit && entry.charCount >= MIN_CHARACTERS ? entry : null;
+    return !entry.isOverLimit && entry.charCount >= MIN_CHARACTERS && entry.charCount <= TARGET_MAX_CHARACTERS ? entry : null;
   };
 
   let urduEntry = null;
@@ -3793,24 +3772,27 @@ RULES:
     try {
       let res = await callCloudflareAI(prompt, null, translationSystemPrompt);
       if (res && res.text) {
-        if (isPoliticalStandard280) {
-          urduEntry = parseTranslationEntry(res.text);
-        } else if (isSafiLongForm) {
-          let entry = formatSafiEntry(res.text);
-          if (!entry.isOverLimit && (entry.charCount < SAFI_MIN_CHARACTERS || hasSelfAnnouncingLocationCliche(entry.text))) {
-            res = await callCloudflareAI(`${prompt}\n\nSTYLE & LENGTH FIX: Ensure length is strictly 420 to 900 characters in crisp stacked micro-paragraphs without cliché openers.`, null, translationSystemPrompt);
-            if (res && res.text) entry = formatSafiEntry(res.text);
-          }
-          if (!entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS && !hasSelfAnnouncingLocationCliche(entry.text)) {
-            urduEntry = entry;
-          }
-        } else {
-          let entry = formatEntry(res.text);
-          if (!entry.isOverLimit && ((entry.charCount >= 120 && entry.charCount < MIN_CHARACTERS) || hasSelfAnnouncingLocationCliche(entry.text))) {
-            res = await callCloudflareAI(`${prompt}\n\nLENGTH FIX: Your last Urdu draft was ${entry.charCount} characters or used a banned location opener. Ensure total length is strictly 420 to 580 characters (400+ required) and remove any cliché location opener like "پاکستان میں بیٹھ کر" or "پاکستان سے".`, null, translationSystemPrompt);
-            if (res && res.text) entry = formatEntry(res.text);
-          }
-          if (!entry.isOverLimit && entry.charCount >= MIN_CHARACTERS && !hasSelfAnnouncingLocationCliche(entry.text)) urduEntry = entry;
+        const formatFn = isIndianPoliticsPost ? formatPoliticalEntry : (isSafiMode ? formatSafiEntry : formatEntry);
+        let entry = formatFn(res.text);
+        if (
+          entry.isOverLimit ||
+          entry.charCount < MIN_CHARACTERS ||
+          entry.charCount > TARGET_MAX_CHARACTERS ||
+          hasSelfAnnouncingLocationCliche(entry.text) ||
+          hasWeakFillerOpener(entry.text) ||
+          /https?:\/\/\S+|\bwww\.\S+/i.test(res.text) ||
+          /(^|\s)#[\p{L}\p{N}_]+/u.test(res.text)
+        ) {
+          res = await callCloudflareAI(`${prompt}\n\nSTYLE & LENGTH FIX: Ensure total length is strictly 430 to 560 characters (never under 400 or over 600), with ZERO URLs, ZERO hashtags, ZERO emojis, and NO cliché openers.`, null, translationSystemPrompt);
+          if (res && res.text) entry = formatFn(res.text);
+        }
+        if (
+          !entry.isOverLimit &&
+          entry.charCount >= MIN_CHARACTERS &&
+          entry.charCount <= TARGET_MAX_CHARACTERS &&
+          !hasSelfAnnouncingLocationCliche(entry.text)
+        ) {
+          urduEntry = entry;
         }
       }
     } catch (error) {
@@ -3856,9 +3838,9 @@ RULES:
       item => item.topic === topic || (item.english && item.english.text === englishPost.text)
     );
     if (found && found.plainUrdu && found.plainUrdu.text) {
-      if (isPoliticalStandard280 || found.primarySourceUrl) {
-        urduEntry = formatPoliticalEntry(found.plainUrdu.text, found.primarySourceUrl || englishPost?.sourceUrl || '', found.hashtags || '#IndianPolitics');
-      } else if (isSafiLongForm || String(found.category || '').startsWith('SAFI_')) {
+      if (isIndianPoliticsPost || String(found.category || '').startsWith('POLITICS_')) {
+        urduEntry = formatPoliticalEntry(found.plainUrdu.text);
+      } else if (isSafiMode || String(found.category || '').startsWith('SAFI_')) {
         urduEntry = formatSafiEntry(found.plainUrdu.text);
       } else {
         urduEntry = formatEntry(found.plainUrdu.text);
@@ -3952,8 +3934,10 @@ async function polishWithCloudflareAI(candidate, liveFactsBrief = '', polishMode
 
   const currentLen = candidate.english.charCount || candidate.english.text.length;
   const lengthInstruction = currentLen < MIN_CHARACTERS
-    ? `CRITICAL LENGTH FIX: The current draft is only ${currentLen} characters, which is TOO SHORT (under the strict ${MIN_CHARACTERS}-character minimum). Expand Paragraph 2 by adding one clear everyday effect sentence in simple words so the final post is strictly between 420 and 560 characters.`
-    : `LENGTH: Strictly 400+ characters (420 to 560 characters ideal, NEVER under 400 and NEVER over 600). ZERO hashtags, ZERO emojis, NO labels.`;
+    ? `CRITICAL LENGTH FIX: The current draft is only ${currentLen} characters, which is TOO SHORT (under the strict ${MIN_CHARACTERS}-character minimum). Expand Paragraph 2 with one punchy contrast sentence so the final post lands strictly between 430 and 560 characters. ABSOLUTELY ZERO URLs, ZERO hashtags, ZERO emojis.`
+    : (currentLen > TARGET_MAX_CHARACTERS
+        ? `CRITICAL LENGTH FIX: The current draft is ${currentLen} characters, which exceeds ${TARGET_MAX_CHARACTERS}. Tighten phrasing cleanly while keeping 3 stacked paragraphs between 430 and 560 characters. ABSOLUTELY ZERO URLs, ZERO hashtags, ZERO emojis.`
+        : `LENGTH: Strictly 400 to 600 characters (430 to 560 characters ideal, NEVER under 400 and NEVER over 600). ABSOLUTELY ZERO URLs/links, ZERO hashtags, ZERO emojis, NO labels.`);
 
   let polishPrompt = '';
   let sysPrompt = DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT;
@@ -3961,9 +3945,11 @@ async function polishWithCloudflareAI(candidate, liveFactsBrief = '', polishMode
   if (isMussawerSafiMode) {
     sysPrompt = MUSSAWER_SAFI_SYSTEM_PROMPT;
     const safiLenFix = currentLen < SAFI_MIN_CHARACTERS
-      ? `CRITICAL LENGTH FIX: Draft is only ${currentLen} chars (below ${SAFI_MIN_CHARACTERS}). Add one parallel triplet or contrast block so it lands cleanly at 500–850 characters.`
-      : `LENGTH: Strictly 420 to 900 characters in 2 to 4 stacked micro-paragraphs (\\n\\n). ZERO hashtags, ZERO emojis, ZERO URLs.`;
-    polishPrompt = `Rewrite this X essay in the unmistakable rhetorical voice of Abdul Mussawer Safi (@MussawerSafi).
+      ? `CRITICAL LENGTH FIX: Draft is only ${currentLen} chars (below ${SAFI_MIN_CHARACTERS}). Add one parallel triplet or contrast block so it lands cleanly at 430–560 characters (strictly 400–600). ZERO URLs, ZERO hashtags, ZERO emojis.`
+      : (currentLen > SAFI_MAX_CHARACTERS
+          ? `CRITICAL LENGTH FIX: Draft is ${currentLen} chars (over ${SAFI_MAX_CHARACTERS}). Tighten to land strictly at 430–560 characters (400–600 max) without losing thesis-contrast punch. ZERO URLs, ZERO hashtags, ZERO emojis.`
+          : `LENGTH: Strictly 400 to 600 characters (430 to 560 ideal) in 3 stacked micro-paragraphs (\\n\\n). ABSOLUTELY ZERO URLs, ZERO hashtags, ZERO emojis.`);
+    polishPrompt = `Rewrite this X post in the unmistakable rhetorical voice of Abdul Mussawer Safi (@MussawerSafi).
 
 CURRENT DRAFT (${currentLen} chars):
 "${candidate.english.text}"
@@ -3973,7 +3959,7 @@ ${liveFactsBrief || MUSSAWER_STYLE_RULES}
 
 STRICT @MussawerSafi POLISH RULES:
 1. BOLD THESIS-CONTRAST OPENER: Start directly with a razor-sharp thesis inversion ("X is no longer Y. It is Z." / "Earlier X made A. Now it makes B." / "If X is treated as Y, where does this end?").
-2. BANNED WEAK OPENERS: Delete ANY weak filler opener ("It sounds unreal", "Behind all the loud", "Few people know", "One crazy", "In a recent report", "According to", "Sitting in Pakistan").
+2. BANNED WEAK OPENERS & ZERO URLs: Delete ANY weak filler opener ("It sounds unreal", "Behind all the loud", "Few people know", "One crazy", "In a recent report", "According to", "Sitting in Pakistan") and strip ANY web link, hashtag, or emoji.
 3. CATEGORY-COLON / MICRO-Q&A + PARALLEL TRIPLETS: Contrast PR gloss vs street reality using fast Q&A punches and three-beat parallel rhythms ("Today A, tomorrow B, eventually C" / "Actors who... Directors who...").
 4. SYMMETRIC ANTITHESIS CLOSER: End with a balanced mirror inversion or piercing contrast question.
 5. ${safiLenFix}
@@ -3992,29 +3978,29 @@ Return ONLY valid JSON:
   if (isIndianPoliticsMode) {
     sysPrompt = INDIAN_POLITICS_SYSTEM_PROMPT;
     const verifiedStory = candidate.verifiedStory || null;
-    const expectedUrl = verifiedStory?.primarySourceUrl || candidate.english?.sourceUrl || '';
-    const currentWeighted = candidate.english?.weightedCount || calculateXCharacterCount(candidate.english?.fullPost || candidate.english?.text || '', { maxChars: 280 }).weightedCount;
-    polishPrompt = `Rewrite and tighten this Indian political X post so it strictly obeys every AI Political News Bot rule.
+    polishPrompt = `Rewrite this verified Indian political news post in the unmistakable rhetorical style of @MussawerSafi while preserving strict factual accuracy and zero URLs/hashtags.
 
-CURRENT DRAFT (${currentWeighted} weighted X chars):
+CURRENT DRAFT (${currentLen} chars):
 "${candidate.english.fullPost || candidate.english.text}"
 
-VERIFIED MULTI-SOURCE RESEARCH BRIEF:
-${liveFactsBrief || '- Keep facts verified and include the credible source link.'}
+VERIFIED MULTI-SOURCE RESEARCH BRIEF (FOR FACTUAL ACCURACY ONLY — DO NOT PRINT LINKS):
+${liveFactsBrief || '- Keep confirmed facts verified, allegations attributed, and include ruling/opposition responses.'}
 
-STRICT COMPLIANCE FIX RULES:
-1. MAX LENGTH 280 X WEIGHTED CHARACTERS INCLUDING LINK & HASHTAGS (each URL counts as 23 weighted chars on X). Keep prose ~175-220 chars so total weighted count is strictly <= 280!
-2. INCLUDE CREDIBLE SOURCE URL VERBATIM: ${expectedUrl}
-3. INCLUDE 1-2 RELEVANT TRENDING HASHTAGS (e.g. ${verifiedStory?.hashtags || '#IndianPolitics'}).
-4. ZERO UNNECESSARY EMOJIS, ZERO CLICKBAIT, ZERO PERSONAL ATTACKS, ZERO FABRICATED FACTS OR QUOTES.
-5. DISTINGUISH ALLEGATIONS FROM CONFIRMED FACTS ("alleged", "probe", "court review", etc.) AND INCLUDE PARTY/POLITICIAN RESPONSE.
+STRICT COMPLIANCE & @MussawerSafi STYLE FIX RULES:
+1. STRICT LENGTH 400 TO 600 CHARACTERS (430 to 560 ideal, NEVER under 400 and NEVER over 600).
+2. ABSOLUTELY ZERO URLs / WEB LINKS (remove any https://, http://, www.), ZERO HASHTAGS (#), ZERO EMOJIS.
+3. EXACT 3-PARAGRAPH LAYOUT SEPARATED BY \\n\\n:
+   - Opening: Bold thesis-contrast opener ("X is no longer Y — it is Z") exposing slogan vs reality. Delete weak fillers ("It sounds unreal", "Behind all the loud", "BREAKING", "According to").
+   - Middle: Fast category/Q&A contrast or parallel beats clearly separating confirmed facts from allegations ("alleged", "probe", "petition") and naming ruling + opposition responses.
+   - Closing: Symmetric antithesis closer or piercing accountability question.
+4. NEVER fabricate news, quotes, or numbers. Equal scrutiny across all parties.
 
 Return ONLY valid JSON:
 {
   "topic": "${(candidate.topic || '').replace(/"/g, "'")}",
   "subtopic": "${(candidate.subtopic || '').replace(/"/g, "'")}",
   "category": "${candidate.category || 'POLITICS_MODI_GOVT'}",
-  "text": "Tightened compliant political post <= 280 weighted chars including ${expectedUrl} and #Hashtag"
+  "text": "Opening thesis contrast\\n\\nConfirmed facts vs allegations & party response\\n\\nClosing antithesis question"
 }`;
     const polishedRes = await callCloudflareAI(polishPrompt, null, sysPrompt);
     return validatePoliticalResponse(polishedRes, candidate.topic, candidate.category, candidate.subtopic, verifiedStory);
