@@ -558,6 +558,9 @@ export async function markPostPublished(topicOrText, language = 'English', tweet
   }
 }
 
+let mongoHistorySynced = false;
+let mongoSyncPromise = null;
+
 /**
  * Synchronizes ALL historical records from MongoDB into memory and HistoryStore
  */
@@ -572,6 +575,7 @@ export async function syncMongoHistory() {
     });
 
     const synced = historyStore.syncFromMongo(allPosts);
+    mongoHistorySynced = true;
     if (synced > 0) {
       console.log(`[MongoDB Sync] Synchronized ${synced} historical posts into HistoryStore.`);
     }
@@ -580,6 +584,20 @@ export async function syncMongoHistory() {
     console.warn('[PostModel] Failed to sync Mongo history:', err.message);
     return 0;
   }
+}
+
+/**
+ * Ensures MongoDB post history is loaded into HistoryStore once per server lifecycle
+ * before generating or selecting from fallback banks on ephemeral cloud disks.
+ */
+export async function ensureMongoHistorySynced() {
+  if (!isMongoConnected() || mongoHistorySynced) return 0;
+  if (!mongoSyncPromise) {
+    mongoSyncPromise = syncMongoHistory().finally(() => {
+      mongoSyncPromise = null;
+    });
+  }
+  return mongoSyncPromise;
 }
 
 /**

@@ -619,54 +619,103 @@ async function fetchDailyCategoryTrends() {
    SOURCE 3 — DAILY AI INDIA TREND SYNTHESIS
 ========================================================= */
 
+export function extractJsonFromAiPayload(rawValue, providerLabel = 'AI') {
+  if (rawValue && typeof rawValue === 'object') {
+    return rawValue;
+  }
+
+  const rawText = typeof rawValue === 'string'
+    ? rawValue.replace(/```(?:json)?\s*/gi, '').replace(/```/g, '').trim()
+    : '';
+  if (!rawText) {
+    throw new Error(`Empty ${providerLabel} response`);
+  }
+
+  const match = rawText.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
+  if (!match) {
+    throw new Error(`No JSON in ${providerLabel} response`);
+  }
+
+  try {
+    return JSON.parse(match[0]);
+  } catch (parseErr) {
+    const sanitized = match[0].replace(/"(?:[^"\\]|\\.)*"/gs, (m) =>
+      m.replace(/\n/g, '\\n').replace(/\r/g, '').replace(/\t/g, '\\t')
+    );
+    try {
+      return JSON.parse(sanitized);
+    } catch {
+      throw parseErr;
+    }
+  }
+}
+
 async function callCloudflareForTrends(prompt) {
-  const cfToken = process.env.CLOUDFLARE_API_TOKEN || config.cloudflareApiToken;
-  const cfAccountId = process.env.CLOUDFLARE_ACCOUNT_ID || config.cloudflareAccountId;
-  const model = process.env.CLOUDFLARE_AI_MODEL || config.cloudflareAiModel || '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+  const cfToken = (process.env.CLOUDFLARE_API_TOKEN || config.cloudflareApiToken || '').trim();
+  const cfAccountId = (process.env.CLOUDFLARE_ACCOUNT_ID || config.cloudflareAccountId || '').trim();
   if (!cfToken || !cfAccountId) return null;
 
-  return new Promise((resolve, reject) => {
-    const body = JSON.stringify({
-      messages: [
-        { role: 'system', content: 'You research fresh, varied daily India reality trends and structural downsides across jobs, household debt, health, city water/air, gig workers, coaching/brain drain, and farming. Never repeat previously posted topics. Return only valid JSON.' },
-        { role: 'user', content: prompt }
-      ],
-      max_tokens: 750,
-      temperature: 0.75
-    });
-    const options = {
-      hostname: 'api.cloudflare.com',
-      path: `/client/v4/accounts/${cfAccountId}/ai/run/${model}`,
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${cfToken}`,
-        'Content-Type': 'application/json',
-        'Content-Length': Buffer.byteLength(body)
-      }
-    };
-    const req = https.request(options, (res) => {
-      let data = '';
-      res.on('data', c => { data += c; });
-      res.on('end', () => {
-        try {
-          const json = JSON.parse(data);
-          const text = json?.result?.response || json?.result?.choices?.[0]?.message?.content || '';
-          const match = text.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
-          if (match) {
-            resolve(JSON.parse(match[0]));
-          } else {
-            reject(new Error('No JSON in response'));
+  const candidateModels = Array.from(new Set([
+    process.env.CLOUDFLARE_AI_MODEL,
+    config.cloudflareAiModel,
+    '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    '@cf/qwen/qwen3-30b-a3b-fp8',
+    '@cf/meta/llama-3.1-8b-instruct'
+  ].filter(Boolean)));
+
+  let lastError = null;
+  for (const model of candidateModels) {
+    try {
+      const parsed = await new Promise((resolve, reject) => {
+        const body = JSON.stringify({
+          messages: [
+            { role: 'system', content: 'You research fresh, varied daily trends and structural paradoxes. Never repeat previously posted topics. Return only valid JSON.' },
+            { role: 'user', content: prompt }
+          ],
+          max_tokens: 750,
+          temperature: 0.75
+        });
+        const options = {
+          hostname: 'api.cloudflare.com',
+          path: `/client/v4/accounts/${cfAccountId}/ai/run/${model}`,
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${cfToken}`,
+            'Content-Type': 'application/json',
+            'Content-Length': Buffer.byteLength(body)
           }
-        } catch (e) {
-          reject(e);
-        }
+        };
+        const req = https.request(options, (res) => {
+          let data = '';
+          res.on('data', c => { data += c; });
+          res.on('end', () => {
+            if (res.statusCode < 200 || res.statusCode >= 300) {
+              return reject(new Error(`Cloudflare HTTP ${res.statusCode}: ${data.slice(0, 140)}`));
+            }
+            try {
+              const json = JSON.parse(data);
+              if (json?.success === false && Array.isArray(json.errors) && json.errors.length > 0) {
+                return reject(new Error(`Cloudflare error: ${json.errors[0].message || 'unknown'}`));
+              }
+              const payload = json?.result?.response ?? json?.result?.choices?.[0]?.message?.content ?? '';
+              resolve(extractJsonFromAiPayload(payload, 'Cloudflare'));
+            } catch (e) {
+              reject(e);
+            }
+          });
+        });
+        req.setTimeout(12000, () => { req.destroy(); reject(new Error('CF timeout')); });
+        req.on('error', reject);
+        req.write(body);
+        req.end();
       });
-    });
-    req.setTimeout(12000, () => { req.destroy(); reject(new Error('CF timeout')); });
-    req.on('error', reject);
-    req.write(body);
-    req.end();
-  });
+      return parsed;
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  throw lastError || new Error('All Cloudflare trend models failed');
 }
 
 async function callGeminiForTrends(prompt) {
@@ -689,15 +738,20 @@ async function callGeminiForTrends(prompt) {
       let data = '';
       res.on('data', c => { data += c; });
       res.on('end', () => {
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          let errMsg = data.slice(0, 140);
+          try {
+            const errJson = JSON.parse(data);
+            errMsg = errJson?.error?.message || errMsg;
+          } catch {
+            // keep snippet
+          }
+          return reject(new Error(`Gemini HTTP ${res.statusCode}: ${errMsg}`));
+        }
         try {
           const json = JSON.parse(data);
-          const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-          const match = text.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
-          if (match) {
-            resolve(JSON.parse(match[0]));
-          } else {
-            reject(new Error('No JSON in Gemini response'));
-          }
+          const text = json?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+          resolve(extractJsonFromAiPayload(text, 'Gemini'));
         } catch (e) {
           reject(e);
         }

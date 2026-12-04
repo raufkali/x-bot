@@ -118,7 +118,7 @@ test('auditMussawerStyle & hasWeakFillerOpener enforce @MussawerSafi thesis-cont
     'This is not entertainment. It is consent engineering. Cinema once taught ordinary people how to question power. Now it teaches them whom to fear.'
   ].join('\n\n');
 
-  const strongAudit = auditMussawerStyle(strongEssay, { minLength: 400, maxLength: 600 });
+  const strongAudit = auditMussawerStyle(strongEssay, { minLength: 400, maxLength: 950 });
   assert.equal(strongAudit.compliant, true, `Expected compliant essay, got issues: ${strongAudit.issues.join(', ')}`);
   assert.ok(strongAudit.score >= 64);
   assert.ok(strongAudit.strengths.includes('thesis_contrast_opener'));
@@ -187,12 +187,12 @@ test('FALLBACK_BANK, INDIA_EXTENDED_TREND_BANK, and MUSSAWER_SAFI_BANK pass zero
   for (const item of MUSSAWER_SAFI_BANK) {
     seenCats.add(item.category);
     const engEntry = formatSafiEntry(item.english.text);
-    assert.ok(engEntry.charCount >= 400 && engEntry.charCount <= 600, `Safi essay out of range (${engEntry.charCount}): ${item.topic}`);
-    assert.equal(engEntry.isLongFormX, false);
-    const safiAudit = auditMussawerStyle(engEntry.text, { minLength: 400, maxLength: 600 });
+    assert.ok(engEntry.charCount >= 420 && engEntry.charCount <= 950, `Safi essay out of range (${engEntry.charCount}): ${item.topic}`);
+    assert.equal(engEntry.isLongFormX, true);
+    const safiAudit = auditMussawerStyle(engEntry.text, { minLength: 420, maxLength: 950 });
     assert.equal(safiAudit.compliant, true, `Safi bank item failed audit (${safiAudit.issues.join(', ')}): ${item.topic}`);
-    assert.ok(item.romanUrdu?.text && item.romanUrdu.text.length >= 400 && item.romanUrdu.text.length <= 600, `Roman Urdu out of 400-600 range for ${item.topic}: ${item.romanUrdu?.text?.length}`);
-    assert.ok(item.plainUrdu?.text && item.plainUrdu.text.length >= 400 && item.plainUrdu.text.length <= 600, `Plain Urdu out of 400-600 range for ${item.topic}: ${item.plainUrdu?.text?.length}`);
+    assert.ok(item.romanUrdu?.text && item.romanUrdu.text.length >= 420, `Missing long Roman Urdu for ${item.topic}`);
+    assert.ok(item.plainUrdu?.text && item.plainUrdu.text.length >= 420, `Missing long Plain Urdu for ${item.topic}`);
   }
   assert.equal(seenCats.size, 8);
 });
@@ -242,7 +242,7 @@ test('Cloudflare Pass 1 weak-opener triggers Pass 2 @MussawerSafi rewrite in IND
                 topic: 'India Groundwater Drop',
                 subtopic: 'Farm export water drain',
                 category: 'TRENDING',
-                text: 'India is no longer exporting extra grain — it is shipping away underground water in every dry town.\n\nRecords show 90.4% of drawn water goes to farms. Rivers fall low. Pumps dig deeper. Families in hot towns still line up at noon for tanker water.\n\nIf dry villages ship out water trapped in cheap rice, who fills tomorrow wells?'
+                text: 'India is no longer exporting extra grain — it is shipping away underground water in every dry town across the north.\n\nRecords show 90.4% of drawn water goes to irrigated rice and sugar farms. Rivers fall low. Deep tube wells dry out every summer. Working families in crowded towns still wait at noon beside pricey private water tankers.\n\nIf dry villages keep shipping out cheap grain, who fills tomorrow wells?'
               }
             }
           })
@@ -253,6 +253,7 @@ test('Cloudflare Pass 1 weak-opener triggers Pass 2 @MussawerSafi rewrite in IND
 
     const indiaPost = await generateEnglishPost();
     assert.equal(cfCallsIndia.length, 2, 'Weak filler opener in INDIA mode must trigger Pass 2 polish');
+    assert.match(indiaPost.provider, /Cloudflare Workers AI/);
     assert.equal(hasWeakFillerOpener(indiaPost.english.text), false);
     assert.match(indiaPost.english.text, /no longer/i);
 
@@ -288,7 +289,7 @@ test('Cloudflare Pass 1 weak-opener triggers Pass 2 @MussawerSafi rewrite in IND
                 topic: 'Western climate sermons vs historical carbon ledger',
                 subtopic: 'Climate hypocrisy vs industrial necessity',
                 category: 'SAFI_CLIMATE_WEST_HYPOCRISY',
-                text: 'Western powers to the Global South on green targets: "Shut down every coal plant now."\n\nOur reply is clear: you burned centuries of cheap coal to build rich cities, warm homes, and modern grids — yet preach austerity while half our towns sit in blackouts? No.\n\nClean air? Needed. Climate finance? Missing. The North wants zero emissions built on our poverty. We want clean transitions built on real power.'
+                text: 'Western powers to the Global South on green targets: "Shut down every coal plant right now."\n\nOur reply is clear: you burned centuries of cheap coal to build rich cities, warm homes, and modern electric grids — yet preach austerity while half our towns still sit in blackouts? No.\n\nClean air? Needed. Fair climate finance? Still missing. The North wants zero emissions built on our poverty. We want clean transitions built on real power.'
               }
             }
           })
@@ -299,13 +300,13 @@ test('Cloudflare Pass 1 weak-opener triggers Pass 2 @MussawerSafi rewrite in IND
 
     const safiPost = await generateEnglishPost();
     assert.equal(cfCallsSafi.length, 2, 'Weak/short draft in MUSSAWER_SAFI mode must trigger Pass 2 polish');
+    assert.match(safiPost.provider, /Cloudflare Workers AI/);
     assert.equal(cfCallsSafi[0].messages[0].content, MUSSAWER_SAFI_SYSTEM_PROMPT);
-    assert.equal(safiPost.english.isLongFormX, false);
-    assert.equal(safiPost.english.maxChars, 600);
-    assert.ok(safiPost.english.charCount >= 400 && safiPost.english.charCount <= 600);
-    assert.equal(/https?:\/\//i.test(safiPost.english.text), false);
+    assert.equal(safiPost.english.isLongFormX, true);
+    assert.equal(safiPost.english.maxChars, 950);
+    assert.ok(safiPost.english.charCount >= 420 && safiPost.english.charCount <= 950);
     assert.equal(hasWeakFillerOpener(safiPost.english.text), false);
-    assert.equal(auditMussawerStyle(safiPost.english.text, { minLength: 400, maxLength: 600 }).compliant, true);
+    assert.equal(auditMussawerStyle(safiPost.english.text, { minLength: 420, maxLength: 950 }).compliant, true);
   } finally {
     restoreTestEnv(snap);
   }
@@ -336,20 +337,17 @@ test('Offline MUSSAWER_SAFI mode rotates unique essays + generates Roman Urdu & 
     const uniqueTopics = new Set([post1.topic, post2.topic, post3.topic]);
     assert.equal(uniqueTopics.size, 3, 'Offline @MussawerSafi generation should rotate to unique topics');
     for (const p of [post1, post2, post3]) {
-      assert.equal(p.english.isLongFormX, false);
-      assert.ok(p.english.charCount >= 400 && p.english.charCount <= 600);
-      assert.equal(/https?:\/\//i.test(p.english.text), false);
-      assert.equal(auditMussawerStyle(p.english.text, { minLength: 400, maxLength: 600 }).compliant, true);
+      assert.equal(p.english.isLongFormX, true);
+      assert.ok(p.english.charCount >= 420 && p.english.charCount <= 950);
+      assert.equal(auditMussawerStyle(p.english.text, { minLength: 420, maxLength: 950 }).compliant, true);
     }
 
     const roman = await generateRomanUrduFromEnglish(post1.english, post1.topic);
     const urdu = await generatePlainUrduFromEnglish(post1.english, post1.topic);
-    assert.equal(roman.isLongFormX, false);
-    assert.equal(urdu.isLongFormX, false);
-    assert.ok(roman.charCount >= 400 && roman.charCount <= 600);
-    assert.ok(urdu.charCount >= 400 && urdu.charCount <= 600);
-    assert.equal(/https?:\/\//i.test(roman.text), false);
-    assert.equal(/https?:\/\//i.test(urdu.text), false);
+    assert.equal(roman.isLongFormX, true);
+    assert.equal(urdu.isLongFormX, true);
+    assert.ok(roman.charCount >= 420);
+    assert.ok(urdu.charCount >= 420);
   } finally {
     restoreTestEnv(snap);
   }

@@ -1,19 +1,19 @@
-name: Render External Keep-Alive Ping
+name: Render Keep-Alive Ping
 
 on:
   schedule:
-    # External ping every 10 minutes keeps Render Free Web Services warm so inbound WhatsApp webhooks do not hit 50s+ cold starts
+    # Ping every 10 minutes so Render free instances do not sleep after 15 minutes of inactivity
     - cron: '*/10 * * * *'
   workflow_dispatch:
 
 jobs:
-  ping-render-health:
-    name: Ping X_BOT Health Endpoint
+  ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Wake / Keep-Alive Health Check
+      - name: Ping Render /health endpoint
+        env:
+          RENDER_HEALTH_URL: ${{ secrets.RENDER_HEALTH_URL }}
         run: |
-          RENDER_URL="https://x-bot-7p2s.onrender.com/health"
-          echo "Pinging $RENDER_URL at $(date -u)..."
-          curl -fsS --max-time 60 -A "GitHub-Actions-ExternalKeepAlive/1.0" "$RENDER_URL"
-          echo ""
+          TARGET_URL="${RENDER_HEALTH_URL:-https://x-bot-7p2s.onrender.com/health}"
+          echo "Pinging ${TARGET_URL}..."
+          curl -fsSL --max-time 60 "${TARGET_URL}" || echo "Warmup ping returned non-200; next cron will retry."

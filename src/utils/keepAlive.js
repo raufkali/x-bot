@@ -1,23 +1,29 @@
 /**
  * Keep-Alive Service for Free Cloud Hosting (Render, Railway, etc.)
- * Pings the application public endpoint to help prevent idle sleep and
- * automatically reverts active-wait 4-minute polling back to idle cadence
- * if the owner does not reply within the configured wait window.
+ * Continuously pings the application public endpoint to prevent the container
+ * from spinning down (sleeping).
+ *
+ * When the bot is awaiting owner response on WhatsApp, it pings aggressively
+ * every 4 minutes (capped at 60 minutes) to guarantee the container stays
+ * warm while waiting for the user.
  */
 
 export class KeepAliveService {
-  constructor(
-    targetUrl = process.env.RENDER_EXTERNAL_URL || process.env.KEEP_ALIVE_URL || '',
-    options = {}
-  ) {
-    this.targetUrl = String(targetUrl || '').trim().replace(/\/+$/, '');
+  constructor(targetUrl = process.env.RENDER_EXTERNAL_URL || process.env.KEEP_ALIVE_URL || '') {
+    this.targetUrl = targetUrl;
     this.intervalTimer = null;
     this.waitRevertTimer = null;
     this.isWaitingForResponse = false;
-    this.standardIntervalMs = Number(options.standardIntervalMs || 10 * 60 * 1000); // 10 minutes when idle
-    this.activeWaitIntervalMs = Number(options.activeWaitIntervalMs || 4 * 60 * 1000); // 4 minutes when awaiting owner response
-    this.maxWaitDurationMs = Number(options.maxWaitDurationMs || 60 * 60 * 1000); // Auto-revert to idle after 60 minutes
-    this.pingTimeoutMs = Number(options.pingTimeoutMs || 10000);
+    this.waitingStartedAt = null;
+    this.standardIntervalMs = 10 * 60 * 1000; // 10 minutes when idle
+    this.activeWaitIntervalMs = 4 * 60 * 1000; // 4 minutes when awaiting owner response
+    this.maxWaitDurationMs = 60 * 60 * 1000; // Auto-revert active mode after 60 minutes
+    this.pingTimeoutMs = 10 * 1000;
+  }
+
+  getPingUrl() {
+    if (!this.targetUrl) return '';
+    return `${this.targetUrl.replace(/\/$/, '')}/health`;
   }
 
   clearWaitRevertTimer() {
@@ -28,30 +34,22 @@ export class KeepAliveService {
   }
 
   setWaitingForResponse(waiting = true) {
-    const nextWaiting = Boolean(waiting);
-    if (nextWaiting) {
-      // Refresh the auto-revert window whenever a new post enters pending review
-      this.clearWaitRevertTimer();
-      if (this.maxWaitDurationMs > 0) {
-        this.waitRevertTimer = setTimeout(() => {
-          this.waitRevertTimer = null;
-          if (this.isWaitingForResponse) {
-            console.log('💤 [KeepAlive] No owner response within wait window. Auto-reverting to standard 10-minute keep-alive mode.');
-            this.setWaitingForResponse(false);
-          }
-        }, this.maxWaitDurationMs);
-        this.waitRevertTimer.unref?.();
+    const nextState = Boolean(waiting);
+    if (this.isWaitingForResponse === nextState) {
+      if (nextState) {
+        this.scheduleWaitAutoRevert();
       }
-    } else {
-      this.clearWaitRevertTimer();
+      return;
     }
-
-    if (this.isWaitingForResponse === nextWaiting) return;
-    this.isWaitingForResponse = nextWaiting;
+    this.isWaitingForResponse = nextState;
 
     if (this.isWaitingForResponse) {
+      this.waitingStartedAt = Date.now();
       console.log('⚡ [KeepAlive] Bot is AWAITING OWNER RESPONSE. Switching to 4-minute active keep-alive mode.');
+      this.scheduleWaitAutoRevert();
     } else {
+      this.waitingStartedAt = null;
+      this.clearWaitRevertTimer();
       console.log('💤 [KeepAlive] User responded or session ended. Reverting to standard 10-minute keep-alive mode.');
     }
 
@@ -62,38 +60,57 @@ export class KeepAliveService {
     }
   }
 
-  async performHealthPing(label = 'Scheduled') {
-    if (!this.targetUrl) return null;
-    const pingUrl = `${this.targetUrl}/health`;
+  scheduleWaitAutoRevert() {
+    this.clearWaitRevertTimer();
+    this.waitRevertTimer = setTimeout(() => {
+      if (this.isWaitingForResponse) {
+        console.log('⏱️ [KeepAlive] 60-minute owner-response wait window expired. Auto-reverting to idle interval.');
+        this.setWaitingForResponse(false);
+      }
+    }, this.maxWaitDurationMs);
+    if (typeof this.waitRevertTimer.unref === 'function') {
+      this.waitRevertTimer.unref();
+    }
+  }
+
+  async sendHealthPing(isImmediate = false) {
+    const pingUrl = this.getPingUrl();
+    if (!pingUrl) return null;
+
     const controller = new AbortController();
-    const timeoutHandle = setTimeout(() => controller.abort(), this.pingTimeoutMs);
-    timeoutHandle.unref?.();
+    const timeoutId = setTimeout(() => controller.abort(), this.pingTimeoutMs);
+    if (typeof timeoutId.unref === 'function') timeoutId.unref();
 
     try {
       const res = await fetch(pingUrl, {
         method: 'GET',
-        headers: { 'User-Agent': 'X_BOT-KeepAlive/1.0' },
-        signal: controller.signal
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'X_BOT-KeepAlive/1.0'
+        }
       });
       if (res.ok) {
-        const modeStr = this.isWaitingForResponse ? '(Awaiting User Response)' : '(Idle)';
-        console.log(`[KeepAlive Ping] ${label} ${pingUrl} (HTTP ${res.status}) ${modeStr}.`);
-      } else {
-        console.warn(`[KeepAlive Warning] ${label} ${pingUrl} returned HTTP ${res.status}.`);
+        if (isImmediate) {
+          console.log(`[KeepAlive Ping] Immediate wake ping sent to ${pingUrl} (HTTP ${res.status}).`);
+        } else {
+          const modeStr = this.isWaitingForResponse ? '(Awaiting User Response)' : '(Idle)';
+          console.log(`[KeepAlive Ping] ${pingUrl} (HTTP ${res.status}) ${modeStr}. Server kept awake.`);
+        }
       }
-      return res;
+      return res.status;
     } catch (err) {
-      if (label !== 'Immediate') {
-        console.warn(`[KeepAlive Warning] Ping to ${pingUrl} failed:`, err.message);
+      if (!isImmediate) {
+        const msg = err?.name === 'AbortError' ? `Timeout after ${this.pingTimeoutMs}ms` : err.message;
+        console.warn(`[KeepAlive Warning] Ping to ${this.targetUrl} failed:`, msg);
       }
       return null;
     } finally {
-      clearTimeout(timeoutHandle);
+      clearTimeout(timeoutId);
     }
   }
 
   async triggerImmediatePing() {
-    return this.performHealthPing('Immediate');
+    return this.sendHealthPing(true);
   }
 
   stopIntervalOnly() {
@@ -108,19 +125,33 @@ export class KeepAliveService {
     if (!this.targetUrl) return;
 
     const intervalMs = this.isWaitingForResponse ? this.activeWaitIntervalMs : this.standardIntervalMs;
-    const intervalMinutes = Math.max(1, Math.round(intervalMs / 60000));
+    const intervalMinutes = Math.round(intervalMs / 60000);
 
-    console.log(`[KeepAlive] Service active. Auto-pinging ${this.targetUrl}/health every ${intervalMinutes} minute(s).`);
+    console.log(`[KeepAlive] Service active. Auto-pinging ${this.getPingUrl()} every ${intervalMinutes} minutes.`);
 
     this.intervalTimer = setInterval(() => {
-      this.performHealthPing('Scheduled');
+      void this.sendHealthPing(false);
     }, intervalMs);
-    this.intervalTimer.unref?.();
+
+    if (typeof this.intervalTimer.unref === 'function') {
+      this.intervalTimer.unref();
+    }
   }
 
   stop() {
     this.stopIntervalOnly();
     this.clearWaitRevertTimer();
+  }
+
+  getStatus() {
+    return {
+      configured: Boolean(this.targetUrl),
+      pingUrl: this.getPingUrl() || null,
+      active: Boolean(this.intervalTimer),
+      isWaitingForResponse: this.isWaitingForResponse,
+      intervalMinutes: Math.round((this.isWaitingForResponse ? this.activeWaitIntervalMs : this.standardIntervalMs) / 60000),
+      waitingStartedAt: this.waitingStartedAt ? new Date(this.waitingStartedAt).toISOString() : null
+    };
   }
 }
 
