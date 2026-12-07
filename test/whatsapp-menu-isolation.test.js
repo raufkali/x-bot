@@ -127,26 +127,26 @@ function setupOfflineHarness() {
         return { ok: true, status: 200, json: async () => payload, text: async () => JSON.stringify(payload) };
       }
 
-      // Editorial English draft grounded in the locked topic (580-720 chars, 3 clean plain-text paragraphs)
-      const topicMatch = userPrompt.match(/(?:LOCKED TOPIC[^:\n]*|SELECTED TOPIC[^:\n]*|TOPIC):\s*"?([^"\n]+)"?/i);
-      const lockedTopic = topicMatch ? topicMatch[1].trim() : `India Public Policy Development ${mockSeq}`;
+      // @MussawerSafi English essay grounded in the selected topic (520-680 chars, 3 stacked micro-paragraphs, zero links)
+      const topicMatch = userPrompt.match(/(?:TOPIC\s*\/\s*ANGLE|LOCKED TOPIC[^:\n]*|SELECTED TOPIC[^:\n]*|TOPIC):\s*"?([^"\n]+)"?/i);
+      const lockedTopic = topicMatch ? topicMatch[1].trim() : `Global Narrative Shift ${mockSeq}`;
       const openingVariants = [
-        `${lockedTopic} reflects a tangible shift in how Indian public institutions design and monitor day-to-day service delivery across diverse states and municipal corridors.`,
-        `Across multiple Indian regions, ${lockedTopic} has become a practical test of administrative coordination, budget discipline, and field-level execution inside public agencies.`,
-        `Recent institutional reviews around ${lockedTopic} show how national policy design interacts with district-level staffing, digital record systems, and local infrastructure constraints in India.`,
-        `Looking closely at ${lockedTopic} shows why operational governance and regulatory clarity often shape outcomes far more than initial policy announcements.`
+        `${lockedTopic} is no longer about what official posters promise. It is about who holds leverage while ordinary citizens absorb the cost.`,
+        `Earlier ${lockedTopic} was sold as shared progress. Now it works as a stage where power polishes its image and hides the ground bill.`,
+        `If questioning ${lockedTopic} is now treated as disloyalty, where does this end for open debate and public accountability?`,
+        `Power to the public on ${lockedTopic}: "Celebrate the headline and ignore the ground ledger."`
       ];
       const middleVariants = [
-        `Field auditors and district engineers evaluating ${lockedTopic} point out that underlying bottlenecks stem from uneven municipal capacity, slow procurement approvals, and cost-recovery gaps between larger metros and smaller towns.`,
-        `Independent researchers examining ${lockedTopic} note that progress depends on consistent state budget allocations, reliable compliance audits, and coordination between central ministries and local departments.`,
-        `Policy analysts tracking ${lockedTopic} highlight that structural reforms require clear service benchmarks, interoperable digital tracking, and trained local teams to prevent execution delays.`,
-        `State departments implementing ${lockedTopic} are publishing quarterly operational metrics because steady institutional follow-through reduces friction for participating agencies and local providers.`
+        `Glossy summits? Loud applause. Street reality? Quiet exhaustion. Critics who check records face smears. Workers who ask for fairness face silence. Insiders who flatter power collect contracts.`,
+        `Official briefings promise reform. Budgets fund spectacle. Today it is one quiet rule change, tomorrow another closed door, and eventually no independent audit left standing.`,
+        `Praise the script? You get airtime. Point to the gap? You get sidelined. The establishment sells the world an image of effortless control while everyday households pay every hidden fee.`,
+        `Slogans promise speed. Courts face backlog. When institutions serve headlines instead of people, public trust drains faster than any press campaign can refill it.`
       ];
       const closingVariants = [
-        `For everyday citizens and small businesses, sustained local financing and transparent public audit dashboards will determine whether this framework improves access, lowers costs, and scales reliably.`,
-        `In practical terms, clear coordination between state agencies and municipal authorities will decide whether households see durable gains in service reliability and public trust.`,
-        `How district authorities balance long-term affordability with measurable quality standards will shape daily outcomes for families, commuters, and local enterprises over the coming decade.`,
-        `Evidence from early-adopting districts gives state planners concrete lessons on protecting household budgets while strengthening public service delivery across India.`
+        `This is not accidental friction. It is power protecting its narrative. ${lockedTopic} once promised dignity. Now it teaches everyone how fast slogans outrun reality.`,
+        `Real reform in ${lockedTopic} will not come from speeches, studios, or slogans. It will come when ordinary people hold institutions to account.`,
+        `A system that cannot face honest scrutiny cannot claim to champion fairness — only remain a prisoner of its own PR.`,
+        `The powerful want applause built on silence. Citizens want accountability built on truth.`
       ];
       const idx = (mockSeq - 1) % 4;
       const postText = `${openingVariants[idx]}\n\n${middleVariants[idx]}\n\n${closingVariants[idx]}`;
@@ -156,14 +156,9 @@ function setupOfflineHarness() {
         result: {
           response: {
             topic: lockedTopic,
-            post: postText,
-            post_text: postText,
-            hashtags: [],
-            core_argument: `Institutional execution determines real-world outcomes for ${lockedTopic}.`,
-            keywords: lockedTopic.split(/\s+/).slice(0, 5),
-            named_entities: ['India'],
-            source_references: [],
-            statistics_used: []
+            subtopic: `Image vs reality in ${lockedTopic}`,
+            category: 'SAFI_EMPIRE_GEOPOLITICS',
+            text: postText
           }
         }
       };
@@ -184,19 +179,21 @@ function setupOfflineHarness() {
   return { publishedCalls };
 }
 
-test('formatTrendsForWhatsApp uses non-colliding T1-T8 labels and context-specific footers', () => {
+test('formatTrendsForWhatsApp uses non-colliding T1-T8 labels, @MussawerSafi header, zero links, and context-specific footers', () => {
   const sample = [
-    { topic: 'Topic A', category: 'INDIA_JOBS_YOUTH', context: 'Context A', isIndiaTopic: true },
-    { topic: 'Topic B', category: 'INDIA_WATER_CLIMATE', context: 'Context B', isIndiaTopic: true }
+    { topic: 'Topic A', category: 'SAFI_MEDIA_PROPAGANDA', context: 'Context A', isMussawerSafiTopic: true },
+    { topic: 'Topic B', category: 'SAFI_EMPIRE_GEOPOLITICS', context: 'Context B', isMussawerSafiTopic: true }
   ];
 
-  const mainView = formatTrendsForWhatsApp(sample, FOCUS_MODES.INDIA);
+  const mainView = formatTrendsForWhatsApp(sample, FOCUS_MODES.MUSSAWER_SAFI);
+  assert.ok(mainView.includes('@MussawerSafi Beats'));
   assert.ok(mainView.includes('*T1. ['));
   assert.ok(mainView.includes('*T2. ['));
   assert.ok(!mainView.includes('\n*1. ['));
   assert.ok(mainView.includes('*4* for Bot Settings'));
+  assert.equal(/https?:\/\/|www\./i.test(mainView), false);
 
-  const reviewView = formatTrendsForWhatsApp(sample, FOCUS_MODES.INDIA, { fromReview: true });
+  const reviewView = formatTrendsForWhatsApp(sample, FOCUS_MODES.MUSSAWER_SAFI, { fromReview: true });
   assert.ok(reviewView.includes('Reply *0* to return to your pending post review'));
   assert.ok(!reviewView.includes('*3* for a custom topic'));
 });
@@ -311,11 +308,11 @@ test('Menu 1 & Submenus: Bot Settings, Custom Topic, T1-T8 pick, and Sleep isola
     assert.equal(sleepRes.action, 'SLEEPING');
     assert.equal(whatsappWorkflow.menuState, 'DEFAULT');
 
-    // Waking up and sending "3" must trigger Main Menu Option 3 (Custom Topic), NOT stale Bot Settings Option 3 (Global Wars)!
+    // Waking up and sending "3" must trigger Main Menu Option 3 (Custom Topic) while staying in MUSSAWER_SAFI primary genre
     await whatsappWorkflow.handleOwnerReply('hi', config.ownerPhoneNumber);
     const opt3AfterSleep = await whatsappWorkflow.handleOwnerReply('3', config.ownerPhoneNumber);
     assert.equal(opt3AfterSleep.action, 'AWAITING_CUSTOM_TOPIC');
-    assert.equal(botSettings.getFocusMode(), FOCUS_MODES.INDIA);
+    assert.equal(botSettings.getFocusMode(), FOCUS_MODES.MUSSAWER_SAFI);
 
     // 2. Sending bare menu number "3" inside AWAITING_CUSTOM_TOPIC must warn instead of writing a post about "3"
     const numInCustom = await whatsappWorkflow.handleOwnerReply('3', config.ownerPhoneNumber);

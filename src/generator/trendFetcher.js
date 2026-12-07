@@ -184,7 +184,7 @@ export function isCacheValidForToday(cache, now = new Date(), timeZone = config.
     return false;
   }
   if (expectedFocusMode) {
-    const cachedMode = cache.focusMode || FOCUS_MODES.INDIA;
+    const cachedMode = cache.focusMode || FOCUS_MODES.MUSSAWER_SAFI;
     if (cachedMode !== expectedFocusMode) {
       return false;
     }
@@ -1607,95 +1607,29 @@ export function interleaveTrendsByCategory(rawTrends = [], options = {}) {
     ? options.daySeed
     : Math.floor(Date.now() / 86_400_000);
 
-  const inferredSafi =
-    options.focusMode === FOCUS_MODES.MUSSAWER_SAFI ||
-    rawTrends.some(
-      t => t && (
-        t.isMussawerSafiTopic === true ||
-        String(t.category || '').startsWith('SAFI_')
-      )
-    );
-
-  const inferredPolitics =
-    !inferredSafi && (
-      options.focusMode === FOCUS_MODES.INDIAN_POLITICS ||
-      rawTrends.some(
-        t => t && (
-          t.isIndianPoliticsTopic === true ||
-          String(t.category || '').startsWith('POLITICS_')
-        )
-      )
-    );
-
-  const inferredGlobalWars =
-    !inferredSafi && !inferredPolitics && (
-      options.focusMode === FOCUS_MODES.GLOBAL_WARS ||
-      rawTrends.some(
-        t => t && (
-          t.isGlobalWarsTopic === true ||
-          String(t.category || '').startsWith('WAR_') ||
-          t.category === 'GLOBAL_WARS_DATA'
-        )
-      )
-    );
-
-  const inferredUsChina =
-    !inferredSafi && !inferredPolitics && !inferredGlobalWars && (
-      options.focusMode === FOCUS_MODES.US_CHINA_WAR ||
-      rawTrends.some(t => t && (t.isUsChinaWarTopic === true || String(t.category || '').startsWith('US_CHINA_')))
-    );
-
-  const activeCategoryOrder = inferredSafi
-    ? SAFI_CATEGORY_ORDER
-    : (inferredPolitics
-        ? POLITICS_CATEGORY_ORDER
-        : (inferredGlobalWars
-            ? GLOBAL_WARS_CATEGORY_ORDER
-            : (inferredUsChina ? US_CHINA_CATEGORY_ORDER : CATEGORY_ORDER)));
-  const dataCategoryKey = inferredSafi
-    ? 'SAFI_DATA'
-    : (inferredPolitics
-        ? 'POLITICS_BASELINE_DATA'
-        : (inferredGlobalWars
-            ? 'GLOBAL_WARS_DATA'
-            : (inferredUsChina ? 'US_CHINA_DATA' : 'INDIA_DATA')));
-  const defaultCategoryKey = inferredSafi
-    ? 'SAFI_EMPIRE_GEOPOLITICS'
-    : (inferredPolitics
-        ? 'POLITICS_PUBLIC_REACTION'
-        : (inferredGlobalWars
-            ? 'WAR_SUDAN_CIVIL_WAR'
-            : (inferredUsChina ? 'US_CHINA_TECH_MILITARY' : 'INDIA_ECONOMY_DEBT')));
+  const activeCategoryOrder = SAFI_CATEGORY_ORDER;
+  const dataCategoryKey = 'SAFI_DATA';
+  const defaultCategoryKey = 'SAFI_EMPIRE_GEOPOLITICS';
 
   const deduped = [];
   for (const raw of rawTrends) {
     if (!raw || typeof raw.topic !== 'string' || raw.topic.trim().length < 10) continue;
-    // Skip explicitly unverified political stories
-    if (inferredPolitics && raw.isVerified === false) continue;
 
     const topic = raw.topic.trim();
     if (deduped.some(existing => topicsOverlap(existing.topic, topic))) {
       continue;
     }
-    const category = raw.category || (inferredSafi
-      ? classifyMussawerBeat(topic, raw.context || '')
-      : (inferredPolitics
-          ? classifyPoliticalBeat(topic, raw.context || '')
-          : (inferredGlobalWars
-              ? classifyGlobalWarCategory(topic, raw.context || '')
-              : (inferredUsChina
-                  ? classifyUsChinaCategory(topic, raw.context || '')
-                  : classifyTrendCategory(topic, raw.context || '')))));
+    const category = raw.category || classifyMussawerBeat(topic, raw.context || '');
 
     deduped.push({
       ...raw,
       topic,
       category,
-      isIndiaTopic: raw.isIndiaTopic !== undefined ? Boolean(raw.isIndiaTopic) : (!inferredUsChina && !inferredGlobalWars && !inferredPolitics && !inferredSafi),
-      isUsChinaWarTopic: raw.isUsChinaWarTopic !== undefined ? Boolean(raw.isUsChinaWarTopic) : inferredUsChina,
-      isGlobalWarsTopic: raw.isGlobalWarsTopic !== undefined ? Boolean(raw.isGlobalWarsTopic) : inferredGlobalWars,
-      isIndianPoliticsTopic: raw.isIndianPoliticsTopic !== undefined ? Boolean(raw.isIndianPoliticsTopic) : inferredPolitics,
-      isMussawerSafiTopic: raw.isMussawerSafiTopic !== undefined ? Boolean(raw.isMussawerSafiTopic) : inferredSafi
+      isIndiaTopic: false,
+      isUsChinaWarTopic: false,
+      isGlobalWarsTopic: false,
+      isIndianPoliticsTopic: false,
+      isMussawerSafiTopic: true
     });
   }
 
@@ -1809,10 +1743,10 @@ export function selectBestUnusedTrend(trends = [], usedTopics = [], options = {}
 ========================================================= */
 
 /**
- * Returns a fresh, diverse array of today's trending topics for the active mode (INDIA or US_CHINA_WAR).
+ * Returns a fresh, diverse array of today's trending topics for @MussawerSafi (primary & sole genre).
  */
 export async function getTrendingTopics(forceRefresh = false, options = {}) {
-  const activeFocusMode = botSettings.normalizeFocusMode(options.focusMode) || botSettings.getFocusMode();
+  const activeFocusMode = FOCUS_MODES.MUSSAWER_SAFI;
 
   if (!forceRefresh) {
     const cached = readCache(activeFocusMode);
@@ -1822,241 +1756,49 @@ export async function getTrendingTopics(forceRefresh = false, options = {}) {
     }
   }
 
-  const recentUsed = historyStore.getRecentSeedTopics(25);
-
-  if (activeFocusMode === FOCUS_MODES.MUSSAWER_SAFI) {
-    console.log('[TrendFetcher] Researching @MussawerSafi style narrative & IR beats...');
-    let snapshot = null;
-    try {
-      snapshot = await getLiveMussawerBeatsSnapshot(forceRefresh);
-    } catch (e) {
-      console.warn(`[TrendFetcher] @MussawerSafi beats warning: ${e.message}`);
-    }
-
-    const liveTopics = Array.isArray(snapshot?.liveTopics) ? snapshot.liveTopics : [];
-    const combined = [...liveTopics, ...MUSSAWER_SAFI_EVERGREEN_TOPICS];
-    const final = interleaveTrendsByCategory(combined, {
-      maxItems: 24,
-      focusMode: FOCUS_MODES.MUSSAWER_SAFI
-    });
-
-    if (final.length > 0) {
-      writeCache(final, FOCUS_MODES.MUSSAWER_SAFI);
-      console.log(`[TrendFetcher] ✓ Prepared ${final.length} @MussawerSafi narrative topics (${liveTopics.length} live signals)`);
-    }
-
-    return final.length > 0 ? final : MUSSAWER_SAFI_EVERGREEN_TOPICS.slice(0, 8);
+  console.log('[TrendFetcher] Researching @MussawerSafi style narrative & IR beats...');
+  let snapshot = null;
+  try {
+    snapshot = await getLiveMussawerBeatsSnapshot(forceRefresh);
+  } catch (e) {
+    console.warn(`[TrendFetcher] @MussawerSafi beats warning: ${e.message}`);
   }
 
-  if (activeFocusMode === FOCUS_MODES.INDIAN_POLITICS) {
-    console.log('[TrendFetcher] Researching multi-source verified Indian political news across 10 beats...');
-    let snapshot = null;
-    try {
-      snapshot = await getLivePoliticalSnapshot(forceRefresh);
-    } catch (e) {
-      console.warn(`[TrendFetcher] Political snapshot warning: ${e.message}`);
-    }
+  const liveTopics = (Array.isArray(snapshot?.liveTopics) ? snapshot.liveTopics : []).map((t) => ({
+    topic: t.topic,
+    context: t.context || '',
+    source: t.source || 'daily_rss_mussawer_safi',
+    category: t.category || 'SAFI_EMPIRE_GEOPOLITICS',
+    isMussawerSafiTopic: true
+  }));
 
-    const verifiedTopics = buildPoliticsTopicsFromVerifiedStories(snapshot);
-    const final = interleaveTrendsByCategory(verifiedTopics, {
-      maxItems: 24,
-      focusMode: FOCUS_MODES.INDIAN_POLITICS
-    });
-
-    if (final.length > 0) {
-      writeCache(final, FOCUS_MODES.INDIAN_POLITICS);
-      console.log(
-        `[TrendFetcher] ✓ Prepared ${final.length} verified Indian politics stories (skipped ${snapshot?.liveSkippedUnverifiedCount || 0} unverified live items)`
-      );
-    }
-
-    return final.length > 0 ? final : verifiedTopics.slice(0, 10);
-  }
-
-  if (activeFocusMode === FOCUS_MODES.GLOBAL_WARS) {
-    console.log('[TrendFetcher] Fetching fresh daily conflict-monitor updates across 7 ongoing wars...');
-    const [dailyRssRes, aiTrendsRes, warSnapshotRes] = await Promise.allSettled([
-      fetchGlobalWarsCategoryTrends(),
-      fetchGlobalWarsAITrends(recentUsed),
-      getLiveGlobalWarsSnapshot(forceRefresh)
-    ]);
-
-    const liveTrends = [];
-    if (dailyRssRes.status === 'fulfilled' && Array.isArray(dailyRssRes.value)) {
-      liveTrends.push(...dailyRssRes.value);
-    }
-    if (aiTrendsRes.status === 'fulfilled' && Array.isArray(aiTrendsRes.value)) {
-      liveTrends.push(...aiTrendsRes.value);
-    }
-
-    const dataTrends = [];
-    if (warSnapshotRes.status === 'fulfilled' && warSnapshotRes.value) {
-      try {
-        dataTrends.push(...buildGlobalWarsDataTopics(warSnapshotRes.value));
-      } catch (e) {
-        console.warn(`[TrendFetcher] Global Wars data topic warning: ${e.message}`);
-      }
-    }
-
-    const combined = [
-      ...liveTrends,
-      ...GLOBAL_WARS_EVERGREEN_FALLBACKS,
-      ...dataTrends
-    ];
-
-    const final = interleaveTrendsByCategory(combined, {
-      maxItems: 28,
-      focusMode: FOCUS_MODES.GLOBAL_WARS
-    });
-
-    if (final.length > 0) {
-      writeCache(final, FOCUS_MODES.GLOBAL_WARS);
-      console.log(`[TrendFetcher] ✓ Prepared ${final.length} diverse Global Wars topics (${liveTrends.length} live signals)`);
-    }
-
-    return final.length > 0 ? final : GLOBAL_WARS_EVERGREEN_FALLBACKS.slice(0, 7);
-  }
-
-  if (activeFocusMode === FOCUS_MODES.US_CHINA_WAR) {
-    console.log('[TrendFetcher] Fetching fresh daily US–China War trends across live sources...');
-    const [googleTrendsRes, dailyRssRes, aiTrendsRes, usChinaSnapshotRes] = await Promise.allSettled([
-      fetchUsChinaGoogleTrendsDaily(),
-      fetchUsChinaCategoryTrends(),
-      fetchUsChinaAITrends(recentUsed),
-      getLiveUsChinaFactsSnapshot(forceRefresh)
-    ]);
-
-    const liveTrends = [];
-    if (googleTrendsRes.status === 'fulfilled' && Array.isArray(googleTrendsRes.value)) {
-      liveTrends.push(...googleTrendsRes.value);
-    }
-    if (dailyRssRes.status === 'fulfilled' && Array.isArray(dailyRssRes.value)) {
-      liveTrends.push(...dailyRssRes.value);
-    }
-    if (aiTrendsRes.status === 'fulfilled' && Array.isArray(aiTrendsRes.value)) {
-      liveTrends.push(...aiTrendsRes.value);
-    }
-
-    const dataTrends = [];
-    if (usChinaSnapshotRes.status === 'fulfilled' && usChinaSnapshotRes.value) {
-      try {
-        dataTrends.push(...buildUsChinaDataTopics(usChinaSnapshotRes.value));
-      } catch (e) {
-        console.warn(`[TrendFetcher] US–China data topic warning: ${e.message}`);
-      }
-    }
-
-    const combined = [
-      ...liveTrends,
-      ...dataTrends,
-      ...US_CHINA_EVERGREEN_FALLBACKS
-    ];
-
-    const final = interleaveTrendsByCategory(combined, {
-      maxItems: 24,
-      focusMode: FOCUS_MODES.US_CHINA_WAR
-    });
-
-    if (final.length > 0) {
-      writeCache(final, FOCUS_MODES.US_CHINA_WAR);
-      console.log(`[TrendFetcher] ✓ Prepared ${final.length} diverse US–China War topics (${liveTrends.length} live signals)`);
-    }
-
-    return final.length > 0 ? final : US_CHINA_EVERGREEN_FALLBACKS.slice(0, 8);
-  }
-
-  console.log('[TopicDiscovery] Fetching fresh India stories across 12 editorial categories...');
-
-  const [googleTrendsRes, dailyRssRes, aiTrendsRes] = await Promise.allSettled([
-    fetchGoogleTrendsDaily(),
-    fetchDailyCategoryTrends(),
-    fetchAITrends(recentUsed)
-  ]);
-
-  const liveTrends = [];
-  if (googleTrendsRes.status === 'fulfilled' && Array.isArray(googleTrendsRes.value)) {
-    liveTrends.push(...googleTrendsRes.value);
-  }
-  if (dailyRssRes.status === 'fulfilled' && Array.isArray(dailyRssRes.value)) {
-    liveTrends.push(...dailyRssRes.value);
-  }
-  if (aiTrendsRes.status === 'fulfilled' && Array.isArray(aiTrendsRes.value)) {
-    liveTrends.push(...aiTrendsRes.value);
-  }
-
-  const verifiedLive = deduplicateHeadlineCandidates(liveTrends).filter(item => {
-    const rel = validateIndiaRelevance(item);
-    if (!rel.isRelevant) return false;
-    if (historyStore.isPermanentlyExcluded(item.topic)) return false;
-    return true;
-  });
-
-  const evergreenCandidates = EVERGREEN_TOPIC_SEEDS
-    .filter(seed => !historyStore.isPermanentlyExcluded(seed.topic))
-    .map(seed => ({
-      topic: seed.topic,
-      context: `In-depth India ${seed.editorialFormat.toLowerCase().replace(/_/g, ' ')} (${INDIA_CATEGORIES[seed.category]?.label || seed.category})`,
-      source: 'india_evergreen_editorial',
-      category: seed.category,
-      subcategory: seed.subcategory,
-      editorialFormat: seed.editorialFormat,
-      researchQuery: seed.researchQuery,
-      isEvergreenSeed: true,
-      isIndiaTopic: true
-    }));
-
-  const combined = [
-    ...verifiedLive,
-    ...evergreenCandidates
-  ];
-
+  const combined = [...liveTopics, ...MUSSAWER_SAFI_EVERGREEN_TOPICS];
   const final = interleaveTrendsByCategory(combined, {
     maxItems: 24,
-    focusMode: FOCUS_MODES.INDIA
+    focusMode: FOCUS_MODES.MUSSAWER_SAFI
   });
 
   if (final.length > 0) {
-    writeCache(final, FOCUS_MODES.INDIA);
-    console.log(`[TopicDiscovery] ✓ Prepared ${final.length} verified, diverse India topics (${verifiedLive.length} live signals across 12 categories)`);
+    writeCache(final, FOCUS_MODES.MUSSAWER_SAFI);
+    console.log(`[TrendFetcher] ✓ Prepared ${final.length} @MussawerSafi narrative topics (${liveTopics.length} live signals)`);
   }
 
-  return final.length > 0 ? final : evergreenCandidates.slice(0, 8);
+  return final.length > 0 ? final : MUSSAWER_SAFI_EVERGREEN_TOPICS.slice(0, 8);
 }
 
 /**
- * Picks ONE unused trending topic from today's mode list, rotating categories and
+ * Picks ONE unused trending topic from today's @MussawerSafi beats, rotating categories and
  * auto-refreshing if all cached topics have been used.
  */
 export async function pickUnusedTrendingTopic(usedTopics = [], forceRefresh = false, options = {}) {
-  const activeFocusMode = botSettings.normalizeFocusMode(options.focusMode) || botSettings.getFocusMode();
-  const isSafiMode = activeFocusMode === FOCUS_MODES.MUSSAWER_SAFI;
-  const isIndianPolitics = activeFocusMode === FOCUS_MODES.INDIAN_POLITICS;
-  const isUsChina = activeFocusMode === FOCUS_MODES.US_CHINA_WAR;
-  const isGlobalWars = activeFocusMode === FOCUS_MODES.GLOBAL_WARS;
-  const indiaEvergreenPool = EVERGREEN_TOPIC_SEEDS.map(seed => ({
-    topic: seed.topic,
-    context: `In-depth India ${seed.editorialFormat.toLowerCase().replace(/_/g, ' ')}`,
-    source: 'india_evergreen_editorial',
-    category: seed.category,
-    subcategory: seed.subcategory,
-    editorialFormat: seed.editorialFormat,
-    researchQuery: seed.researchQuery,
-    isEvergreenSeed: true,
-    isIndiaTopic: true
-  }));
-  const fallbacks = isSafiMode
-    ? MUSSAWER_SAFI_EVERGREEN_TOPICS
-    : (isIndianPolitics
-        ? buildPoliticsTopicsFromVerifiedStories(null)
-        : (isGlobalWars
-            ? GLOBAL_WARS_EVERGREEN_FALLBACKS
-            : (isUsChina ? US_CHINA_EVERGREEN_FALLBACKS : indiaEvergreenPool)));
+  const activeFocusMode = FOCUS_MODES.MUSSAWER_SAFI;
+  const fallbacks = MUSSAWER_SAFI_EVERGREEN_TOPICS;
 
   const trends = await getTrendingTopics(forceRefresh, { focusMode: activeFocusMode });
   const recentSeedHistory = historyStore.getRecentSeedTopics(40);
   const recentCategories = Array.isArray(options.recentCategories)
     ? options.recentCategories
-    : historyStore.getRecentCategories(isIndianPolitics ? 7 : (isGlobalWars || isSafiMode ? 6 : 3));
+    : historyStore.getRecentCategories(6);
   const avoidTopics = Array.isArray(options.avoidTopics) ? options.avoidTopics : [];
 
   const allUsed = Array.from(new Set([
@@ -2087,59 +1829,23 @@ export async function pickUnusedTrendingTopic(usedTopics = [], forceRefresh = fa
   );
 
   const chosen = selected || fallbacks[historyStore.posts.length % fallbacks.length];
-  const fallbackCat = isSafiMode
-    ? 'SAFI_MEDIA_PROPAGANDA'
-    : (isIndianPolitics
-        ? 'POLITICS_MODI_GOVT'
-        : (isGlobalWars
-            ? 'WAR_SUDAN_CIVIL_WAR'
-            : (isUsChina ? 'US_CHINA_TECH_MILITARY' : 'INDIA_ECONOMY_DEBT')));
-  console.log(`[TrendFetcher] Selected ${activeFocusMode} trend [${chosen.category || fallbackCat}]: "${chosen.topic}" (source: ${chosen.source})`);
+  console.log(`[TrendFetcher] Selected ${activeFocusMode} trend [${chosen.category || 'SAFI_MEDIA_PROPAGANDA'}]: "${chosen.topic}" (source: ${chosen.source})`);
   return chosen;
 }
 
 /**
- * Formats today's diverse trending topics for WhatsApp, matching the active mode.
+ * Formats today's @MussawerSafi trending beats for WhatsApp (ZERO links or source URLs).
  */
-export function formatTrendsForWhatsApp(trends, focusMode = null, options = {}) {
+export function formatTrendsForWhatsApp(trends, _focusMode = null, options = {}) {
   if (!trends || trends.length === 0) return '⚠️ No trending topics available right now.';
-  const isSafiMode =
-    focusMode === FOCUS_MODES.MUSSAWER_SAFI ||
-    (!focusMode && (trends.some(t => t?.isMussawerSafiTopic) || botSettings.isMussawerSafiMode()));
-  const isIndianPolitics =
-    !isSafiMode && (
-      focusMode === FOCUS_MODES.INDIAN_POLITICS ||
-      (!focusMode && (trends.some(t => t?.isIndianPoliticsTopic) || botSettings.isIndianPoliticsMode()))
-    );
-  const isGlobalWars =
-    !isSafiMode && !isIndianPolitics && (
-      focusMode === FOCUS_MODES.GLOBAL_WARS ||
-      (!focusMode && (trends.some(t => t?.isGlobalWarsTopic) || botSettings.isGlobalWarsMode()))
-    );
-  const isUsChina =
-    !isSafiMode && !isIndianPolitics && !isGlobalWars && (
-      focusMode === FOCUS_MODES.US_CHINA_WAR ||
-      (!focusMode && (trends.some(t => t?.isUsChinaWarTopic) || botSettings.isUsChinaWarMode()))
-    );
 
-  const header = isSafiMode
-    ? `📈 *Today's @MussawerSafi Beats — Narrative & IR Angles*\n`
-    : (isIndianPolitics
-        ? `📈 *Today's Indian Politics — Verified Multi-Source Stories*\n`
-        : (isGlobalWars
-            ? `📈 *Today's 7 Ongoing Wars — Conflict Monitor & Human Updates*\n`
-            : (isUsChina
-                ? `📈 *Today's US–China War & Rivalry Trending Topics — Fresh Mix*\n`
-                : `📈 *Today's India Trending Topics — Fresh Mix*\n`)));
-
-  const lines = [header];
+  const lines = [`📈 *Today's @MussawerSafi Beats — Narrative & IR Angles*\n`];
   trends.slice(0, 8).forEach((t, i) => {
-    const label = CATEGORY_LABELS[t.category] || (isSafiMode ? '@MussawerSafi Beat' : (isIndianPolitics ? 'Indian Politics' : (isGlobalWars ? 'Ongoing War' : (isUsChina ? 'US–China War' : 'India Trend'))));
-    const verifiedBadge = isIndianPolitics && t.credibleSourceCount
-      ? ` [${t.credibleSourceCount} sources]`
-      : '';
-    lines.push(`*T${i + 1}. [${label}]* ${t.topic}${verifiedBadge}`);
-    if (t.context) lines.push(`   _${t.context.slice(0, 100)}${t.context.length > 100 ? '...' : ''}_`);
+    const label = CATEGORY_LABELS[t.category] || '@MussawerSafi Beat';
+    const cleanTopic = String(t.topic || '').replace(/(?:https?:\/\/|www\.)\S+/gi, '').trim();
+    const cleanContext = String(t.context || '').replace(/(?:https?:\/\/|www\.)\S+/gi, '').trim();
+    lines.push(`*T${i + 1}. [${label}]* ${cleanTopic}`);
+    if (cleanContext) lines.push(`   _${cleanContext.slice(0, 100)}${cleanContext.length > 100 ? '...' : ''}_`);
     lines.push('');
   });
 

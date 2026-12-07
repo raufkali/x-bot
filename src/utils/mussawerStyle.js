@@ -72,8 +72,8 @@ export const MUSSAWER_STYLE_RULES = `@MussawerSafi RHETORICAL VOICE & CADENCE RU
      * "X once taught Y how to A. Now it teaches Y how to B."
      * "It cannot claim to champion fairness while acting as a prisoner of its own fear."
      * "Real change will not come from palaces, studios, or slogans. It will come when ordinary people stand free."
-6. ZERO CLUTTER:
-   - ZERO hashtags, ZERO emojis, ZERO links, ZERO bullet symbols, ZERO "Hook:" or "Body:" labels.`;
+6. ZERO CLUTTER & ZERO LINKS:
+   - ZERO hashtags, ZERO emojis, ZERO links, ZERO URLs, ZERO reference citations, ZERO "Source:"/"Reference:" lines, ZERO bullet symbols, ZERO "Hook:" or "Body:" labels.`;
 
 export const MUSSAWER_SAFI_EXEMPLARS = Object.freeze([
   {
@@ -272,7 +272,11 @@ export function auditMussawerStyle(text = '', options = {}) {
     issues.push('contains_emoji');
   }
 
-  if (!options.allowUrl && /https?:\/\/\S+/i.test(clean)) {
+  if (
+    !options.allowUrl &&
+    (/(?:https?:\/\/|www\.)\S+/i.test(clean) ||
+      /\b[a-z0-9-]+\.(?:com|org|net|in|gov\.in|co\.in|pk|uk|edu|io)\/\S+/i.test(clean))
+  ) {
     issues.push('contains_url');
   }
 

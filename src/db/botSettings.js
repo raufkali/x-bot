@@ -1,12 +1,11 @@
 /**
  * Persistent Bot Settings Store (data/bot_settings.json)
  *
- * Manages the active editorial focus mode of X_BOT:
- *   - 'INDIA' (default): India structural paradoxes, downsides & everyday effects
- *   - 'US_CHINA_WAR': US–China War & military/economic rivalry paradoxes (same rules)
- *
- * Switching focus mode automatically clears data/trends_cache.json so daily
- * trend fetching and generation immediately pivot without stale cross-mode leaks.
+ * Primary & sole active genre of X_BOT:
+ *   - 'MUSSAWER_SAFI': @MussawerSafi IR Analyst & Narrative Critique style
+ *     (bold thesis-contrast openers, rapid Q&A/colon punches, parallel triplets,
+ *     image vs ground reality dissection, symmetric antithesis closers —
+ *     strictly zero links, zero reference URLs, zero hashtags, zero emojis).
  */
 
 import fs from 'node:fs';
@@ -20,60 +19,24 @@ const SETTINGS_FILE = path.join(DATA_DIR, 'bot_settings.json');
 const TRENDS_CACHE_FILE = path.join(DATA_DIR, 'trends_cache.json');
 
 export const FOCUS_MODES = Object.freeze({
-  INDIA: 'INDIA',
-  US_CHINA_WAR: 'US_CHINA_WAR',
-  GLOBAL_WARS: 'GLOBAL_WARS',
-  INDIAN_POLITICS: 'INDIAN_POLITICS',
   MUSSAWER_SAFI: 'MUSSAWER_SAFI'
 });
 
 export const MODE_METADATA = Object.freeze({
-  INDIA: {
-    id: 'INDIA',
-    shortLabel: 'India Trends',
-    title: 'Independent India Digital Publication',
-    description: 'Research-driven, independent editorial coverage of Indian politics, law, economy, society, tech, infrastructure, healthcare, environment, foreign policy, history, and achievements.',
-    regionBias: 'India (12 Diverse Categories & 7 Editorial Formats)',
-    persona: 'Independent, evidence-based India digital publication (non-partisan, topic-locked, zero clichés)'
-  },
-  US_CHINA_WAR: {
-    id: 'US_CHINA_WAR',
-    shortLabel: 'US–China War',
-    title: 'US–China War & Rivalry Engine',
-    description: 'Always-new daily US–China war, defense, Taiwan chips, supply-chain & chokepoint paradoxes under the same simplicity & length rules.',
-    regionBias: 'US–China War & Rivalry (Global Multi-Sector Mix)',
-    persona: 'Candid analytical observer on US–China conflict paradoxes & supply traps (zero news clichés)'
-  },
-  GLOBAL_WARS: {
-    id: 'GLOBAL_WARS',
-    shortLabel: 'Ongoing Global Wars',
-    title: 'Ongoing Wars — Updates & Human Story Engine',
-    description: 'Analytical updates & humanized easy-English posts across 7 ongoing wars: Yemen–Red Sea, Sudan, Israel–Lebanon, Myanmar, DR Congo, Ethiopia–Tigray, and Pakistan–Afghanistan.',
-    regionBias: '7 Ongoing Conflict Zones (Conflict Monitoring + Human Impact)',
-    persona: 'Analytical & humanized conflict observer sharing major updates and real family impacts in easy English'
-  },
-  INDIAN_POLITICS: {
-    id: 'INDIAN_POLITICS',
-    shortLabel: 'Indian Politics News',
-    title: 'AI Political News Bot — Indian Politics',
-    description: 'Autonomous multi-source-verified Indian political reporting across Modi/BJP, Congress/Rahul, AAP, Parliament, probes, elections, rights, India–Pakistan & public reactions in @MussawerSafi style (400–600 chars, zero URLs/hashtags/emojis).',
-    regionBias: 'Indian Politics (10 Beats, Multi-Source Verified)',
-    persona: 'Independent, non-partisan political news analyst in @MussawerSafi thesis-contrast voice distinguishing verified facts from allegations (zero URLs)'
-  },
   MUSSAWER_SAFI: {
     id: 'MUSSAWER_SAFI',
     shortLabel: '@MussawerSafi Style',
-    title: 'IR Analyst & Narrative Critique (@MussawerSafi Engine)',
-    description: 'Direct thesis-contrast essays modeled on @MussawerSafi: media/Bollywood propaganda, Global South vs West climate hypocrisy, cricket diplomacy, capitalism & rights, security & democracy (400–600 chars, parallel triplets & antithesis closers, 0 URLs/hashtags/emojis).',
+    title: 'IR Analyst & Narrative Critique (@MussawerSafi Primary Genre)',
+    description: 'Direct thesis-contrast essays modeled on @MussawerSafi: media/state narratives, Global South vs West hypocrisy, cricket diplomacy, capitalism & rights, security & democracy (stacked micro-paragraphs, parallel triplets & antithesis closers, zero links/references/hashtags/emojis).',
     regionBias: 'South Asia, IR Narratives, Media & Global South Security',
     persona: 'Abdul Mussawer Safi (@MussawerSafi) — sharp thesis-contrast IR & narrative critic exposing PR slogans vs ground reality'
   }
 });
 
 /**
- * Normalizes user/API inputs into a canonical focus mode constant, or null if invalid.
+ * Normalizes user/API inputs into the canonical MUSSAWER_SAFI mode, or null if invalid.
  * @param {string} rawMode
- * @returns {'INDIA' | 'US_CHINA_WAR' | 'GLOBAL_WARS' | 'INDIAN_POLITICS' | null}
+ * @returns {'MUSSAWER_SAFI' | null}
  */
 export function normalizeFocusMode(rawMode = '') {
   const clean = String(rawMode || '')
@@ -86,69 +49,12 @@ export function normalizeFocusMode(rawMode = '') {
 
   if (
     clean === '1' ||
-    clean === 'india' ||
-    clean === 'ind' ||
-    clean === 'india_mode' ||
-    clean === 'india_trends'
-  ) {
-    return FOCUS_MODES.INDIA;
-  }
-
-  if (
-    clean === '2' ||
-    clean === 'us_china_war' ||
-    clean === 'us_china' ||
-    clean === 'uschina' ||
-    clean === 'uschinawar' ||
-    clean === 'usa_china_war' ||
-    clean === 'usa_china' ||
-    clean === 'china_us' ||
-    clean === 'china_us_war' ||
-    clean === 'us_vs_china' ||
-    clean === 'china_war' ||
-    clean === 'us_china_conflict'
-  ) {
-    return FOCUS_MODES.US_CHINA_WAR;
-  }
-
-  if (
-    clean === '3' ||
-    clean === 'global_wars' ||
-    clean === 'global_war' ||
-    clean === 'ongoing_wars' ||
-    clean === 'ongoing_global_wars' ||
-    clean === 'world_wars' ||
-    clean === 'wars' ||
-    clean === 'war' ||
-    clean === 'conflict' ||
-    clean === 'conflicts' ||
-    clean === 'conflict_monitor' ||
-    clean === 'global_conflicts'
-  ) {
-    return FOCUS_MODES.GLOBAL_WARS;
-  }
-
-  if (
-    clean === '4' ||
-    clean === 'politics' ||
-    clean === 'indian_politics' ||
-    clean === 'india_politics' ||
-    clean === 'political' ||
-    clean === 'political_news' ||
-    clean === 'politics_mode' ||
-    clean === 'indian_politics_mode' ||
-    clean === 'ai_political_news' ||
-    clean === 'political_news_bot'
-  ) {
-    return FOCUS_MODES.INDIAN_POLITICS;
-  }
-
-  if (
-    clean === '5' ||
     clean === 'safi' ||
     clean === 'mussawer' ||
     clean === 'mussawer_safi' ||
     clean === 'mussawersafi' ||
+    clean === 'mussawesafi' ||
+    clean === 'musawesafi' ||
     clean === '@mussawersafi' ||
     clean === 'safi_mode' ||
     clean === 'safi_style' ||
@@ -156,7 +62,9 @@ export function normalizeFocusMode(rawMode = '') {
     clean === 'narrative' ||
     clean === 'ir_analyst' ||
     clean === 'style' ||
-    clean === 'style_mode'
+    clean === 'style_mode' ||
+    clean === 'primary' ||
+    clean === 'default'
   ) {
     return FOCUS_MODES.MUSSAWER_SAFI;
   }
@@ -166,7 +74,7 @@ export function normalizeFocusMode(rawMode = '') {
 
 class BotSettingsStore {
   constructor() {
-    this.focusMode = normalizeFocusMode(process.env.BOT_FOCUS_MODE) || FOCUS_MODES.INDIA;
+    this.focusMode = FOCUS_MODES.MUSSAWER_SAFI;
     this.updatedAt = null;
     this.updatedBy = 'default';
     this.load();
@@ -190,17 +98,27 @@ class BotSettingsStore {
 
   load() {
     try {
-      if (!fs.existsSync(SETTINGS_FILE)) return;
+      if (!fs.existsSync(SETTINGS_FILE)) {
+        this.focusMode = FOCUS_MODES.MUSSAWER_SAFI;
+        return;
+      }
       const raw = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
       const normalized = normalizeFocusMode(raw?.focusMode);
       if (normalized) {
         this.focusMode = normalized;
         this.updatedAt = raw.updatedAt || null;
         this.updatedBy = raw.updatedBy || 'persisted';
+      } else {
+        // Automatically migrate any legacy removed mode to MUSSAWER_SAFI primary genre
+        this.focusMode = FOCUS_MODES.MUSSAWER_SAFI;
+        this.updatedAt = new Date().toISOString();
+        this.updatedBy = 'migrated_primary_genre';
+        this.save();
+        this.invalidateTrendsCache();
       }
     } catch (err) {
-      console.warn('[BotSettings] Could not read settings file, using default INDIA mode:', err.message);
-      this.focusMode = FOCUS_MODES.INDIA;
+      console.warn('[BotSettings] Could not read settings file, using default MUSSAWER_SAFI mode:', err.message);
+      this.focusMode = FOCUS_MODES.MUSSAWER_SAFI;
     }
   }
 
@@ -230,50 +148,43 @@ class BotSettingsStore {
   }
 
   getFocusMode() {
-    return this.focusMode;
+    return FOCUS_MODES.MUSSAWER_SAFI;
   }
 
   isUsChinaWarMode() {
-    return this.focusMode === FOCUS_MODES.US_CHINA_WAR;
+    return false;
   }
 
   isGlobalWarsMode() {
-    return this.focusMode === FOCUS_MODES.GLOBAL_WARS;
+    return false;
   }
 
   isIndianPoliticsMode() {
-    return this.focusMode === FOCUS_MODES.INDIAN_POLITICS;
+    return false;
   }
 
   isMussawerSafiMode() {
-    return this.focusMode === FOCUS_MODES.MUSSAWER_SAFI;
+    return true;
   }
 
   isIndiaMode() {
-    return this.focusMode === FOCUS_MODES.INDIA;
+    return false;
   }
 
-  getModeMetadata(mode = this.focusMode) {
-    const resolved = normalizeFocusMode(mode) || FOCUS_MODES.INDIA;
-    return MODE_METADATA[resolved];
+  getModeMetadata() {
+    return MODE_METADATA.MUSSAWER_SAFI;
   }
 
   listModes() {
-    return [
-      MODE_METADATA.INDIA,
-      MODE_METADATA.US_CHINA_WAR,
-      MODE_METADATA.GLOBAL_WARS,
-      MODE_METADATA.INDIAN_POLITICS,
-      MODE_METADATA.MUSSAWER_SAFI
-    ];
+    return [MODE_METADATA.MUSSAWER_SAFI];
   }
 
   getSettings() {
     return {
-      focusMode: this.focusMode,
+      focusMode: FOCUS_MODES.MUSSAWER_SAFI,
       updatedAt: this.updatedAt,
       updatedBy: this.updatedBy,
-      meta: this.getModeMetadata(this.focusMode),
+      meta: this.getModeMetadata(),
       availableModes: this.listModes()
     };
   }
@@ -281,7 +192,7 @@ class BotSettingsStore {
   setFocusMode(rawMode, updatedBy = 'owner') {
     const targetMode = normalizeFocusMode(rawMode);
     if (!targetMode) {
-      throw new Error(`Invalid bot focus mode "${rawMode}". Supported modes: INDIA, US_CHINA_WAR, GLOBAL_WARS, INDIAN_POLITICS, MUSSAWER_SAFI.`);
+      throw new Error(`Invalid bot focus mode "${rawMode}". Only MUSSAWER_SAFI (@MussawerSafi primary genre) is supported.`);
     }
 
     const previousMode = this.focusMode;
@@ -299,12 +210,12 @@ class BotSettingsStore {
       focusMode: this.focusMode,
       previousMode,
       changed,
-      meta: this.getModeMetadata(this.focusMode)
+      meta: this.getModeMetadata()
     };
   }
 
   reset() {
-    this.focusMode = FOCUS_MODES.INDIA;
+    this.focusMode = FOCUS_MODES.MUSSAWER_SAFI;
     this.updatedAt = null;
     this.updatedBy = 'default';
     this.invalidateTrendsCache();

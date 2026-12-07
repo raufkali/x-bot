@@ -517,9 +517,15 @@ const SAFI_MAX_CHARACTERS = 950;
  */
 export function formatSafiEntry(rawText = '') {
   let clean = String(rawText || '')
+    .replace(/\[([^\]]+)\]\((?:https?:\/\/|www\.)[^)]+\)/gi, '$1')
     .replace(/\p{Extended_Pictographic}/gu, '')
     .replace(/#[\p{L}\p{N}_]+/gu, '')
-    .replace(/https?:\/\/[^\s<>"{}|\\^`[\]]+/gi, '')
+    .replace(/(?:https?:\/\/|www\.)[^\s<>"{}|\\^`[\]]+/gi, '')
+    .replace(/\b[a-z0-9-]+\.(?:com|org|net|in|gov\.in|co\.in|pk|uk|edu|io)\/\S+/gi, '')
+    .replace(/^\s*(?:source|sources|reference|references|ref|link|links|read more)\s*[:\-–].*$/gim, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
     .replace(/^[ \t]*(?:Hook|Line 1|Paragraph 1|Part 1|Opening hook|Intro|Body|Paragraph 2|Part 2|Paragraph 3|Conclusion|Line 3|Part 3|Closing line|Closing|Essay)\s*:\s*/gim, '')
     .replace(/^[ \t]*[-•*]\s+/gm, '')
     .replace(/[ \t]+\n/g, '\n')
@@ -901,7 +907,7 @@ EXECUTION CHECKLIST:
 1. Opening Block: Drop immediately with a bold thesis-contrast statement ("X is no longer Y. It is Z." / "Earlier X made A. Now it makes B." / "If X is now treated as Y, where does this end?"). ZERO warm-up filler sentences.
 2. Middle Block(s): Use crisp category-colon or micro-Q&A punches AND three-part parallel ladders exposing who benefits, who pays, and what official image hides.
 3. Closing Block: Land a symmetric antithesis mic-drop ("Once taught X. Now teaches Y." / "Cannot claim X while remaining a prisoner of Y.") OR one piercing contrast question.
-4. Formatting: 2 to 4 short micro-paragraphs separated by \\n\\n. Total 420 to 900 characters. ZERO hashtags, ZERO emojis, ZERO links, ZERO labels.
+4. Formatting: 2 to 4 short micro-paragraphs separated by \\n\\n. Total 420 to 900 characters. ZERO hashtags, ZERO emojis, ZERO links, ZERO URLs, ZERO reference citations, ZERO "Source:" lines, ZERO Markdown, ZERO labels.
 
 PREVIOUSLY COVERED TOPICS TO AVOID:
 • ${avoidStr}
@@ -2582,86 +2588,51 @@ const CREATOR_MARKETING_TREND_BANK = [
 function buildCustomTopicFallback(userTopic, attempt = 1, liveTrendItems = []) {
   const cleanTopic = String(userTopic || 'your topic').replace(TRAILING_RSS_NOISE_REGEX, '').replace(/\s+/g, ' ').trim();
   const shortLabel = cleanWholeWordPhrase(cleanTopic, 64) || cleanTopic;
-  const lower = cleanTopic.toLowerCase();
+  const idx = (Math.max(1, attempt) - 1) % 3;
 
-  let selectedText = '';
-  let selectedSubtopic = `Rarely-known analytical trend in ${shortLabel}`;
+  const trendHeadline =
+    Array.isArray(liveTrendItems) && liveTrendItems.length > 0
+      ? cleanWholeWordPhrase(
+          String(liveTrendItems[(Math.max(1, attempt) - 1) % liveTrendItems.length]?.title || '')
+            .replace(TRAILING_RSS_NOISE_REGEX, '')
+            .replace(/[.!?]+$/, '')
+            .trim(),
+          86
+        )
+      : '';
 
-  // 1. Specialized insider trend banks (rarely-known second-order insights, NOT surface everyday talk)
-  if (/\b(ai|artificial intelligence|llm|chatgpt|claude|gemini|openai|agent|copilot)\b/i.test(lower)) {
-    let bank = AI_TREND_BANK;
-    if (/\b(writing|write|content|copy|blog|post)\b/i.test(lower)) {
-      // Put AI writing insider insight first when the user specifically mentions AI writing
-      bank = [AI_TREND_BANK[2], AI_TREND_BANK[1], AI_TREND_BANK[0], AI_TREND_BANK[3], AI_TREND_BANK[4]];
-    }
-    const chosen = bank[(Math.max(1, attempt) - 1) % bank.length];
-    selectedText = chosen.text;
-    selectedSubtopic = chosen.subtopic;
-  } else if (/\bquantum\b/i.test(lower)) {
-    const chosen = QUANTUM_TREND_BANK[(Math.max(1, attempt) - 1) % QUANTUM_TREND_BANK.length];
-    selectedText = chosen.text;
-    selectedSubtopic = chosen.subtopic;
-  } else if (/\b(crypto|bitcoin|btc|eth|blockchain|web3|defi|stablecoin)\b/i.test(lower)) {
-    const chosen = CRYPTO_TREND_BANK[(Math.max(1, attempt) - 1) % CRYPTO_TREND_BANK.length];
-    selectedText = chosen.text;
-    selectedSubtopic = chosen.subtopic;
-  } else if (/\b(startup|saas|software|coding|developer|programming|tech)\b/i.test(lower)) {
-    const chosen = STARTUP_TECH_TREND_BANK[(Math.max(1, attempt) - 1) % STARTUP_TECH_TREND_BANK.length];
-    selectedText = chosen.text;
-    selectedSubtopic = chosen.subtopic;
-  } else if (/\b(remote|work|job|jobs|career|freelanc|hiring|resume)\b/i.test(lower)) {
-    const chosen = WORK_CAREER_TREND_BANK[(Math.max(1, attempt) - 1) % WORK_CAREER_TREND_BANK.length];
-    selectedText = chosen.text;
-    selectedSubtopic = chosen.subtopic;
-  } else if (/\b(creator|youtube|tiktok|social media|newsletter|marketing|seo)\b/i.test(lower)) {
-    const chosen = CREATOR_MARKETING_TREND_BANK[(Math.max(1, attempt) - 1) % CREATOR_MARKETING_TREND_BANK.length];
-    selectedText = chosen.text;
-    selectedSubtopic = chosen.subtopic;
-  } else if (Array.isArray(liveTrendItems) && liveTrendItems.length > 0) {
-    // 2. Synthesize second-order analytical commentary from live RSS headlines for any arbitrary custom topic
-    const trendItem = liveTrendItems[(Math.max(1, attempt) - 1) % liveTrendItems.length];
-    const headline = String(trendItem.title || '').replace(TRAILING_RSS_NOISE_REGEX, '').replace(/[.!?]+$/, '').trim();
-    const shortHeadline = cleanWholeWordPhrase(headline, 86);
-    selectedSubtopic = shortHeadline || `Hidden bottleneck inside ${shortLabel}`;
-    selectedText = [
-      `Surface chatter around ${shortLabel} misses the sharper mechanism already shifting ground reality: ${shortHeadline}.`,
-      `Digging past headline buzz shows how fast second-order costs inside ${shortLabel} flip early winners into laggards. When one piece turns cheap overnight, real leverage moves to the narrow chokepoint nobody priced in last year.`,
-      `Where does the hidden bottleneck inside ${shortLabel} shift next as this trend scales?`
-    ].join('\n\n');
-  } else {
-    // 3. Offline arbitrary custom topic: second-order analytical paradoxes (not generic chatter)
-    const hooks = [
-      `${shortLabel} follows a strange rule nobody expects — cutting cost on one layer doubles spending on the bottleneck next door.`,
-      `Headline noise around ${shortLabel} sells fast growth while hiding the silent second-order trap flipping winners upside down.`,
-      `Early benchmarks inside ${shortLabel} look smooth right until a hidden scaling limit snaps back hard.`
-    ];
-    const bodies = [
-      `Economists call it Jevons Paradox—when faster tools cut cost per unit, total demand explodes instead of shrinking, creating new supply bottlenecks nobody prepared for. Teams watching only average prices miss where the real money and leverage silently moved.`,
-      `Whenever a flashy trend in ${shortLabel} becomes dead simple to copy, the cheap layer drops toward zero margin fast. Real power flows straight to the messy, boring chokepoint that cannot be copied overnight by automated tools or weekend clones.`,
-      `Insiders tracking ${shortLabel} look past demo hype to watch maintenance costs, failure rates at scale, and hidden feedback loops. Almost every big shift hits a silent wall where fixing edge cases costs ten times more than building the first version.`
-    ];
-    const questions = [
-      `What is the strangest hidden bottleneck in ${shortLabel} that outsiders keep overlooking?`,
-      `Which boring chokepoint inside ${shortLabel} do you think holds all the real power now?`,
-      `Have you watched a fast trend in ${shortLabel} hit that sudden edge-case wall at real scale?`
-    ];
-    const idx = (Math.max(1, attempt) - 1) % hooks.length;
-    selectedText = `${hooks[idx]}\n\n${bodies[idx]}\n\n${questions[idx]}`;
-  }
+  const templates = [
+    [
+      `${shortLabel} is no longer about the promise on the poster. It is about who controls the terms when nobody is watching.`,
+      `Official speeches? Polished progress. Ground reality? Quiet leverage shifting upward.${trendHeadline ? ` Even today's signal — ${trendHeadline} — exposes the split.` : ''} Those who question are called noisy. Those who comply are called practical. Those who own the chokepoint set the rules.`,
+      `This is not accidental friction. This is power protecting its margin. ${shortLabel} once promised open opportunity. Now it teaches everyone how fast slogans outrun reality.`
+    ].join('\n\n'),
+    [
+      `Earlier ${shortLabel} was sold as an answer for ordinary people. Now it works as a stage for the powerful.`,
+      `Headlines promise reform. Budgets fund optics. Today it is a polished announcement, tomorrow a stricter gate, and eventually a system where real accountability disappears. The glossy image travels abroad while ordinary families carry the daily bill at home.`,
+      `Real progress in ${shortLabel} will not come from press conferences, panels, or PR campaigns. It will come when accountability matches ambition.`
+    ].join('\n\n'),
+    [
+      `If honest scrutiny of ${shortLabel} is now treated as hostility, where does this end?`,
+      `Praise the narrative? You get applause. Check the numbers? You get dismissed. Point to the gap between image and ground reality? You get silenced. Every system sells the world the image of mastery while hiding the cracks holding it together.`,
+      `${shortLabel} cannot claim to champion fairness while acting as a prisoner of its own PR.`
+    ].join('\n\n')
+  ];
 
-  const entry = formatEntry(selectedText);
+  const entry = formatSafiEntry(templates[idx]);
+  const selectedSubtopic = trendHeadline || `Image vs ground reality in ${shortLabel}`;
   const meta = extractPostMetadata({
     topic: cleanTopic,
     subtopic: selectedSubtopic,
-    genreId: 'CUSTOM_TOPIC',
-    category: 'CUSTOM_TOPIC',
+    genreId: 'MUSSAWER_SAFI',
+    category: 'MUSSAWER_SAFI',
     text: entry.text
   });
   return {
     topic: cleanTopic,
     subtopic: meta.subtopic,
-    category: 'CUSTOM_TOPIC',
-    genreId: 'CUSTOM_TOPIC',
+    category: 'MUSSAWER_SAFI',
+    genreId: 'MUSSAWER_SAFI',
     mainSubject: meta.mainSubject,
     specificEventOrIssue: meta.specificEventOrIssue,
     centralArgument: meta.centralArgument,
@@ -2669,6 +2640,10 @@ function buildCustomTopicFallback(userTopic, attempt = 1, liveTrendItems = []) {
     importantStatistics: meta.importantStatistics,
     keywords: meta.keywords,
     normalizedText: meta.normalizedText,
+    sourceUrls: [],
+    primarySourceUrl: '',
+    verifiedSources: [],
+    credibleSourceCount: 0,
     english: entry,
     romanUrdu: null,
     plainUrdu: null
@@ -2694,12 +2669,7 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
   const xaiKey = process.env.GROK_API_KEY || process.env.XAI_API_KEY;
   const groqKey = process.env.GROQ_API_KEY;
 
-  const activeFocusMode = botSettings.normalizeFocusMode(options?.focusMode) || botSettings.getFocusMode();
-  const isMussawerSafiModeDefault = activeFocusMode === FOCUS_MODES.MUSSAWER_SAFI;
-  const isIndianPoliticsModeDefault = activeFocusMode === FOCUS_MODES.INDIAN_POLITICS;
-  const isUsChinaModeDefault = activeFocusMode === FOCUS_MODES.US_CHINA_WAR;
-  const isGlobalWarsModeDefault = activeFocusMode === FOCUS_MODES.GLOBAL_WARS;
-
+  const activeFocusMode = FOCUS_MODES.MUSSAWER_SAFI;
   const cleanExcluded = String(excludedTopic || '').toLowerCase().trim();
 
   // Build avoid list from recent history
@@ -2738,110 +2708,9 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
   }
   const allUsedTopics = Array.from(new Set([...recordedTopics, ...mongoTopics]));
 
-  // Route India-focused mode through the new Research-First Editorial Pipeline
-  const useIndiaEditorialEngine =
-    activeFocusMode === FOCUS_MODES.INDIA &&
-    (!isUserForcedTopic || topicExplicitlyMentionsIndia(customTopic) || Boolean(options?.selectedTrend));
+  const chosenCategory = 'MUSSAWER_SAFI';
 
-  if (useIndiaEditorialEngine) {
-    let liveCandidates = Array.isArray(options?.liveCandidates) ? options.liveCandidates : [];
-    if (!options?.selectedTrend && !(isUserForcedTopic && customTopic.trim()) && liveCandidates.length === 0) {
-      try {
-        liveCandidates = await getTrendingTopics(Boolean(options?.forceFresh), { focusMode: FOCUS_MODES.INDIA });
-      } catch (trendErr) {
-        console.warn(`[TopicDiscovery] Live candidate fetch warning: ${trendErr.message}`);
-        liveCandidates = [];
-      }
-    }
-
-    const editorialResult = await generateIndiaEditorialPost({
-      customTopic: isUserForcedTopic ? customTopic : '',
-      selectedTrend: options?.selectedTrend || null,
-      liveCandidates,
-      recentHistory: historyStore.getRecentEditorialRecords(60),
-      excludedTopic,
-      excludedContext,
-      isUserForcedTopic,
-      skipNetworkResearch: Boolean(options?.skipNetworkResearch),
-      dataSnapshot: options?.dataSnapshot || null,
-      aiCaller: options?.aiCaller || null,
-      embeddingCaller: options?.embeddingCaller || null
-    });
-
-    const saved = await saveGeneratedPost(editorialResult, 'PENDING');
-    return {
-      ...editorialResult,
-      dbId: saved?._id?.toString?.() || saved?.id || null,
-      romanUrdu: null,
-      plainUrdu: null
-    };
-  }
-
-  const chosenCategory = isUserForcedTopic
-    ? 'CUSTOM_TOPIC'
-    : (isMussawerSafiModeDefault
-        ? 'MUSSAWER_SAFI'
-        : (isIndianPoliticsModeDefault
-            ? 'INDIAN_POLITICS'
-            : (isGlobalWarsModeDefault ? 'GLOBAL_WARS' : (isUsChinaModeDefault ? 'US_CHINA_WAR' : 'TRENDING'))));
-
-  // Fetch India live facts lazily (only when an India-focused topic is active)
-  let cachedLiveSnapshot = null;
-  const getIndiaFactsOnce = async (topicStr) => {
-    try {
-      if (!cachedLiveSnapshot) {
-        cachedLiveSnapshot = await getLiveIndiaFactsSnapshot();
-      }
-      return formatFactsBrief(topicStr, cachedLiveSnapshot);
-    } catch (e) {
-      console.warn(`[Pipeline] Live India data integration fallback: ${e.message}`);
-      return '';
-    }
-  };
-
-  // Fetch US–China live facts lazily (only when US_CHINA_WAR mode is active)
-  let cachedUsChinaSnapshot = null;
-  const getUsChinaFactsOnce = async (topicStr) => {
-    try {
-      if (!cachedUsChinaSnapshot) {
-        cachedUsChinaSnapshot = await getLiveUsChinaFactsSnapshot();
-      }
-      return formatUsChinaFactsBrief(topicStr, cachedUsChinaSnapshot);
-    } catch (e) {
-      console.warn(`[Pipeline] Live US–China data integration fallback: ${e.message}`);
-      return '';
-    }
-  };
-
-  // Fetch Global Ongoing Wars conflict-monitoring data lazily (only when GLOBAL_WARS mode is active)
-  let cachedGlobalWarsSnapshot = null;
-  const getGlobalWarsFactsOnce = async (topicStr) => {
-    try {
-      if (!cachedGlobalWarsSnapshot) {
-        cachedGlobalWarsSnapshot = await getLiveGlobalWarsSnapshot();
-      }
-      return formatGlobalWarsFactsBrief(topicStr, cachedGlobalWarsSnapshot);
-    } catch (e) {
-      console.warn(`[Pipeline] Live Global Wars data integration fallback: ${e.message}`);
-      return '';
-    }
-  };
-
-  // Fetch verified Indian politics multi-source snapshot lazily (only when INDIAN_POLITICS mode is active)
-  let cachedPoliticsSnapshot = null;
-  const getPoliticsResearchOnce = async (topicStr, selectedTrend = null) => {
-    try {
-      if (!cachedPoliticsSnapshot) {
-        cachedPoliticsSnapshot = await getLivePoliticalSnapshot();
-      }
-      return formatPoliticalResearchBrief(topicStr, cachedPoliticsSnapshot, selectedTrend);
-    } catch (e) {
-      console.warn(`[Pipeline] Political snapshot fallback: ${e.message}`);
-      return formatPoliticalResearchBrief(topicStr, null, selectedTrend);
-    }
-  };
-
-  // Fetch @MussawerSafi beats snapshot lazily (only when MUSSAWER_SAFI mode is active)
+  // Fetch @MussawerSafi beats snapshot lazily
   let cachedSafiSnapshot = null;
   const getMussawerBriefOnce = async (topicStr) => {
     try {
@@ -2860,14 +2729,13 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
   let forcedTrendsBrief = '';
   let forcedTopic = '';
   const isForcedCustom = Boolean(isUserForcedTopic && customTopic.trim());
-  const isForcedNeutralMode = Boolean(isForcedCustom && !topicExplicitlyMentionsIndia(customTopic));
 
   if (isForcedCustom) {
     forcedTopic = customTopic.trim();
-    console.log(`[Pipeline] Phase 1 — User-forced custom topic: "${forcedTopic}"`);
+    console.log(`[Pipeline] Phase 1 — User-forced custom topic in @MussawerSafi style: "${forcedTopic}"`);
     try {
       forcedTrendItems = await fetchCustomTopicTrends(forcedTopic, {
-        excludeRegionalNoise: isForcedNeutralMode
+        excludeRegionalNoise: !topicExplicitlyMentionsIndia(forcedTopic)
       });
       forcedTrendsBrief = formatCustomTrendsBrief(forcedTopic, forcedTrendItems);
     } catch (e) {
@@ -2875,7 +2743,7 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
     }
   }
 
-  // ─── PHASE 2: PICK FRESH TREND + GENERATE POST (up to 5 attempts, switching trends on collision) ──
+  // ─── PHASE 2: PICK FRESH @MussawerSafi TREND + GENERATE POST (up to 5 attempts) ──
   const MAX_ATTEMPTS = 5;
   let lastRejectionReason = '';
   let lastChosenTopic = forcedTopic || '';
@@ -2890,10 +2758,8 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
     if (!isForcedCustom) {
       if (attempt === 1 && options?.selectedTrend && options.selectedTrend.topic) {
         const candidateTrend = options.selectedTrend;
-        // Publishing Strategy: Skip any explicitly unverified story in Indian Politics mode
-        const isUnverifiedPolitical = isIndianPoliticsModeDefault && candidateTrend.isVerified === false;
         const candidateSeedKey = `seed:${normalizeText(candidateTrend.topic)}`;
-        if (!isUnverifiedPolitical && historyStore.acquireLock(candidateSeedKey)) {
+        if (historyStore.acquireLock(candidateSeedKey)) {
           pickedTrend = candidateTrend;
           seedLockKey = candidateSeedKey;
           chosenTopic = candidateTrend.topic;
@@ -2907,10 +2773,6 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
             attempt > 2 && pickTry === 0,
             { avoidTopics: sessionAvoidTopics, attempt: attempt + pickTry, focusMode: activeFocusMode }
           );
-          if (isIndianPoliticsModeDefault && candidateTrend.isVerified === false) {
-            sessionAvoidTopics.push(candidateTrend.topic);
-            continue;
-          }
           const candidateSeedKey = `seed:${normalizeText(candidateTrend.topic)}`;
           if (historyStore.acquireLock(candidateSeedKey)) {
             pickedTrend = candidateTrend;
@@ -2922,31 +2784,18 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
             sessionAvoidTopics.push(candidateTrend.topic);
           }
         } catch (e) {
-          console.warn(`[Pipeline] Topic fetch failed: ${e.message}. Using fallback.`);
+          console.warn(`[Pipeline] Topic fetch failed: ${e.message}. Using @MussawerSafi fallback.`);
           chosenTopic = customTopic.trim() || (
-            isMussawerSafiModeDefault
-              ? (MUSSAWER_SAFI_EVERGREEN_TOPICS[0]?.topic || 'Bollywood war films turned cinema from storytelling into manufactured hatred')
-              : (isIndianPoliticsModeDefault
-                  ? 'PM Modi internship scheme rollout vs actual youth uptake and industry demand'
-                  : (isGlobalWarsModeDefault
-                      ? 'Sudan Army and RSF fighting turned the nation farm belt into empty hunger camps'
-                      : (isUsChinaModeDefault
-                          ? 'One tiny island makes over 90% of advanced chips inside US jets and AI tools'
-                          : 'Young Indians finish college and still cannot find steady jobs')))
+            MUSSAWER_SAFI_EVERGREEN_TOPICS[0]?.topic ||
+            'Indian cinema shifted from telling human love stories to manufacturing state nationalism'
           );
           break;
         }
       }
       if (!pickedTrend && !chosenTopic) {
-        chosenTopic = isMussawerSafiModeDefault
-          ? (MUSSAWER_SAFI_EVERGREEN_TOPICS[0]?.topic || 'Bollywood war films turned cinema from storytelling into manufactured hatred')
-          : (isIndianPoliticsModeDefault
-              ? 'PM Modi internship scheme rollout vs actual youth uptake and industry demand'
-              : (isGlobalWarsModeDefault
-                  ? 'Sudan Army and RSF fighting turned the nation farm belt into empty hunger camps'
-                  : (isUsChinaModeDefault
-                      ? 'One tiny island makes over 90% of advanced chips inside US jets and AI tools'
-                      : 'Global tech and economic shifts reshaping everyday work')));
+        chosenTopic =
+          MUSSAWER_SAFI_EVERGREEN_TOPICS[0]?.topic ||
+          'Indian cinema shifted from telling human love stories to manufacturing state nationalism';
       }
     }
 
@@ -2954,271 +2803,67 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
     lastPickedTrend = pickedTrend;
 
     try {
-      const isMussawerSafiTrend = !isForcedCustom && (
-        isMussawerSafiModeDefault ||
-        pickedTrend?.isMussawerSafiTopic === true ||
-        String(pickedTrend?.category || '').startsWith('SAFI_')
-      );
-      const isIndianPoliticsTrend = !isForcedCustom && !isMussawerSafiTrend && (
-        isIndianPoliticsModeDefault ||
-        pickedTrend?.isIndianPoliticsTopic === true ||
-        String(pickedTrend?.category || '').startsWith('POLITICS_')
-      );
-      const isGlobalWarsTrend = !isForcedCustom && !isMussawerSafiTrend && !isIndianPoliticsTrend && (
-        isGlobalWarsModeDefault ||
-        pickedTrend?.isGlobalWarsTopic === true ||
-        String(pickedTrend?.category || '').startsWith('WAR_') ||
-        pickedTrend?.category === 'GLOBAL_WARS_DATA'
-      );
-      const isUsChinaTrend = !isForcedCustom && !isMussawerSafiTrend && !isIndianPoliticsTrend && !isGlobalWarsTrend && (
-        isUsChinaModeDefault ||
-        pickedTrend?.isUsChinaWarTopic === true ||
-        String(pickedTrend?.category || '').startsWith('US_CHINA_')
-      );
-      const isIndiaTrend = isForcedCustom
-        ? !isForcedNeutralMode
-        : (!isMussawerSafiTrend && !isIndianPoliticsTrend && !isUsChinaTrend && !isGlobalWarsTrend && Boolean(
-            pickedTrend?.isIndiaTopic === true ||
-            topicExplicitlyMentionsIndia(chosenTopic) ||
-            String(pickedTrend?.source || '').includes('india')
-          ));
-      const isNeutralMode = isForcedCustom ? isForcedNeutralMode : (!isMussawerSafiTrend && !isIndiaTrend && !isUsChinaTrend && !isGlobalWarsTrend && !isIndianPoliticsTrend);
-
-      let liveFactsBrief = '';
-      let customTrendItems = forcedTrendItems;
-      let liveTrendsBrief = forcedTrendsBrief;
-
-      if (isMussawerSafiTrend && chosenTopic) {
-        liveFactsBrief = await getMussawerBriefOnce(chosenTopic);
-      } else if (isIndianPoliticsTrend && chosenTopic) {
-        liveFactsBrief = await getPoliticsResearchOnce(chosenTopic, pickedTrend);
-      } else if (isGlobalWarsTrend && chosenTopic) {
-        liveFactsBrief = await getGlobalWarsFactsOnce(chosenTopic);
-      } else if (isUsChinaTrend && chosenTopic) {
-        liveFactsBrief = await getUsChinaFactsOnce(chosenTopic);
-      } else if (!isForcedCustom && isNeutralMode && chosenTopic) {
-        liveTrendsBrief = trendContext ? `- ${trendContext}` : '';
-      } else if (isIndiaTrend && chosenTopic) {
-        liveFactsBrief = await getIndiaFactsOnce(chosenTopic);
-      }
+      const beatCategory = pickedTrend?.category || 'SAFI_EMPIRE_GEOPOLITICS';
+      const safiBrief = await getMussawerBriefOnce(chosenTopic);
+      const liveFactsBrief = isForcedCustom && forcedTrendsBrief
+        ? `${forcedTrendsBrief}\n\n${safiBrief}`
+        : safiBrief;
 
       const attemptTopic = isForcedCustom && attempt > 1
-        ? `${chosenTopic} (${attempt === 2 ? 'current real-world trends and impact' : `fresh trend angle ${attempt}`})`
+        ? `${chosenTopic} (${attempt === 2 ? 'image vs ground reality angle' : `fresh narrative critique ${attempt}`})`
         : chosenTopic;
 
-      let prompt = '';
-      let activeSystemPrompt = DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT;
-      let polishMode = 'INDIA';
-
-      if (isForcedCustom) {
-        prompt = createCustomTopicPrompt(attemptTopic, avoidList, liveFactsBrief, liveTrendsBrief);
-        activeSystemPrompt = isNeutralMode ? CUSTOM_TOPIC_SYSTEM_PROMPT : DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT;
-        polishMode = isNeutralMode ? 'CUSTOM_NEUTRAL' : 'INDIA';
-      } else if (isMussawerSafiTrend) {
-        prompt = createMussawerSafiPostPrompt(
-          attemptTopic,
-          trendContext,
-          avoidList,
-          liveFactsBrief,
-          pickedTrend?.category || 'SAFI_EMPIRE_GEOPOLITICS'
-        );
-        activeSystemPrompt = MUSSAWER_SAFI_SYSTEM_PROMPT;
-        polishMode = 'MUSSAWER_SAFI';
-      } else if (isIndianPoliticsTrend) {
-        prompt = createIndianPoliticsPostPrompt(
-          attemptTopic,
-          trendContext,
-          avoidList,
-          liveFactsBrief,
-          pickedTrend?.hashtags || '#IndianPolitics',
-          pickedTrend?.category || 'POLITICS_MODI_GOVT'
-        );
-        activeSystemPrompt = INDIAN_POLITICS_SYSTEM_PROMPT;
-        polishMode = 'INDIAN_POLITICS';
-      } else if (isGlobalWarsTrend) {
-        prompt = createGlobalWarsPostPrompt(attemptTopic, trendContext, avoidList, liveFactsBrief);
-        activeSystemPrompt = GLOBAL_WARS_SYSTEM_PROMPT;
-        polishMode = 'GLOBAL_WARS';
-      } else if (isUsChinaTrend) {
-        prompt = createUsChinaWarPostPrompt(attemptTopic, trendContext, avoidList, liveFactsBrief);
-        activeSystemPrompt = US_CHINA_WAR_SYSTEM_PROMPT;
-        polishMode = 'US_CHINA_WAR';
-      } else if (isIndiaTrend) {
-        prompt = createTrendingPostPrompt(attemptTopic, trendContext, avoidList, liveFactsBrief);
-        activeSystemPrompt = DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT;
-        polishMode = 'INDIA';
-      } else {
-        prompt = createDailyTrendPostPrompt(attemptTopic, trendContext, avoidList, liveTrendsBrief);
-        activeSystemPrompt = CUSTOM_TOPIC_SYSTEM_PROMPT;
-        polishMode = 'CUSTOM_NEUTRAL';
-      }
-
-      const isPakAfghanWarTopic = isGlobalWarsTrend && (
-        pickedTrend?.category === 'WAR_PAKISTAN_AFGHANISTAN' ||
-        pickedTrend?.warCategory === 'WAR_PAKISTAN_AFGHANISTAN' ||
-        /\b(pakistan|afghanistan|torkham|chaman)\b/i.test(chosenTopic)
+      const prompt = createMussawerSafiPostPrompt(
+        attemptTopic,
+        trendContext,
+        avoidList,
+        liveFactsBrief,
+        beatCategory
       );
-      const disallowUnrelatedIndiaPakistan = !isMussawerSafiTrend && !isIndianPoliticsTrend && (isNeutralMode || isUsChinaTrend || (isGlobalWarsTrend && !isPakAfghanWarTopic));
-      const disallowUnrelatedIndiaOnly = isGlobalWarsTrend && isPakAfghanWarTopic;
-
-      const hasOffTopicCountryDrift = (text = '') =>
-        (disallowUnrelatedIndiaPakistan && OFF_TOPIC_COUNTRY_REGEX.test(text)) ||
-        (disallowUnrelatedIndiaOnly && INDIA_MENTION_REGEX.test(text));
+      const activeSystemPrompt = MUSSAWER_SAFI_SYSTEM_PROMPT;
 
       let candidate = null;
       let providerName = '';
 
-      /* ---------------- TIER 1. CLOUDFLARE WORKERS AI (PRIMARY + 2-PASS POLISH/EXPAND) ---------------- */
+      /* ---------------- TIER 1. CLOUDFLARE WORKERS AI (PRIMARY + @MussawerSafi POLISH) ---------------- */
       if (cfToken && cfAccountId && !candidate) {
         try {
-          const modeDesc = isMussawerSafiTrend
-            ? '@MussawerSafi IR & narrative essay'
-            : (isIndianPoliticsTrend
-                ? 'verified Indian politics report'
-                : (isGlobalWarsTrend
-                    ? 'ongoing global war update'
-                    : (isUsChinaTrend
-                        ? 'US–China war trend'
-                        : (isNeutralMode ? (isForcedCustom ? 'custom topic trends' : 'daily global trend') : 'India reality trend'))));
-          console.log(`[Cloudflare AI] Generating post for ${modeDesc}: "${chosenTopic}"...`);
+          console.log(`[Cloudflare AI] Generating @MussawerSafi essay for "${chosenTopic}"...`);
           const res = await callWithSimplify(callCloudflareAI, prompt, null, activeSystemPrompt);
 
-          if (isMussawerSafiTrend) {
-            let validated = validateSafiResponse(
-              res,
-              chosenTopic,
-              pickedTrend?.category || 'SAFI_EMPIRE_GEOPOLITICS',
-              pickedTrend?.context || '',
-              60
-            );
-            const safiAudit = auditMussawerStyle(validated.english.text, {
-              minLength: SAFI_MIN_CHARACTERS,
-              maxLength: SAFI_MAX_CHARACTERS
-            });
-            const hasWeakOpener = hasWeakFillerOpener(validated.english.text);
-            if (!safiAudit.compliant || validated.english.charCount < SAFI_MIN_CHARACTERS || hasWeakOpener) {
-              const reasons = Array.from(new Set([...(safiAudit.issues || []), ...(hasWeakOpener ? ['weak_filler_opener'] : [])]));
-              console.log(`[Cloudflare AI] @MussawerSafi Pass 2 style polish triggered (${reasons.join(', ')})...`);
-              try {
-                const polished = await polishWithCloudflareAI(validated, liveFactsBrief, 'MUSSAWER_SAFI');
-                if (polished) {
-                  validated = polished;
-                }
-              } catch (polishErr) {
-                console.warn(`[Cloudflare AI] @MussawerSafi Pass 2 polish warning: ${polishErr.message}`);
+          let validated = validateSafiResponse(
+            res,
+            chosenTopic,
+            beatCategory,
+            pickedTrend?.context || '',
+            60
+          );
+          const safiAudit = auditMussawerStyle(validated.english.text, {
+            minLength: SAFI_MIN_CHARACTERS,
+            maxLength: SAFI_MAX_CHARACTERS
+          });
+          const hasWeakOpener = hasWeakFillerOpener(validated.english.text);
+          if (!safiAudit.compliant || validated.english.charCount < SAFI_MIN_CHARACTERS || hasWeakOpener) {
+            const reasons = Array.from(new Set([...(safiAudit.issues || []), ...(hasWeakOpener ? ['weak_filler_opener'] : [])]));
+            console.log(`[Cloudflare AI] @MussawerSafi Pass 2 style polish triggered (${reasons.join(', ')})...`);
+            try {
+              const polished = await polishWithCloudflareAI(validated, liveFactsBrief, 'MUSSAWER_SAFI');
+              if (polished) {
+                validated = polished;
               }
+            } catch (polishErr) {
+              console.warn(`[Cloudflare AI] @MussawerSafi Pass 2 polish warning: ${polishErr.message}`);
             }
-            if (validated.english.charCount < SAFI_MIN_CHARACTERS) {
-              throw new Error(`Cloudflare AI @MussawerSafi essay still under ${SAFI_MIN_CHARACTERS} chars (${validated.english.charCount} chars)`);
-            }
-            if (hasSelfAnnouncingLocationCliche(validated.english.text)) {
-              throw new Error('Cloudflare AI @MussawerSafi essay contains banned self-announcing location cliché');
-            }
-            candidate = validated;
-            providerName = 'Cloudflare Workers AI (@MussawerSafi Style + Polish)';
-            console.log(`[Cloudflare AI] ✓ Success! (${candidate.english.charCount} chars)`);
-          } else if (isIndianPoliticsTrend) {
-            const rawPolitical = typeof res?.text === 'string' ? res.text.trim() : '';
-            const expectedUrl = pickedTrend?.primarySourceUrl || '';
-            const rawAudit = auditPoliticalDraft(rawPolitical, {
-              expectedSourceUrl: expectedUrl
-            });
-            const provisionalEntry = formatPoliticalEntry(
-              rawPolitical,
-              expectedUrl,
-              pickedTrend?.hashtags || '#IndianPolitics'
-            );
-            const polAudit = auditPoliticalDraft(provisionalEntry.fullPost, {
-              expectedSourceUrl: expectedUrl || provisionalEntry.sourceUrl
-            });
-            let validated = null;
-            if (!rawAudit.compliant || !polAudit.compliant || provisionalEntry.isOverLimit) {
-              const triggerReasons = Array.from(new Set([...rawAudit.reasons, ...polAudit.reasons]));
-              console.log(`[Cloudflare AI] Political compliance pass 2 triggered (${triggerReasons.join(', ')})...`);
-              const draftWrapper = {
-                topic: chosenTopic,
-                subtopic: pickedTrend?.context || chosenTopic,
-                category: pickedTrend?.category || 'POLITICS_MODI_GOVT',
-                english: {
-                  ...provisionalEntry,
-                  fullPost: rawPolitical || provisionalEntry.fullPost,
-                  weightedCount: rawAudit.metrics?.weightedCount || provisionalEntry.weightedCount
-                },
-                verifiedStory: pickedTrend
-              };
-              try {
-                validated = await polishWithCloudflareAI(draftWrapper, liveFactsBrief, 'INDIAN_POLITICS');
-              } catch (polishErr) {
-                console.warn(`[Cloudflare AI] Political compliance polish fallback: ${polishErr.message}`);
-                validated = validatePoliticalResponse(
-                  { ...res, text: provisionalEntry.fullPost },
-                  chosenTopic,
-                  pickedTrend?.category || 'POLITICS_MODI_GOVT',
-                  pickedTrend?.context || '',
-                  pickedTrend
-                );
-              }
-            } else {
-              validated = validatePoliticalResponse(
-                { ...res, text: provisionalEntry.fullPost },
-                chosenTopic,
-                pickedTrend?.category || 'POLITICS_MODI_GOVT',
-                pickedTrend?.context || '',
-                pickedTrend
-              );
-            }
-            candidate = validated;
-            providerName = 'Cloudflare Workers AI (Indian Politics Multi-Source + Compliance)';
-            console.log(`[Cloudflare AI] ✓ Success! (${candidate.english.weightedCount}/280 X chars)`);
-          } else {
-            let validated = validateAIResponse(res, chosenTopic, chosenCategory, '', 120);
-
-            const audit = auditDraftForSimplification(validated.english.text);
-            const hasWeakOpener = hasWeakFillerOpener(validated.english.text);
-            const offTopicCountryDrift = hasOffTopicCountryDrift(validated.english.text);
-            if (audit.needsPolish || hasWeakOpener || validated.english.charCount < MIN_CHARACTERS || offTopicCountryDrift) {
-              const pass2Reasons = [
-                ...audit.reasons,
-                ...(hasWeakOpener ? ['weak_filler_opener'] : []),
-                ...(offTopicCountryDrift ? ['off_topic_country_mention'] : [])
-              ];
-              console.log(`[Cloudflare AI] Pass 2 polish triggered (${pass2Reasons.join(', ')})...`);
-              try {
-                const polished = await polishWithCloudflareAI(
-                  validated,
-                  isNeutralMode ? (liveTrendsBrief || liveFactsBrief) : liveFactsBrief,
-                  polishMode
-                );
-                if (polished) {
-                  validated = polished;
-                }
-              } catch (polishErr) {
-                console.warn(`[Cloudflare AI] Pass 2 polish warning: ${polishErr.message}`);
-              }
-            }
-
-            if (validated.english.charCount < MIN_CHARACTERS) {
-              throw new Error(`Cloudflare AI post still under ${MIN_CHARACTERS} chars (${validated.english.charCount} chars)`);
-            }
-            if (hasSelfAnnouncingLocationCliche(validated.english.text)) {
-              throw new Error(`Cloudflare AI post still contains banned self-announcing location cliché`);
-            }
-            if (hasOffTopicCountryDrift(validated.english.text)) {
-              throw new Error(`Cloudflare AI post mentioned unrelated India/Pakistan off-topic`);
-            }
-
-            candidate = validated;
-            providerName = isGlobalWarsTrend
-              ? 'Cloudflare Workers AI (Global Wars Monitor + Human Story + Polish)'
-              : (isUsChinaTrend
-                  ? 'Cloudflare Workers AI (US–China War Data + Polish)'
-                  : (isForcedCustom && isNeutralMode
-                      ? 'Cloudflare Workers AI (Custom Topic + Polish)'
-                      : (isNeutralMode
-                          ? 'Cloudflare Workers AI (Daily Trend + Polish)'
-                          : 'Cloudflare Workers AI (Verified India Data + Polish)')));
-            console.log(`[Cloudflare AI] ✓ Success! (${candidate.english.charCount} chars)`);
           }
+          if (validated.english.charCount < SAFI_MIN_CHARACTERS) {
+            throw new Error(`Cloudflare AI @MussawerSafi essay still under ${SAFI_MIN_CHARACTERS} chars (${validated.english.charCount} chars)`);
+          }
+          if (hasSelfAnnouncingLocationCliche(validated.english.text)) {
+            throw new Error('Cloudflare AI @MussawerSafi essay contains banned self-announcing location cliché');
+          }
+          candidate = validated;
+          providerName = 'Cloudflare Workers AI (@MussawerSafi Style + Polish)';
+          console.log(`[Cloudflare AI] ✓ Success! (${candidate.english.charCount} chars)`);
         } catch (err) {
           console.warn(`[Cloudflare AI] ${err.message}. Trying next tier...`);
         }
@@ -3228,16 +2873,8 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
       if (geminiKey && !candidate) {
         try {
           const res = await callWithSimplify(callGemini, prompt, geminiKey);
-          const validated = isMussawerSafiTrend
-            ? validateSafiResponse(res, chosenTopic, pickedTrend?.category || 'SAFI_EMPIRE_GEOPOLITICS', '', SAFI_MIN_CHARACTERS)
-            : (isIndianPoliticsTrend
-                ? validatePoliticalResponse(res, chosenTopic, pickedTrend?.category || 'POLITICS_MODI_GOVT', '', pickedTrend)
-                : validateAIResponse(res, chosenTopic, chosenCategory, ''));
-          if (hasOffTopicCountryDrift(validated.english.text)) {
-            throw new Error('Gemini output drifted off-topic into unrelated India/Pakistan');
-          }
-          candidate = validated;
-          providerName = 'Google Gemini Free API';
+          candidate = validateSafiResponse(res, chosenTopic, beatCategory, '', SAFI_MIN_CHARACTERS);
+          providerName = 'Google Gemini Free API (@MussawerSafi Style)';
           console.log(`[Gemini API] ✓ Success!`);
         } catch (err) {
           console.warn(`[Gemini API] ${err.message}. Trying next tier...`);
@@ -3248,16 +2885,8 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
       if (xaiKey && !candidate) {
         try {
           const res = await callWithSimplify(callXai, prompt, 'grok-2-latest', activeSystemPrompt);
-          const validated = isMussawerSafiTrend
-            ? validateSafiResponse(res, chosenTopic, pickedTrend?.category || 'SAFI_EMPIRE_GEOPOLITICS', '', SAFI_MIN_CHARACTERS)
-            : (isIndianPoliticsTrend
-                ? validatePoliticalResponse(res, chosenTopic, pickedTrend?.category || 'POLITICS_MODI_GOVT', '', pickedTrend)
-                : validateAIResponse(res, chosenTopic, chosenCategory, ''));
-          if (hasOffTopicCountryDrift(validated.english.text)) {
-            throw new Error('xAI output drifted off-topic into unrelated India/Pakistan');
-          }
-          candidate = validated;
-          providerName = 'xAI Grok API';
+          candidate = validateSafiResponse(res, chosenTopic, beatCategory, '', SAFI_MIN_CHARACTERS);
+          providerName = 'xAI Grok API (@MussawerSafi Style)';
           console.log(`[Grok API] ✓ Success!`);
         } catch (err) {
           console.warn(`[Grok API] ${err.message}. Trying next tier...`);
@@ -3268,47 +2897,25 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
       if (groqKey && !candidate) {
         try {
           const res = await callWithSimplify(callGroq, prompt, groqKey, activeSystemPrompt);
-          const validated = isMussawerSafiTrend
-            ? validateSafiResponse(res, chosenTopic, pickedTrend?.category || 'SAFI_EMPIRE_GEOPOLITICS', '', SAFI_MIN_CHARACTERS)
-            : (isIndianPoliticsTrend
-                ? validatePoliticalResponse(res, chosenTopic, pickedTrend?.category || 'POLITICS_MODI_GOVT', '', pickedTrend)
-                : validateAIResponse(res, chosenTopic, chosenCategory, ''));
-          if (hasOffTopicCountryDrift(validated.english.text)) {
-            throw new Error('Groq output drifted off-topic into unrelated India/Pakistan');
-          }
-          candidate = validated;
-          providerName = 'Groq Cloud API (Free)';
+          candidate = validateSafiResponse(res, chosenTopic, beatCategory, '', SAFI_MIN_CHARACTERS);
+          providerName = 'Groq Cloud API (@MussawerSafi Style)';
           console.log(`[Groq API] ✓ Success!`);
         } catch (err) {
-          console.warn(`[Groq API] ${err.message}. Trying fallback bank...`);
+          console.warn(`[Groq API] ${err.message}. Trying @MussawerSafi fallback bank...`);
         }
       }
 
-      /* ---------------- TIER 5. FALLBACK (MUSSAWER SAFI / CUSTOM / INDIAN POLITICS / GLOBAL WARS / US-CHINA WAR / INDIA BANK) ---------------- */
+      /* ---------------- TIER 5. @MussawerSafi FALLBACK ---------------- */
       if (!candidate) {
-        const fallback = isForcedNeutralMode
-          ? buildCustomTopicFallback(chosenTopic, attempt, customTrendItems)
-          : (isMussawerSafiModeDefault && !isForcedCustom
-              ? generateMussawerSafiFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)
-              : (isIndianPoliticsModeDefault && !isForcedCustom
-                  ? generateIndianPoliticsFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)
-                  : (isGlobalWarsModeDefault && !isForcedCustom
-                      ? generateGlobalWarsFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)
-                      : (isUsChinaModeDefault && !isForcedCustom
-                          ? generateUsChinaWarFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)
-                          : generateDynamicFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend)))));
+        const fallback = isForcedCustom
+          ? buildCustomTopicFallback(chosenTopic, attempt, forcedTrendItems)
+          : generateMussawerSafiFallback(chosenCategory, '', cleanExcluded, avoidList, pickedTrend);
         if (fallback) {
           candidate = fallback;
-          providerName = isForcedNeutralMode
-            ? 'Custom Topic Fallback'
-            : (isMussawerSafiModeDefault && !isForcedCustom
-                ? '@MussawerSafi Curated IR Essay Bank'
-                : (isIndianPoliticsModeDefault && !isForcedCustom
-                    ? 'Indian Politics Verified Multi-Source Bank'
-                    : (isGlobalWarsModeDefault && !isForcedCustom
-                        ? 'Global Wars Conflict Monitor Bank'
-                        : (isUsChinaModeDefault && !isForcedCustom ? 'US–China War Fallback Bank' : 'Engagement Fallback Bank'))));
-          console.log(`[Fallback Bank] Serving post for: "${candidate.topic}"`);
+          providerName = isForcedCustom
+            ? '@MussawerSafi Custom Topic Synthesis'
+            : '@MussawerSafi Curated IR Essay Bank';
+          console.log(`[Fallback Bank] Serving @MussawerSafi post for: "${candidate.topic}"`);
         }
       }
 
@@ -3317,11 +2924,14 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
         continue;
       }
 
+      // Enforce clean zero-link formatting on final English entry
+      candidate.english = formatSafiEntry(candidate.english?.text || '');
+
       const candidateMeta = extractPostMetadata({
         topic: candidate.topic,
         subtopic: candidate.subtopic,
-        genreId: candidate.category,
-        category: candidate.category,
+        genreId: candidate.category || 'MUSSAWER_SAFI',
+        category: candidate.category || 'MUSSAWER_SAFI',
         text: candidate.english.text,
         mainSubject: candidate.mainSubject,
         specificEventOrIssue: candidate.specificEventOrIssue,
@@ -3411,6 +3021,10 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
         return {
           ...candidate,
           ...candidateMeta,
+          sourceUrls: [],
+          primarySourceUrl: '',
+          verifiedSources: [],
+          credibleSourceCount: 0,
           seedTopic: chosenTopic || candidate.topic,
           trendCategory,
           provider: providerName
@@ -3425,35 +3039,26 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
     }
   }
 
-  // If all retry attempts collided with history, guarantee a fresh post appropriate to the mode
-  const guaranteedFallback = isForcedNeutralMode
+  // If all retry attempts collided with history, guarantee a fresh @MussawerSafi post
+  const guaranteedFallback = isForcedCustom
     ? buildCustomTopicFallback(lastChosenTopic, MAX_ATTEMPTS + 1, forcedTrendItems)
-    : (isMussawerSafiModeDefault && !isForcedCustom
-        ? generateMussawerSafiFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)
-        : (isIndianPoliticsModeDefault && !isForcedCustom
-            ? generateIndianPoliticsFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)
-            : (isGlobalWarsModeDefault && !isForcedCustom
-                ? generateGlobalWarsFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)
-                : (isUsChinaModeDefault && !isForcedCustom
-                    ? generateUsChinaWarFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)
-                    : generateDynamicFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend)))));
+    : generateMussawerSafiFallback(chosenCategory, '', cleanExcluded, avoidList, lastPickedTrend);
   if (guaranteedFallback) {
-    console.log(`[Pipeline] Retries exhausted. Serving guaranteed fresh fallback: "${guaranteedFallback.topic}"`);
+    guaranteedFallback.english = formatSafiEntry(guaranteedFallback.english?.text || '');
+    console.log(`[Pipeline] Retries exhausted. Serving guaranteed @MussawerSafi fallback: "${guaranteedFallback.topic}"`);
     return {
       ...guaranteedFallback,
-      provider: isForcedNeutralMode
-        ? 'Custom Topic Fallback'
-        : (isMussawerSafiModeDefault && !isForcedCustom
-            ? '@MussawerSafi Curated IR Essay Bank'
-            : (isIndianPoliticsModeDefault && !isForcedCustom
-                ? 'Indian Politics Verified Multi-Source Bank'
-                : (isGlobalWarsModeDefault && !isForcedCustom
-                    ? 'Global Wars Conflict Monitor Bank'
-                    : (isUsChinaModeDefault && !isForcedCustom ? 'US–China War Fallback Bank' : 'Engagement Fallback Bank'))))
+      sourceUrls: [],
+      primarySourceUrl: '',
+      verifiedSources: [],
+      credibleSourceCount: 0,
+      provider: isForcedCustom
+        ? '@MussawerSafi Custom Topic Synthesis'
+        : '@MussawerSafi Curated IR Essay Bank'
     };
   }
 
-  throw new Error(`Unable to generate a unique post after ${MAX_ATTEMPTS} attempts for topic "${lastChosenTopic}". Reason: ${lastRejectionReason || 'All providers and fallbacks exhausted'}`);
+  throw new Error(`Unable to generate a unique @MussawerSafi post after ${MAX_ATTEMPTS} attempts for topic "${lastChosenTopic}". Reason: ${lastRejectionReason || 'All providers and fallbacks exhausted'}`);
 }
 
 
@@ -3468,38 +3073,9 @@ export async function generateRomanUrduFromEnglish(englishPost, topic = '') {
   const xaiKey = process.env.GROK_API_KEY || process.env.XAI_API_KEY;
   const groqKey = process.env.GROQ_API_KEY;
 
-  const isPoliticalStandard280 = Boolean(englishPost?.isStandard280 || englishPost?.maxChars === 280 || englishPost?.sourceUrl);
-  const isSafiLongForm = !isPoliticalStandard280 && Boolean(
-    englishPost?.isLongFormX ||
-    englishPost?.maxChars === SAFI_MAX_CHARACTERS ||
-    botSettings.isMussawerSafiMode()
-  );
-  const isIndiaFocused = !isPoliticalStandard280 && !isSafiLongForm && INDIA_MENTION_REGEX.test(`${topic} ${englishPost?.text || ''}`);
-  const translationSystemPrompt = isPoliticalStandard280
-    ? INDIAN_POLITICS_SYSTEM_PROMPT
-    : (isSafiLongForm
-        ? MUSSAWER_SAFI_SYSTEM_PROMPT
-        : (isIndiaFocused ? DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT : CUSTOM_TOPIC_SYSTEM_PROMPT));
+  const translationSystemPrompt = MUSSAWER_SAFI_SYSTEM_PROMPT;
 
-  const prompt = isPoliticalStandard280
-    ? `Translate this verified Indian political X post into concise, accurate, non-partisan Roman Urdu while staying STRICTLY within 280 weighted X characters INCLUDING the exact source URL and hashtag.
-
-ENGLISH POST:
-"${englishPost.text}"
-
-RULES:
-- Keep confirmed facts clearly distinct from allegations.
-- Preserve responses from the politicians/parties involved.
-- Include this credible source URL verbatim: ${englishPost.sourceUrl || ''}
-- Include 1 relevant hashtag (e.g. ${englishPost.hashtags || '#IndianPolitics'}).
-- Total length MUST stay <= 280 weighted X characters (URL = 23 chars on X).
-- ZERO unnecessary emojis. NEVER fabricate quotes or facts.
-- Return ONLY valid JSON:
-{
-  "text": "Concise Roman Urdu post <= 280 weighted chars including source URL and hashtag"
-}`
-    : (isSafiLongForm
-        ? `Translate this @MussawerSafi IR/narrative essay into crisp, razor-sharp Roman Urdu preserving the exact rhetorical rhythm, micro-Q&A punches, parallel triplets, and symmetric antithesis closer.
+  const prompt = `Translate this @MussawerSafi IR/narrative essay into crisp, razor-sharp Roman Urdu preserving the exact rhetorical rhythm, micro-Q&A punches, parallel triplets, and symmetric antithesis closer.
 
 ENGLISH ESSAY:
 "${englishPost.text}"
@@ -3512,52 +3088,15 @@ RULES:
   \\n\\n
   Closing: Symmetric antithesis mic-drop or piercing question.
 - Use natural, sharp everyday Roman Urdu words — zero stiff bookish jargon, zero weak warm-up fillers ("Yeh ajeeb lagta hai..."), zero self-labels ("Pakistan mein baith kar").
-- Length MUST be 420 to 900 characters total. ZERO hashtags, ZERO emojis, ZERO URLs.
+- Length MUST be 420 to 900 characters total. ZERO hashtags, ZERO emojis, ZERO URLs, ZERO links, ZERO reference citations.
 - Return ONLY valid JSON:
 {
   "text": "Opening thesis\\n\\nMiddle micro-Q&A & parallel triplets\\n\\nSymmetric antithesis closer"
-}`
-        : `Translate this English editorial post accurately into natural, human-like Roman Urdu (Urdu written in Latin script) without compromising depth, accuracy, or nuance.
-
-ENGLISH POST:
-"${englishPost.text}"
-
-STRICT EDITORIAL & TRANSLATION STANDARDS:
-- Length MUST be strictly between 500 and 850 characters while preserving ALL verified facts, numbers, percentages, context, underlying causes, and real-world consequences from the English post.
-- Format as 2 to 3 clean, readable plain-text paragraphs separated by double line breaks (\\n\\n).
-- Use simple yet powerful natural Roman Urdu prose — avoid stiff word-for-word translation, generic openings, sensationalism, or unnecessary rhetorical questions.
-- Preserve natural source mentions from the English post (never add unverified sources, new statistics, political bias, or unrelated commentary).
-- STRICTLY PLAIN TEXT ONLY: ZERO URLs or links, ZERO Markdown (**bold**, *italic*, headings, bullet lists), ZERO emojis, ZERO section labels, and ZERO hashtags.
-- Return ONLY valid JSON:
-{
-  "text": "Complete 500-850 character natural plain-text Roman Urdu editorial post in 2-3 readable paragraphs (\\n\\n)"
-}`);
-
-  const buildDynamicTranslationEntry = (rawText) => {
-    const clean = String(rawText || '').replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-    const counts = calculateXCharacterCount(clean);
-    return {
-      text: clean,
-      hashtags: '',
-      fullPost: clean,
-      charCount: counts.charCount,
-      weightedCount: counts.weightedCount,
-      isOverLimit: counts.charCount > 2400
-    };
-  };
+}`;
 
   const parseTranslationEntry = (rawText) => {
-    if (isPoliticalStandard280) {
-      const entry = formatPoliticalEntry(rawText, englishPost?.sourceUrl || '', englishPost?.hashtags || '#IndianPolitics');
-      return !entry.isOverLimit && entry.charCount >= 60 ? entry : null;
-    }
-    if (isSafiLongForm) {
-      const entry = formatSafiEntry(rawText);
-      return !entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS ? entry : null;
-    }
-    const entry = buildDynamicTranslationEntry(rawText);
-    const check = validateTranslationAccuracy(englishPost.text, entry.text, 'ROMAN_URDU');
-    return check.valid ? entry : null;
+    const entry = formatSafiEntry(rawText);
+    return !entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS ? entry : null;
   };
 
   let romanEntry = null;
@@ -3567,34 +3106,13 @@ STRICT EDITORIAL & TRANSLATION STANDARDS:
       let res = await callCloudflareAI(prompt, null, translationSystemPrompt);
       const rawCandidate = res?.text || res?.post || '';
       if (rawCandidate) {
-        if (isPoliticalStandard280) {
-          romanEntry = parseTranslationEntry(rawCandidate);
-        } else if (isSafiLongForm) {
-          let entry = formatSafiEntry(rawCandidate);
-          if (!entry.isOverLimit && (entry.charCount < SAFI_MIN_CHARACTERS || hasSelfAnnouncingLocationCliche(entry.text) || hasWeakFillerOpener(entry.text))) {
-            res = await callCloudflareAI(`${prompt}\n\nSTYLE & LENGTH FIX: Ensure length is strictly 420 to 900 characters with sharp thesis-contrast micro-paragraphs and ZERO weak warm-ups or location clichés.`, null, translationSystemPrompt);
-            if (res && (res.text || res.post)) entry = formatSafiEntry(res.text || res.post);
-          }
-          if (!entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS && !hasSelfAnnouncingLocationCliche(entry.text)) {
-            romanEntry = entry;
-          }
-        } else {
-          let entry = buildDynamicTranslationEntry(rawCandidate);
-          let check = validateTranslationAccuracy(englishPost.text, entry.text, 'ROMAN_URDU');
-          for (let retry = 1; !check.valid && retry <= 2; retry++) {
-            console.log(`[Roman Urdu QualityGate] Rejecting & regenerating (attempt ${retry}/2): ${check.issues.join('; ')}`);
-            res = await callCloudflareAI(
-              `${prompt}\n\nTRANSLATION QUALITY FIX (ATTEMPT ${retry}): Reject previous draft (${entry.text.length} chars) and fix EVERY issue:\n- ${check.issues.join('\n- ')}\nRemember: strictly 500-850 chars, 2-3 readable plain-text paragraphs, ZERO URLs/Markdown/emojis/headings/hashtags/rhetorical questions.`,
-              null,
-              translationSystemPrompt
-            );
-            const retryText = res?.text || res?.post || '';
-            if (retryText) {
-              entry = buildDynamicTranslationEntry(retryText);
-              check = validateTranslationAccuracy(englishPost.text, entry.text, 'ROMAN_URDU');
-            }
-          }
-          if (check.valid) romanEntry = entry;
+        let entry = formatSafiEntry(rawCandidate);
+        if (!entry.isOverLimit && (entry.charCount < SAFI_MIN_CHARACTERS || hasSelfAnnouncingLocationCliche(entry.text) || hasWeakFillerOpener(entry.text))) {
+          res = await callCloudflareAI(`${prompt}\n\nSTYLE & LENGTH FIX: Ensure length is strictly 420 to 900 characters with sharp thesis-contrast micro-paragraphs and ZERO links, URLs, weak warm-ups, or location clichés.`, null, translationSystemPrompt);
+          if (res && (res.text || res.post)) entry = formatSafiEntry(res.text || res.post);
+        }
+        if (!entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS && !hasSelfAnnouncingLocationCliche(entry.text)) {
+          romanEntry = entry;
         }
       }
     } catch (error) {
@@ -3636,19 +3154,13 @@ STRICT EDITORIAL & TRANSLATION STANDARDS:
   }
 
   if (!romanEntry) {
-    const found = [...FALLBACK_BANK, ...US_CHINA_WAR_BANK, ...GLOBAL_WARS_BANK, ...INDIAN_POLITICS_BANK, ...MUSSAWER_SAFI_BANK].find(
+    const found = MUSSAWER_SAFI_BANK.find(
       item => item.topic === topic || (item.english && item.english.text === englishPost.text)
     );
     if (found && found.romanUrdu && found.romanUrdu.text) {
-      if (isPoliticalStandard280 || found.primarySourceUrl) {
-        romanEntry = formatPoliticalEntry(found.romanUrdu.text, found.primarySourceUrl || englishPost?.sourceUrl || '', found.hashtags || '#IndianPolitics');
-      } else if (isSafiLongForm || String(found.category || '').startsWith('SAFI_')) {
-        romanEntry = formatSafiEntry(found.romanUrdu.text);
-      } else {
-        romanEntry = formatEntry(found.romanUrdu.text);
-      }
+      romanEntry = formatSafiEntry(found.romanUrdu.text);
     } else {
-      throw new Error(`Failed to generate Roman Urdu translation for "${topic || 'post'}": all AI providers failed and no matching bank entry found.`);
+      throw new Error(`Failed to generate Roman Urdu translation for "${topic || 'post'}": all AI providers failed and no matching @MussawerSafi bank entry found.`);
     }
   }
 
@@ -3671,38 +3183,9 @@ export async function generatePlainUrduFromEnglish(englishPost, topic = '') {
   const xaiKey = process.env.GROK_API_KEY || process.env.XAI_API_KEY;
   const groqKey = process.env.GROQ_API_KEY;
 
-  const isPoliticalStandard280 = Boolean(englishPost?.isStandard280 || englishPost?.maxChars === 280 || englishPost?.sourceUrl);
-  const isSafiLongForm = !isPoliticalStandard280 && Boolean(
-    englishPost?.isLongFormX ||
-    englishPost?.maxChars === SAFI_MAX_CHARACTERS ||
-    botSettings.isMussawerSafiMode()
-  );
-  const isIndiaFocused = !isPoliticalStandard280 && !isSafiLongForm && INDIA_MENTION_REGEX.test(`${topic} ${englishPost?.text || ''}`);
-  const translationSystemPrompt = isPoliticalStandard280
-    ? INDIAN_POLITICS_SYSTEM_PROMPT
-    : (isSafiLongForm
-        ? MUSSAWER_SAFI_SYSTEM_PROMPT
-        : (isIndiaFocused ? DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT : CUSTOM_TOPIC_SYSTEM_PROMPT));
+  const translationSystemPrompt = MUSSAWER_SAFI_SYSTEM_PROMPT;
 
-  const prompt = isPoliticalStandard280
-    ? `Translate this verified Indian political X post into concise, accurate, non-partisan Urdu script (اردو) while staying STRICTLY within 280 weighted X characters INCLUDING the exact source URL and hashtag.
-
-ENGLISH POST:
-"${englishPost.text}"
-
-RULES:
-- Keep confirmed facts clearly distinct from allegations.
-- Preserve responses from the politicians/parties involved.
-- Include this credible source URL verbatim: ${englishPost.sourceUrl || ''}
-- Include 1 relevant hashtag (e.g. ${englishPost.hashtags || '#IndianPolitics'}).
-- Total length MUST stay <= 280 weighted X characters (URL = 23 chars on X).
-- ZERO unnecessary emojis. NEVER fabricate quotes or facts.
-- Return ONLY valid JSON:
-{
-  "text": "Concise Urdu script post <= 280 weighted chars including source URL and hashtag"
-}`
-    : (isSafiLongForm
-        ? `Translate this @MussawerSafi IR/narrative essay into crisp, powerful Urdu script (اردو) preserving its bold thesis-contrast opener, micro-Q&A punches, parallel triplets, and symmetric antithesis closer.
+  const prompt = `Translate this @MussawerSafi IR/narrative essay into crisp, powerful Urdu script (اردو) preserving its bold thesis-contrast opener, micro-Q&A punches, parallel triplets, and symmetric antithesis closer.
 
 ENGLISH ESSAY:
 "${englishPost.text}"
@@ -3714,53 +3197,16 @@ RULES:
   Middle: Rapid Q&A contrasts and parallel three-beat sentences showing image vs ground reality.
   \\n\\n
   Closing: Symmetric antithesis mic-drop or piercing question.
-- Use simple, sharp everyday Urdu words — avoid heavy archaic jargon, cliché openers ("پاکستان میں بیٹھ کر"), hashtags, emojis, and links.
+- Use simple, sharp everyday Urdu words — avoid heavy archaic jargon, cliché openers ("پاکستان میں بیٹھ کر"), hashtags, emojis, URLs, links, and reference citations.
 - Length MUST be 420 to 900 characters total.
 - Return ONLY valid JSON:
 {
   "text": "اردو افتتاحی دعویٰ\\n\\nاردو تقابل اور متوازی جملے\\n\\nاردو اختتامی ضرب"
-}`
-        : `Translate this English editorial post accurately into natural, human-like Urdu script (اردو) without compromising depth, accuracy, or nuance.
-
-ENGLISH POST:
-"${englishPost.text}"
-
-STRICT EDITORIAL & TRANSLATION STANDARDS:
-- Length MUST be strictly between 500 and 850 characters while preserving ALL verified facts, numbers, percentages, context, underlying causes, and real-world consequences from the English post.
-- Format as 2 to 3 clean, readable plain-text paragraphs separated by double line breaks (\\n\\n).
-- Use simple yet powerful, grammatically sound natural Urdu prose — avoid stiff archaic jargon, generic openings, sensationalism, or unnecessary rhetorical questions.
-- Preserve natural source mentions from the English post (never add unverified sources, new statistics, political bias, or unrelated commentary).
-- STRICTLY PLAIN TEXT ONLY: ZERO URLs or links, ZERO Markdown (**bold**, *italic*, headings, bullet lists), ZERO emojis, ZERO section labels, and ZERO hashtags.
-- Return ONLY valid JSON:
-{
-  "text": "مکمل 500 تا 850 حروف پر مشتمل درست، بامعنی اور قدرتی اردو تحریر (2 تا 3 واضح پیراگراف)"
-}`);
-
-  const buildDynamicUrduEntry = (rawText) => {
-    const clean = String(rawText || '').replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-    const counts = calculateXCharacterCount(clean);
-    return {
-      text: clean,
-      hashtags: '',
-      fullPost: clean,
-      charCount: counts.charCount,
-      weightedCount: counts.weightedCount,
-      isOverLimit: counts.charCount > 2400
-    };
-  };
+}`;
 
   const parseTranslationEntry = (rawText) => {
-    if (isPoliticalStandard280) {
-      const entry = formatPoliticalEntry(rawText, englishPost?.sourceUrl || '', englishPost?.hashtags || '#IndianPolitics');
-      return !entry.isOverLimit && entry.charCount >= 50 ? entry : null;
-    }
-    if (isSafiLongForm) {
-      const entry = formatSafiEntry(rawText);
-      return !entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS ? entry : null;
-    }
-    const entry = buildDynamicUrduEntry(rawText);
-    const check = validateTranslationAccuracy(englishPost.text, entry.text, 'PLAIN_URDU');
-    return check.valid ? entry : null;
+    const entry = formatSafiEntry(rawText);
+    return !entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS ? entry : null;
   };
 
   let urduEntry = null;
@@ -3770,34 +3216,13 @@ STRICT EDITORIAL & TRANSLATION STANDARDS:
       let res = await callCloudflareAI(prompt, null, translationSystemPrompt);
       const rawCandidate = res?.text || res?.post || '';
       if (rawCandidate) {
-        if (isPoliticalStandard280) {
-          urduEntry = parseTranslationEntry(rawCandidate);
-        } else if (isSafiLongForm) {
-          let entry = formatSafiEntry(rawCandidate);
-          if (!entry.isOverLimit && (entry.charCount < SAFI_MIN_CHARACTERS || hasSelfAnnouncingLocationCliche(entry.text))) {
-            res = await callCloudflareAI(`${prompt}\n\nSTYLE & LENGTH FIX: Ensure length is strictly 420 to 900 characters in crisp stacked micro-paragraphs without cliché openers.`, null, translationSystemPrompt);
-            if (res && (res.text || res.post)) entry = formatSafiEntry(res.text || res.post);
-          }
-          if (!entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS && !hasSelfAnnouncingLocationCliche(entry.text)) {
-            urduEntry = entry;
-          }
-        } else {
-          let entry = buildDynamicUrduEntry(rawCandidate);
-          let check = validateTranslationAccuracy(englishPost.text, entry.text, 'PLAIN_URDU');
-          for (let retry = 1; !check.valid && retry <= 2; retry++) {
-            console.log(`[Plain Urdu QualityGate] Rejecting & regenerating (attempt ${retry}/2): ${check.issues.join('; ')}`);
-            res = await callCloudflareAI(
-              `${prompt}\n\nTRANSLATION QUALITY FIX (ATTEMPT ${retry}): Reject previous draft (${entry.text.length} chars) and fix EVERY issue:\n- ${check.issues.join('\n- ')}\nRemember: strictly 500-850 chars, 2-3 readable plain-text paragraphs in Urdu script, ZERO URLs/Markdown/emojis/headings/hashtags/rhetorical questions.`,
-              null,
-              translationSystemPrompt
-            );
-            const retryText = res?.text || res?.post || '';
-            if (retryText) {
-              entry = buildDynamicUrduEntry(retryText);
-              check = validateTranslationAccuracy(englishPost.text, entry.text, 'PLAIN_URDU');
-            }
-          }
-          if (check.valid) urduEntry = entry;
+        let entry = formatSafiEntry(rawCandidate);
+        if (!entry.isOverLimit && (entry.charCount < SAFI_MIN_CHARACTERS || hasSelfAnnouncingLocationCliche(entry.text))) {
+          res = await callCloudflareAI(`${prompt}\n\nSTYLE & LENGTH FIX: Ensure length is strictly 420 to 900 characters in crisp stacked micro-paragraphs without cliché openers, URLs, or links.`, null, translationSystemPrompt);
+          if (res && (res.text || res.post)) entry = formatSafiEntry(res.text || res.post);
+        }
+        if (!entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS && !hasSelfAnnouncingLocationCliche(entry.text)) {
+          urduEntry = entry;
         }
       }
     } catch (error) {
@@ -3839,19 +3264,13 @@ STRICT EDITORIAL & TRANSLATION STANDARDS:
   }
 
   if (!urduEntry) {
-    const found = [...FALLBACK_BANK, ...US_CHINA_WAR_BANK, ...GLOBAL_WARS_BANK, ...INDIAN_POLITICS_BANK, ...MUSSAWER_SAFI_BANK].find(
+    const found = MUSSAWER_SAFI_BANK.find(
       item => item.topic === topic || (item.english && item.english.text === englishPost.text)
     );
     if (found && found.plainUrdu && found.plainUrdu.text) {
-      if (isPoliticalStandard280 || found.primarySourceUrl) {
-        urduEntry = formatPoliticalEntry(found.plainUrdu.text, found.primarySourceUrl || englishPost?.sourceUrl || '', found.hashtags || '#IndianPolitics');
-      } else if (isSafiLongForm || String(found.category || '').startsWith('SAFI_')) {
-        urduEntry = formatSafiEntry(found.plainUrdu.text);
-      } else {
-        urduEntry = formatEntry(found.plainUrdu.text);
-      }
+      urduEntry = formatSafiEntry(found.plainUrdu.text);
     } else {
-      throw new Error(`Failed to generate Plain Urdu translation for "${topic || 'post'}": all AI providers failed and no matching bank entry found.`);
+      throw new Error(`Failed to generate Plain Urdu translation for "${topic || 'post'}": all AI providers failed and no matching @MussawerSafi bank entry found.`);
     }
   }
 
@@ -4051,8 +3470,8 @@ Return ONLY valid JSON:
     const buildSafiPolishPrompt = (draftObj) => {
       const len = draftObj.english.charCount || draftObj.english.text.length;
       const safiLenFix = len < SAFI_MIN_CHARACTERS
-        ? `CRITICAL LENGTH FIX: Draft is only ${len} chars (below ${SAFI_MIN_CHARACTERS}). Add ~${Math.max(15, Math.ceil((540 - len) / 5.5))} words via a parallel triplet or contrast block so it lands cleanly at 500–850 characters.`
-        : `LENGTH: Strictly 420 to 900 characters in 2 to 4 stacked micro-paragraphs (\\n\\n). ZERO hashtags, ZERO emojis, ZERO URLs.`;
+        ? `CRITICAL LENGTH FIX: Draft is only ${len} chars (below ${SAFI_MIN_CHARACTERS}). Add ~${Math.max(15, Math.ceil((540 - len) / 5.5))} words via a parallel triplet or contrast block so it lands cleanly at 500–850 characters. ZERO hashtags, ZERO emojis, ZERO URLs, ZERO links, ZERO references.`
+        : `LENGTH: Strictly 420 to 900 characters in 2 to 4 stacked micro-paragraphs (\\n\\n). ZERO hashtags, ZERO emojis, ZERO URLs, ZERO links, ZERO reference citations.`;
       return `Rewrite this X essay in the unmistakable rhetorical voice of Abdul Mussawer Safi (@MussawerSafi).
 
 CURRENT DRAFT (${len} chars):

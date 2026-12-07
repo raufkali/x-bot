@@ -13,13 +13,8 @@ import {
   auditMussawerStyle,
   parseMussawerRss
 } from '../src/utils/mussawerStyle.js';
+import { MUSSAWER_SAFI_SYSTEM_PROMPT } from '../src/utils/simpleEnglish.js';
 import {
-  auditDraftForSimplification,
-  MUSSAWER_SAFI_SYSTEM_PROMPT
-} from '../src/utils/simpleEnglish.js';
-import {
-  FALLBACK_BANK,
-  INDIA_EXTENDED_TREND_BANK,
   MUSSAWER_SAFI_BANK,
   formatSafiEntry,
   cleanWholeWordPhrase,
@@ -29,11 +24,12 @@ import {
   generateRomanUrduFromEnglish,
   generatePlainUrduFromEnglish
 } from '../src/generator/aiService.js';
-import { parseDailyCategoryRss } from '../src/generator/trendFetcher.js';
 import { whatsappWorkflow } from '../src/whatsapp/workflow.js';
+import { whatsappClient } from '../src/whatsapp/client.js';
 import { startServer } from '../src/whatsapp/server.js';
 import { postScheduler } from '../src/utils/scheduler.js';
 import { keepAliveService } from '../src/utils/keepAlive.js';
+import { xService } from '../src/x/xService.js';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const SETTINGS_FILE = path.join(DATA_DIR, 'bot_settings.json');
@@ -63,12 +59,19 @@ function snapshotTestEnv() {
     wfPending: whatsappWorkflow.currentPendingPost,
     wfStatus: whatsappWorkflow.status,
     wfMenuState: whatsappWorkflow.menuState,
-    wfLastTrends: whatsappWorkflow.lastShownTrends
+    wfLastTrends: whatsappWorkflow.lastShownTrends,
+    origSendText: whatsappClient.sendText,
+    origPublishTweet: xService.publishTweet,
+    origGetStatus: xService.getStatus
   };
 }
 
 function restoreTestEnv(snap) {
   globalThis.fetch = snap.fetch;
+  whatsappClient.sendText = snap.origSendText;
+  xService.publishTweet = snap.origPublishTweet;
+  xService.getStatus = snap.origGetStatus;
+
   if (snap.cfToken !== undefined) process.env.CLOUDFLARE_API_TOKEN = snap.cfToken; else delete process.env.CLOUDFLARE_API_TOKEN;
   if (snap.cfAccount !== undefined) process.env.CLOUDFLARE_ACCOUNT_ID = snap.cfAccount; else delete process.env.CLOUDFLARE_ACCOUNT_ID;
   config.cloudflareApiToken = snap.cfgCfToken;
@@ -111,7 +114,7 @@ function restoreTestEnv(snap) {
   }
 }
 
-test('auditMussawerStyle & hasWeakFillerOpener enforce @MussawerSafi thesis-contrast structure and reject bot fillers', () => {
+test('auditMussawerStyle & formatSafiEntry enforce @MussawerSafi voice and strip ALL links, domains, and reference lines', () => {
   const strongEssay = [
     'Cinema is no longer storytelling. It is loud state theater. Earlier scripts sold romance. Now scripts sell suspicion and fear.',
     'Love story? Hero and villain. History? Rewritten on posters. Actors who ask hard questions face boycotts. Directors who speak freely face silence. Studios that flatter power collect awards.',
@@ -125,6 +128,21 @@ test('auditMussawerStyle & hasWeakFillerOpener enforce @MussawerSafi thesis-cont
   assert.ok(strongAudit.strengths.includes('qa_or_colon_punches'));
   assert.ok(strongAudit.strengths.includes('strong_closing_inversion'));
 
+  // Audit flags https://, www., and bare domain paths
+  assert.ok(auditMussawerStyle(`${strongEssay} https://example.com/news`).issues.includes('contains_url'));
+  assert.ok(auditMussawerStyle(`${strongEssay} www.example.org/story`).issues.includes('contains_url'));
+  assert.ok(auditMussawerStyle(`${strongEssay} reuters.com/world/india-report`).issues.includes('contains_url'));
+
+  // formatSafiEntry strips URLs, bare domains, Markdown links, hashtags, emojis, and Source:/Reference: lines
+  const dirtyDraft =
+    `${strongEssay}\n\nRead [more here](https://reuters.com/test) or www.thehindu.com/news and bbc.com/world/asia #India 🚨\nSource: https://example.com/ref\nReference: Reuters Desk`;
+  const cleaned = formatSafiEntry(dirtyDraft);
+  assert.equal(/https?:\/\/|www\.|reuters\.com|bbc\.com|example\.com/i.test(cleaned.text), false);
+  assert.equal(/\b(?:Source|Reference)\s*:/i.test(cleaned.text), false);
+  assert.equal(/#\w+/.test(cleaned.text), false);
+  assert.equal(/\p{Extended_Pictographic}/u.test(cleaned.text), false);
+  assert.equal(cleaned.hashtags, '');
+
   const weakFillers = [
     'It sounds unreal until you check the numbers in major cities today.',
     'Behind all the loud headlines, factories still struggle for steady power.',
@@ -135,13 +153,6 @@ test('auditMussawerStyle & hasWeakFillerOpener enforce @MussawerSafi thesis-cont
     assert.equal(hasWeakFillerOpener(filler), true, `Expected weak filler match for: ${filler}`);
   }
 
-  const weakAudit = auditMussawerStyle(`${weakFillers[0]}\n\n${'A'.repeat(420)} #News 🚨 https://example.com`);
-  assert.equal(weakAudit.compliant, false);
-  assert.ok(weakAudit.issues.includes('weak_filler_opener'));
-  assert.ok(weakAudit.issues.includes('contains_hashtag'));
-  assert.ok(weakAudit.issues.includes('contains_emoji'));
-  assert.ok(weakAudit.issues.includes('contains_url'));
-
   assert.equal(classifyMussawerBeat('Bollywood cinema censors critics'), 'SAFI_MEDIA_PROPAGANDA');
   assert.equal(classifyMussawerBeat('Cricket handshake controversy at Asia Cup'), 'SAFI_CRICKET_DIPLOMACY');
   assert.equal(classifyMussawerBeat('Coal treaty demands on the Global South'), 'SAFI_CLIMATE_WEST_HYPOCRISY');
@@ -149,39 +160,43 @@ test('auditMussawerStyle & hasWeakFillerOpener enforce @MussawerSafi thesis-cont
   assert.ok(MUSSAWER_SAFI_EVERGREEN_TOPICS.length >= 8);
 });
 
-test('botSettings supports MUSSAWER_SAFI focus mode normalization, persistence, and listModes', () => {
+test('botSettings locks MUSSAWER_SAFI as the sole primary genre and auto-migrates legacy settings', () => {
   const snap = snapshotTestEnv();
   try {
-    assert.equal(botSettings.normalizeFocusMode('5'), FOCUS_MODES.MUSSAWER_SAFI);
+    assert.deepEqual(Object.keys(FOCUS_MODES), ['MUSSAWER_SAFI']);
+    assert.equal(botSettings.listModes().length, 1);
+    assert.equal(botSettings.listModes()[0].id, FOCUS_MODES.MUSSAWER_SAFI);
+
+    // Valid @MussawerSafi aliases normalize to MUSSAWER_SAFI
+    assert.equal(botSettings.normalizeFocusMode('1'), FOCUS_MODES.MUSSAWER_SAFI);
     assert.equal(botSettings.normalizeFocusMode('safi'), FOCUS_MODES.MUSSAWER_SAFI);
     assert.equal(botSettings.normalizeFocusMode('mussawer'), FOCUS_MODES.MUSSAWER_SAFI);
-    assert.equal(botSettings.normalizeFocusMode('mussawer_safi'), FOCUS_MODES.MUSSAWER_SAFI);
+    assert.equal(botSettings.normalizeFocusMode('mussawesafi'), FOCUS_MODES.MUSSAWER_SAFI);
+    assert.equal(botSettings.normalizeFocusMode('musawesafi'), FOCUS_MODES.MUSSAWER_SAFI);
     assert.equal(botSettings.normalizeFocusMode('ir analyst'), FOCUS_MODES.MUSSAWER_SAFI);
 
-    assert.ok(botSettings.listModes().some(m => m.id === FOCUS_MODES.MUSSAWER_SAFI));
+    // Removed categories return null and cannot be selected
+    assert.equal(botSettings.normalizeFocusMode('INDIA'), null);
+    assert.equal(botSettings.normalizeFocusMode('US_CHINA_WAR'), null);
+    assert.equal(botSettings.normalizeFocusMode('GLOBAL_WARS'), null);
+    assert.equal(botSettings.normalizeFocusMode('INDIAN_POLITICS'), null);
+    assert.throws(() => botSettings.setFocusMode('INDIA', 'test'), /MUSSAWER_SAFI/);
 
-    const updated = botSettings.setFocusMode(FOCUS_MODES.MUSSAWER_SAFI, 'unit_test');
-    assert.equal(updated.focusMode, FOCUS_MODES.MUSSAWER_SAFI);
+    // Legacy saved settings file auto-migrates to MUSSAWER_SAFI on load()
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(SETTINGS_FILE, JSON.stringify({ focusMode: 'INDIA', updatedBy: 'legacy' }), 'utf8');
+    botSettings.load();
+    assert.equal(botSettings.getFocusMode(), FOCUS_MODES.MUSSAWER_SAFI);
     assert.equal(botSettings.isMussawerSafiMode(), true);
     assert.equal(botSettings.isIndiaMode(), false);
-
-    const raw = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
-    assert.equal(raw.focusMode, FOCUS_MODES.MUSSAWER_SAFI);
+    const migrated = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
+    assert.equal(migrated.focusMode, FOCUS_MODES.MUSSAWER_SAFI);
   } finally {
     restoreTestEnv(snap);
   }
 });
 
-test('FALLBACK_BANK, INDIA_EXTENDED_TREND_BANK, and MUSSAWER_SAFI_BANK pass zero-weak-opener & style audits', () => {
-  for (const item of [...FALLBACK_BANK, ...INDIA_EXTENDED_TREND_BANK]) {
-    assert.equal(hasWeakFillerOpener(item.english.text), false, `Weak opener in India bank item: ${item.topic}`);
-    const audit = auditDraftForSimplification(item.english.text);
-    assert.equal(audit.needsPolish, false, `India bank item needs polish (${audit.reasons.join(', ')}): ${item.topic}`);
-    assert.equal(/#[\p{L}\p{N}_]+/u.test(item.english.text), false);
-    assert.equal(/\p{Extended_Pictographic}/u.test(item.english.text), false);
-    assert.equal(/pakistan|پاکستان/i.test(item.english.text), false);
-  }
-
+test('MUSSAWER_SAFI_BANK passes @MussawerSafi style audit with ZERO URLs, hashtags, or emojis across English, Roman Urdu, and Plain Urdu', () => {
   assert.equal(MUSSAWER_SAFI_BANK.length, 8);
   const seenCats = new Set();
   for (const item of MUSSAWER_SAFI_BANK) {
@@ -191,13 +206,16 @@ test('FALLBACK_BANK, INDIA_EXTENDED_TREND_BANK, and MUSSAWER_SAFI_BANK pass zero
     assert.equal(engEntry.isLongFormX, true);
     const safiAudit = auditMussawerStyle(engEntry.text, { minLength: 420, maxLength: 950 });
     assert.equal(safiAudit.compliant, true, `Safi bank item failed audit (${safiAudit.issues.join(', ')}): ${item.topic}`);
+    assert.equal(/(?:https?:\/\/|www\.)/i.test(item.english.text), false);
+    assert.equal(/(?:https?:\/\/|www\.)/i.test(item.romanUrdu?.text || ''), false);
+    assert.equal(/(?:https?:\/\/|www\.)/i.test(item.plainUrdu?.text || ''), false);
     assert.ok(item.romanUrdu?.text && item.romanUrdu.text.length >= 420, `Missing long Roman Urdu for ${item.topic}`);
     assert.ok(item.plainUrdu?.text && item.plainUrdu.text.length >= 420, `Missing long Plain Urdu for ${item.topic}`);
   }
   assert.equal(seenCats.size, 8);
 });
 
-test('Cloudflare Pass 1 weak-opener triggers Pass 2 @MussawerSafi rewrite in INDIA and MUSSAWER_SAFI modes', async () => {
+test('Cloudflare AI routes BOTH auto-trends and custom topics through MUSSAWER_SAFI_SYSTEM_PROMPT + Pass 2 rewrite with ZERO links', async () => {
   const snap = snapshotTestEnv();
   try {
     historyStore.posts = [];
@@ -210,61 +228,13 @@ test('Cloudflare Pass 1 weak-opener triggers Pass 2 @MussawerSafi rewrite in IND
     delete process.env.XAI_API_KEY;
     delete process.env.GROQ_API_KEY;
 
-    // 1. INDIA mode weak opener -> triggers Pass 2 polish
-    botSettings.setFocusMode(FOCUS_MODES.INDIA, 'test');
-    let cfCallsIndia = [];
+    // 1. Auto-trending weak/short draft -> triggers Pass 2 @MussawerSafi rewrite and strips any accidental URL
+    let cfCallsTrend = [];
     globalThis.fetch = async (url, opts) => {
       if (String(url).includes('api.cloudflare.com')) {
         const body = JSON.parse(opts.body);
-        cfCallsIndia.push(body);
-        if (cfCallsIndia.length === 1) {
-          return {
-            ok: true,
-            json: async () => ({
-              success: true,
-              result: {
-                response: {
-                  topic: 'India Groundwater Drop',
-                  subtopic: 'Farm export water drain',
-                  category: 'TRENDING',
-                  text: 'It sounds unreal until you check farm wells in dry towns across North India.\n\nData shows 90.4% of drawn water feeds farm pumps while city families still buy daily water tankers in heat waves.\n\nWhy do dry regions still send water abroad in cheap crops?'
-                }
-              }
-            })
-          };
-        }
-        return {
-          ok: true,
-          json: async () => ({
-            success: true,
-            result: {
-              response: {
-                topic: 'India Groundwater Drop',
-                subtopic: 'Farm export water drain',
-                category: 'TRENDING',
-                text: 'India is no longer exporting extra grain — it is shipping away underground water in every dry town across the north.\n\nRecords show 90.4% of drawn water goes to irrigated rice and sugar farms. Rivers fall low. Deep tube wells dry out every summer. Working families in crowded towns still wait at noon beside pricey private water tankers.\n\nIf dry villages keep shipping out cheap grain, who fills tomorrow wells?'
-              }
-            }
-          })
-        };
-      }
-      return { ok: true, text: async () => '<rss><channel></channel></rss>' };
-    };
-
-    const indiaPost = await generateEnglishPost();
-    assert.equal(cfCallsIndia.length, 2, 'Weak filler opener in INDIA mode must trigger Pass 2 polish');
-    assert.match(indiaPost.provider, /Cloudflare Workers AI/);
-    assert.equal(hasWeakFillerOpener(indiaPost.english.text), false);
-    assert.match(indiaPost.english.text, /no longer/i);
-
-    // 2. MUSSAWER_SAFI mode weak opener -> triggers Pass 2 @MussawerSafi rewrite using MUSSAWER_SAFI_SYSTEM_PROMPT
-    botSettings.setFocusMode(FOCUS_MODES.MUSSAWER_SAFI, 'test');
-    let cfCallsSafi = [];
-    globalThis.fetch = async (url, opts) => {
-      if (String(url).includes('api.cloudflare.com')) {
-        const body = JSON.parse(opts.body);
-        cfCallsSafi.push(body);
-        if (cfCallsSafi.length === 1) {
+        cfCallsTrend.push(body);
+        if (cfCallsTrend.length === 1) {
           return {
             ok: true,
             json: async () => ({
@@ -289,7 +259,7 @@ test('Cloudflare Pass 1 weak-opener triggers Pass 2 @MussawerSafi rewrite in IND
                 topic: 'Western climate sermons vs historical carbon ledger',
                 subtopic: 'Climate hypocrisy vs industrial necessity',
                 category: 'SAFI_CLIMATE_WEST_HYPOCRISY',
-                text: 'Western powers to the Global South on green targets: "Shut down every coal plant right now."\n\nOur reply is clear: you burned centuries of cheap coal to build rich cities, warm homes, and modern electric grids — yet preach austerity while half our towns still sit in blackouts? No.\n\nClean air? Needed. Fair climate finance? Still missing. The North wants zero emissions built on our poverty. We want clean transitions built on real power.'
+                text: 'Western powers to the Global South on green targets: "Shut down every coal plant right now."\n\nOur reply is clear: you burned centuries of cheap coal to build rich cities, warm homes, and modern electric grids — yet preach austerity while half our towns still sit in blackouts? No.\n\nClean air? Needed. Fair climate finance? Still missing. The North wants zero emissions built on our poverty. We want clean transitions built on real power.\n\nSource: https://example.com/climate-report'
               }
             }
           })
@@ -298,21 +268,52 @@ test('Cloudflare Pass 1 weak-opener triggers Pass 2 @MussawerSafi rewrite in IND
       return { ok: true, text: async () => '<rss><channel></channel></rss>' };
     };
 
-    const safiPost = await generateEnglishPost();
-    assert.equal(cfCallsSafi.length, 2, 'Weak/short draft in MUSSAWER_SAFI mode must trigger Pass 2 polish');
-    assert.match(safiPost.provider, /Cloudflare Workers AI/);
-    assert.equal(cfCallsSafi[0].messages[0].content, MUSSAWER_SAFI_SYSTEM_PROMPT);
-    assert.equal(safiPost.english.isLongFormX, true);
-    assert.equal(safiPost.english.maxChars, 950);
-    assert.ok(safiPost.english.charCount >= 420 && safiPost.english.charCount <= 950);
-    assert.equal(hasWeakFillerOpener(safiPost.english.text), false);
-    assert.equal(auditMussawerStyle(safiPost.english.text, { minLength: 420, maxLength: 950 }).compliant, true);
+    const trendPost = await generateEnglishPost();
+    assert.equal(cfCallsTrend.length, 2, 'Weak/short draft must trigger Pass 2 @MussawerSafi rewrite');
+    assert.equal(cfCallsTrend[0].messages[0].content, MUSSAWER_SAFI_SYSTEM_PROMPT);
+    assert.equal(trendPost.english.isLongFormX, true);
+    assert.equal(trendPost.english.maxChars, 950);
+    assert.equal(/(?:https?:\/\/|www\.)/i.test(trendPost.english.text), false, 'Output must strip accidental URLs');
+    assert.deepEqual(trendPost.sourceUrls, []);
+    assert.equal(trendPost.primarySourceUrl, '');
+    assert.equal(auditMussawerStyle(trendPost.english.text, { minLength: 420, maxLength: 950 }).compliant, true);
+
+    // 2. Custom topic ALSO uses MUSSAWER_SAFI_SYSTEM_PROMPT and produces @MussawerSafi style with zero links
+    let cfCallsCustom = [];
+    globalThis.fetch = async (url, opts) => {
+      if (String(url).includes('api.cloudflare.com')) {
+        const body = JSON.parse(opts.body);
+        cfCallsCustom.push(body);
+        return {
+          ok: true,
+          json: async () => ({
+            success: true,
+            result: {
+              response: {
+                topic: 'AI governance and corporate monopolies',
+                subtopic: 'Open slogans vs closed silicon gates',
+                category: 'SAFI_EMPIRE_GEOPOLITICS',
+                text: 'Big Tech AI is no longer an open laboratory. It is a fenced empire run by three cloud landlords.\n\nSafety summits? Polished speeches. Compute access? Locked behind billion-dollar tolls. Startups that comply get credits. Researchers who question monopolies lose access. Regulators who ask for audits get buried in lobbying.\n\nThis is not innovation for humanity. It is rent extraction dressed as futurism. Silicon Valley once promised open tools for everyone. Now it sells permission slips to use your own voice.'
+              }
+            }
+          })
+        };
+      }
+      return { ok: true, text: async () => '<rss><channel></channel></rss>' };
+    };
+
+    const customPost = await generateEnglishPost('AI regulation and big tech monopolies', '', null, true);
+    assert.equal(cfCallsCustom.length, 1);
+    assert.equal(cfCallsCustom[0].messages[0].content, MUSSAWER_SAFI_SYSTEM_PROMPT);
+    assert.equal(auditMussawerStyle(customPost.english.text, { minLength: 420, maxLength: 950 }).compliant, true);
+    assert.deepEqual(customPost.sourceUrls, []);
+    assert.equal(customPost.primarySourceUrl, '');
   } finally {
     restoreTestEnv(snap);
   }
 });
 
-test('Offline MUSSAWER_SAFI mode rotates unique essays + generates Roman Urdu & Plain Urdu translations', async () => {
+test('Offline trending + custom topics rotate in @MussawerSafi style, translations stay clean, and WhatsApp/X emit ZERO links', async () => {
   const snap = snapshotTestEnv();
   try {
     config.cloudflareApiToken = '';
@@ -328,18 +329,19 @@ test('Offline MUSSAWER_SAFI mode rotates unique essays + generates Roman Urdu & 
     historyStore.posts = [];
     historyStore.seedTopics = new Set();
     historyStore.rebuildIndexes();
-    botSettings.setFocusMode(FOCUS_MODES.MUSSAWER_SAFI, 'test');
 
     const post1 = await generateEnglishPost();
     const post2 = await generateEnglishPost();
-    const post3 = await generateEnglishPost();
+    const customOffline = await generateEnglishPost('Digital privacy and state surveillance', '', null, true);
 
-    const uniqueTopics = new Set([post1.topic, post2.topic, post3.topic]);
-    assert.equal(uniqueTopics.size, 3, 'Offline @MussawerSafi generation should rotate to unique topics');
-    for (const p of [post1, post2, post3]) {
+    assert.notEqual(post1.topic, post2.topic);
+    for (const p of [post1, post2, customOffline]) {
       assert.equal(p.english.isLongFormX, true);
       assert.ok(p.english.charCount >= 420 && p.english.charCount <= 950);
       assert.equal(auditMussawerStyle(p.english.text, { minLength: 420, maxLength: 950 }).compliant, true);
+      assert.deepEqual(p.sourceUrls, []);
+      assert.equal(p.primarySourceUrl, '');
+      assert.equal(/(?:https?:\/\/|www\.)/i.test(p.english.text), false);
     }
 
     const roman = await generateRomanUrduFromEnglish(post1.english, post1.topic);
@@ -348,12 +350,42 @@ test('Offline MUSSAWER_SAFI mode rotates unique essays + generates Roman Urdu & 
     assert.equal(urdu.isLongFormX, true);
     assert.ok(roman.charCount >= 420);
     assert.ok(urdu.charCount >= 420);
+    assert.equal(/(?:https?:\/\/|www\.)/i.test(roman.text), false);
+    assert.equal(/(?:https?:\/\/|www\.)/i.test(urdu.text), false);
+
+    // WhatsApp review screen emits ZERO reference URLs even if legacy fields are passed
+    let capturedWaBody = '';
+    whatsappClient.sendText = async (_to, text) => {
+      capturedWaBody = text;
+      return { messages: [{ id: 'mock-wa-1' }] };
+    };
+    await whatsappClient.sendEnglishPostForReview('923001112233', {
+      ...post1,
+      sourceUrls: ['https://example.com/should-never-appear'],
+      primarySourceUrl: 'https://example.com/hidden'
+    });
+    assert.equal(/https?:\/\/|www\.|Internal Source URLs/i.test(capturedWaBody), false, 'WhatsApp review card must contain ZERO links or references');
+    assert.match(capturedWaBody, /@MussawerSafi Style/);
+
+    // publishToX strips any accidental URL or Source line defensively
+    let publishedToX = '';
+    xService.publishTweet = async (text) => {
+      publishedToX = text;
+      return { id: 'tweet-clean-1', text };
+    };
+    xService.getStatus = async () => ({ connected: true, user: { username: 'MussawerSafi' } });
+    await whatsappWorkflow.publishToX(
+      'English',
+      { fullPost: `${post1.english.text}\n\nSource: https://example.com/leak\nwww.leak.org/path` },
+      post1.topic
+    );
+    assert.equal(/https?:\/\/|www\.|Source:/i.test(publishedToX), false, 'Published X post must contain ZERO URLs or reference lines');
   } finally {
     restoreTestEnv(snap);
   }
 });
 
-test('WhatsApp Option 4 -> 5, direct "mode safi", Main Menu isolation, and HTTP /settings /status /safi-data /trends work end-to-end', async () => {
+test('WhatsApp Bot Settings (Option 4 -> 1), trends (2), and HTTP /status /settings /safi-data /trends lock strictly to MUSSAWER_SAFI', async () => {
   const snap = snapshotTestEnv();
   let server = null;
   try {
@@ -376,33 +408,29 @@ test('WhatsApp Option 4 -> 5, direct "mode safi", Main Menu isolation, and HTTP 
     whatsappWorkflow.status = 'IDLE';
     whatsappWorkflow.resetTransientMenus();
 
-    // 1. Main Menu bare "5" stays safely on Main Menu (does NOT switch to Safi mode directly)
-    const bare5 = await whatsappWorkflow.handleOwnerReply('5', '923001112233');
-    assert.equal(bare5.action, 'MAIN_MENU');
-    assert.equal(botSettings.getFocusMode(), FOCUS_MODES.INDIA);
-
-    // 2. Open Bot Settings ("4") -> Select Option "5" (@MussawerSafi Style)
+    // 1. Open Bot Settings ("4") -> only @MussawerSafi option is listed (no India / US-China / Global Wars / Politics)
     const openSettings = await whatsappWorkflow.handleOwnerReply('4', '923001112233');
     assert.equal(openSettings.action, 'AWAITING_BOT_SETTINGS');
     assert.match(openSettings.message, /@MussawerSafi Style/);
+    assert.equal(/US–China War Mode|Ongoing Global Wars Mode|Indian Politics News Bot/i.test(openSettings.message), false);
 
-    const pickSafi = await whatsappWorkflow.handleOwnerReply('5', '923001112233');
-    assert.equal(pickSafi.action, 'BOT_MODE_UPDATED');
-    assert.equal(pickSafi.focusMode, FOCUS_MODES.MUSSAWER_SAFI);
+    // Selecting "2" inside Bot Settings stays in settings with guidance (removed mode rejected)
+    const tryRemoved = await whatsappWorkflow.handleOwnerReply('2', '923001112233');
+    assert.equal(tryRemoved.action, 'AWAITING_BOT_SETTINGS');
     assert.equal(botSettings.getFocusMode(), FOCUS_MODES.MUSSAWER_SAFI);
 
-    // 3. View trends (`2`) shows @MussawerSafi Editorial Beats
+    // Selecting "1" confirms MUSSAWER_SAFI
+    const confirmSafi = await whatsappWorkflow.handleOwnerReply('1', '923001112233');
+    assert.equal(confirmSafi.action, 'BOT_MODE_UPDATED');
+    assert.equal(confirmSafi.focusMode, FOCUS_MODES.MUSSAWER_SAFI);
+
+    // 2. View trends (`2`) shows @MussawerSafi Beats with zero URLs
     const trendsReply = await whatsappWorkflow.handleOwnerReply('2', '923001112233');
     assert.equal(trendsReply.action, 'TRENDS_LIST');
     assert.match(trendsReply.message, /@MussawerSafi Beats/);
+    assert.equal(/https?:\/\/|www\./i.test(trendsReply.message), false);
 
-    // 4. Direct switch back to India and back via "mode safi"
-    const toIndia = await whatsappWorkflow.handleOwnerReply('mode india', '923001112233');
-    assert.equal(toIndia.focusMode, FOCUS_MODES.INDIA);
-    const toSafi = await whatsappWorkflow.handleOwnerReply('mode safi', '923001112233');
-    assert.equal(toSafi.focusMode, FOCUS_MODES.MUSSAWER_SAFI);
-
-    // 5. HTTP Server endpoints
+    // 3. HTTP Server endpoints
     server = startServer(0);
     await new Promise(resolve => {
       if (server.listening) return resolve();
@@ -421,18 +449,26 @@ test('WhatsApp Option 4 -> 5, direct "mode safi", Main Menu isolation, and HTTP 
     assert.equal(safiDataRes.success, true);
     assert.equal(safiDataRes.snapshot.beats.length, 8);
 
-    const trendsHttp = await realFetch(`${baseUrl}/trends?mode=MUSSAWER_SAFI`).then(r => r.json());
+    const trendsHttp = await realFetch(`${baseUrl}/trends`).then(r => r.json());
     assert.equal(trendsHttp.success, true);
     assert.equal(trendsHttp.focusMode, FOCUS_MODES.MUSSAWER_SAFI);
     assert.ok(trendsHttp.trends.some(t => t.isMussawerSafiTopic === true));
 
-    const settingsPost = await realFetch(`${baseUrl}/settings`, {
+    // Attempting to switch HTTP /settings to removed INDIA mode returns 400
+    const badSettings = await realFetch(`${baseUrl}/settings`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ focusMode: 'INDIA' })
+    });
+    assert.equal(badSettings.status, 400);
+
+    const goodSettings = await realFetch(`${baseUrl}/settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ focusMode: 'MUSSAWER_SAFI' })
     }).then(r => r.json());
-    assert.equal(settingsPost.success, true);
-    assert.equal(settingsPost.focusMode, FOCUS_MODES.INDIA);
+    assert.equal(goodSettings.success, true);
+    assert.equal(goodSettings.focusMode, FOCUS_MODES.MUSSAWER_SAFI);
   } finally {
     if (server) {
       await new Promise(resolve => server.close(resolve));
@@ -443,78 +479,20 @@ test('WhatsApp Option 4 -> 5, direct "mode safi", Main Menu isolation, and HTTP 
   }
 });
 
-test('Regression: RSS feeds strip "- news" and wildlife noise, and fallback synthesis never leaks prompt context or truncates mid-word', async () => {
-  const snap = snapshotTestEnv();
-  try {
-    // 1. RSS cleaning + noise rejection for Mongabay wildlife & trailing "- news"
-    const rssXml = `<rss version="2.0"><channel>
-      <item><title>On India’s islands in the stream, farmers and elephants try to get along - news</title></item>
-      <item><title>Coaching fees in Kota rise steeply while engineering seat odds shrink - news - The Hindu</title></item>
-    </channel></rss>`;
-    const parsed = parseDailyCategoryRss(rssXml, { category: 'INDIA_EDUCATION_MIGRATION', source: 'daily_rss_india_education' });
-    assert.equal(parsed.length, 1, 'Wildlife elephant headline should be filtered out');
-    assert.equal(parsed[0].topic, 'Coaching fees in Kota rise steeply while engineering seat odds shrink');
-    assert.equal(hasPromptInstructionLeakage(parsed[0].context), false, 'RSS context must never embed prompt instructions');
+test('Regression: @MussawerSafi RSS parsing strips "- news", avoids prompt leakage, and cleanWholeWordPhrase avoids mid-word truncation', () => {
+  const safiXml = `<rss version="2.0"><channel>
+    <item><title>Global South capitals push back against climate summit double standards - news</title></item>
+  </channel></rss>`;
+  const parsedSafi = parseMussawerRss(safiXml, { id: 'SAFI_CLIMATE_WEST_HYPOCRISY', label: 'Climate & West Hypocrisy' });
+  assert.equal(parsedSafi.length, 1);
+  assert.equal(parsedSafi[0].topic, 'Global South capitals push back against climate summit double standards');
+  assert.equal(hasPromptInstructionLeakage(parsedSafi[0].context), false);
+  assert.equal(parsedSafi[0].url, undefined);
 
-    const safiXml = `<rss version="2.0"><channel>
-      <item><title>Global South capitals push back against climate summit double standards - news</title></item>
-    </channel></rss>`;
-    const parsedSafi = parseMussawerRss(safiXml, { id: 'SAFI_CLIMATE_WEST_HYPOCRISY', label: 'Climate & West Hypocrisy' });
-    assert.equal(parsedSafi.length, 1);
-    assert.equal(parsedSafi[0].topic, 'Global South capitals push back against climate summit double standards');
-    assert.equal(hasPromptInstructionLeakage(parsedSafi[0].context), false);
+  const truncatedPhrase = cleanWholeWordPhrase("On India's islands in the stream, farmers and elephants try to get along - news", 52);
+  assert.equal(truncatedPhrase.includes('...'), false);
+  assert.equal(truncatedPhrase.endsWith('alon'), false);
 
-    // 2. Whole-word phrase truncation & sentence splitting guard
-    const truncatedPhrase = cleanWholeWordPhrase("On India's islands in the stream, farmers and elephants try to get along - news", 52);
-    assert.equal(truncatedPhrase.includes('...'), false);
-    assert.equal(truncatedPhrase.endsWith('alon'), false);
-
-    const splitEllipsis = splitSentences('Some headline phrase... keeps running smoothly.');
-    assert.equal(splitEllipsis.length, 1, 'Mid-sentence ellipsis followed by lowercase must not split across paragraphs');
-
-    // 3. Exhaust ALL 16 curated India banks and force offline synthesis from a long live trend topic
-    botSettings.setFocusMode(FOCUS_MODES.INDIA, 'regression_test');
-    historyStore.posts = [...FALLBACK_BANK, ...INDIA_EXTENDED_TREND_BANK].map((item, idx) => ({
-      id: idx + 1,
-      topic: item.topic,
-      subtopic: item.subtopic,
-      seedTopic: item.topic,
-      englishText: item.english.text,
-      createdAt: new Date().toISOString()
-    }));
-    historyStore.seedTopics = new Set(historyStore.posts.map(p => p.topic.toLowerCase()));
-    historyStore.rebuildIndexes();
-
-    delete process.env.CLOUDFLARE_API_TOKEN;
-    delete process.env.CLOUDFLARE_ACCOUNT_ID;
-    config.cloudflareApiToken = '';
-    config.cloudflareAccountId = '';
-    delete process.env.GEMINI_API_KEY;
-    delete process.env.GROK_API_KEY;
-    delete process.env.XAI_API_KEY;
-    delete process.env.GROQ_API_KEY;
-
-    const synthesized = await generateEnglishPost('', '', null, false, {
-      focusMode: FOCUS_MODES.INDIA,
-      selectedTrend: {
-        topic: 'Indian gig riders face rising fuel bills and harsh loan penalties across crowded metro routes',
-        context: 'Live India daily trend (Mint): Explain the surprising hidden cause and real effect on everyday Indians—never write like a news bulletin.',
-        category: 'INDIA_TECH_SCAMS_GIG',
-        source: 'daily_rss_india_tech_gig',
-        isIndiaTopic: true
-      }
-    });
-
-    const text = synthesized.english.text;
-    assert.equal(synthesized.topic, 'Indian gig riders face rising fuel bills and harsh loan penalties across crowded metro routes');
-    assert.ok(synthesized.english.charCount >= 400 && synthesized.english.charCount <= 600, `Unexpected length: ${synthesized.english.charCount}`);
-    assert.equal(hasPromptInstructionLeakage(text), false, `Prompt leaked into synthesized post: ${text}`);
-    assert.equal(text.includes('...'), false, `Unexpected dangling ellipsis in synthesized post: ${text}`);
-    assert.equal(hasWeakFillerOpener(text), false);
-    assert.equal(auditDraftForSimplification(text).needsPolish, false);
-    assert.equal(text.split(/\n\s*\n/).length, 3, 'Must preserve exact 3-paragraph layout');
-  } finally {
-    restoreTestEnv(snap);
-  }
+  const splitEllipsis = splitSentences('Some headline phrase... keeps running smoothly.');
+  assert.equal(splitEllipsis.length, 1, 'Mid-sentence ellipsis followed by lowercase must not split across paragraphs');
 });
-

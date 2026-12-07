@@ -57,8 +57,8 @@ class WhatsAppWorkflowManager extends EventEmitter {
     if (modeSwitchMatch?.[1]) {
       return botSettings.normalizeFocusMode(modeSwitchMatch[1]);
     }
-    if (/^(?:india\s+mode|us[\s_-]*china(?:\s+war)?\s+mode|(?:ongoing\s+)?(?:global\s*)?wars?\s+mode|(?:indian\s+)?politic(?:s|al)(?:\s+news)?\s+mode|(?:mussawer(?:[\s_-]*safi)?|safi|narrative|ir[\s_-]*analyst)\s+(?:mode|style))$/i.test(clean)) {
-      return botSettings.normalizeFocusMode(clean.replace(/\s+(?:mode|style)$/i, ''));
+    if (/^(?:@?mussawer(?:[\s_-]*safi)?|@?mussawesafi|@?musawesafi|safi|narrative|ir[\s_-]*analyst)\s+(?:mode|style|genre)$/i.test(clean)) {
+      return botSettings.normalizeFocusMode(clean.replace(/\s+(?:mode|style|genre)$/i, ''));
     }
     return null;
   }
@@ -131,11 +131,11 @@ class WhatsAppWorkflowManager extends EventEmitter {
   buildMainMenuLines() {
     const modeLabel = botSettings.getModeMetadata().shortLabel;
     return (
-      `📋 *MAIN MENU (MENU 1)* — Active Mode: *${modeLabel}*\n\n` +
-      `• *1* ➔ Generate post about today's trend\n` +
+      `📋 *MAIN MENU (MENU 1)* — Primary Genre: *${modeLabel}*\n\n` +
+      `• *1* ➔ Generate @MussawerSafi post about today's trend\n` +
       `• *2* ➔ View today's trending topics\n` +
-      `• *3* ➔ Write about a custom topic (or just type any topic directly!)\n` +
-      `• *4* ➔ ⚙️ Bot Settings (Switch: India / US–China / Global Wars / Politics / @MussawerSafi)`
+      `• *3* ➔ Write about a custom topic in @MussawerSafi style (or type any topic directly!)\n` +
+      `• *4* ➔ ⚙️ Bot Settings (@MussawerSafi Primary Genre)`
     );
   }
 
@@ -145,15 +145,12 @@ class WhatsAppWorkflowManager extends EventEmitter {
       ? `• *0* ➔ Back to pending post review (or *menu* for Main Menu)`
       : `• *0* ➔ Back to main menu`;
     return (
-      `⚙️ *BOT SETTINGS — FOCUS MODE*\n\n` +
+      `⚙️ *BOT SETTINGS — PRIMARY GENRE*\n\n` +
       `Currently Active: *${meta.shortLabel}*\n` +
       `_${meta.description}_\n\n` +
-      `Reply to switch focus mode:\n` +
-      `• *1* ➔ 🇮🇳 *India Mode* (Default — daily India trends & paradoxes in @MussawerSafi style, 400–600 chars)\n` +
-      `• *2* ➔ 🌐 *US–China War Mode* (Daily US–China war, chips, defense & supply-chain paradoxes, 400–600 chars)\n` +
-      `• *3* ➔ 🌍 *Ongoing Global Wars Mode* (7 ongoing wars: Yemen–Red Sea, Sudan, Israel–Lebanon, Myanmar, DR Congo, Ethiopia–Tigray, Pakistan–Afghanistan)\n` +
-      `• *4* ➔ 🏛️ *Indian Politics News Bot* (Multi-source verified news across 10 beats, @MussawerSafi style, 400–600 chars, 0 URLs/hashtags)\n` +
-      `• *5* ➔ ✍️ *@MussawerSafi Style* (IR Analyst & Narrative Critique — thesis-contrast & antithesis voice, 400–600 chars, 0 URLs/hashtags)\n` +
+      `All posts (trending, picked, custom topics & translations) are written strictly in *@MussawerSafi* style with ZERO links or references.\n\n` +
+      `Reply with:\n` +
+      `• *1* ➔ ✍️ *@MussawerSafi Style* (Primary & Sole Genre — thesis-contrast, micro-Q&A, parallel triplets, antithesis closer, 0 links/hashtags/emojis)\n` +
       `${backHint}`
     );
   }
@@ -213,13 +210,13 @@ class WhatsAppWorkflowManager extends EventEmitter {
       topic: gen.topic,
       seedTopic: gen.seedTopic || gen.topic,
       subtopic: gen.subtopic || gen.subcategory || gen.topic,
-      category: gen.category || 'POLITICS_GOVERNANCE',
+      category: gen.category || 'SAFI_EMPIRE_GEOPOLITICS',
       subcategory: gen.subcategory || gen.subtopic || 'general',
-      trendCategory: gen.trendCategory || gen.category || 'DAILY_TRENDS',
-      genreId: gen.genreId || gen.category || 'TRENDING',
-      editorialFormat: gen.editorialFormat || 'BREAKING_NEWS',
+      trendCategory: gen.trendCategory || gen.category || 'SAFI_EMPIRE_GEOPOLITICS',
+      genreId: gen.genreId || gen.category || 'MUSSAWER_SAFI',
+      editorialFormat: gen.editorialFormat || 'MUSSAWER_SAFI_ESSAY',
       angle: gen.angle || '',
-      writingPattern: gen.writingPattern || '',
+      writingPattern: gen.writingPattern || 'MUSSAWER_SAFI',
       eventId: gen.eventId || '',
       openingHook: gen.openingHook || '',
       mainBody: gen.mainBody || '',
@@ -230,15 +227,15 @@ class WhatsAppWorkflowManager extends EventEmitter {
       analyticalAngle: gen.analyticalAngle || gen.angle || '',
       importantStatistics: gen.importantStatistics || gen.statisticsUsed || [],
       statisticsUsed: gen.statisticsUsed || [],
-      sourceUrls: gen.sourceUrls || [],
+      sourceUrls: [],
       keywords: gen.keywords || [],
       namedEntities: gen.namedEntities || [],
       semanticEmbedding: gen.semanticEmbedding || null,
       qualityScore: gen.qualityScore ?? null,
-      researchSummary: gen.researchSummary || null,
-      primarySourceUrl: gen.primarySourceUrl || gen.english?.sourceUrl || '',
-      verifiedSources: gen.verifiedSources || [],
-      credibleSourceCount: gen.credibleSourceCount || 0,
+      researchSummary: null,
+      primarySourceUrl: '',
+      verifiedSources: [],
+      credibleSourceCount: 0,
       english: gen.english,
       romanUrdu: null,
       plainUrdu: null,
@@ -345,8 +342,17 @@ class WhatsAppWorkflowManager extends EventEmitter {
    * @param {string} topic
    */
   async publishToX(language, versionObj, topic) {
-    // Publish ONLY the clean post text (never internal metadata like qualityScore, angle, or writingPattern)
-    const tweetText = (versionObj.fullPost || `${versionObj.text}${versionObj.hashtags ? `\n\n${versionObj.hashtags}` : ''}`).trim();
+    // Publish ONLY the clean @MussawerSafi post text with ZERO URLs, links, or reference lines
+    const rawTweetText = (versionObj.fullPost || versionObj.text || '').trim();
+    const tweetText = rawTweetText
+      .replace(/\[([^\]]+)\]\((?:https?:\/\/|www\.)[^)]+\)/gi, '$1')
+      .replace(/(?:https?:\/\/|www\.)[^\s<>"{}|\\^`[\]]+/gi, '')
+      .replace(/\b[a-z0-9-]+\.(?:com|org|net|in|gov\.in|co\.in|pk|uk|edu|io)\/\S+/gi, '')
+      .replace(/^\s*(?:source|sources|reference|references|ref|link|links|read more)\s*[:\-–].*$/gim, '')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .replace(/[ \t]{2,}/g, ' ')
+      .trim();
     const idempotencyKey = historyStore.hashText(`${language}::${tweetText}`);
     if (!this._publishedIdempotencyMap) this._publishedIdempotencyMap = new Map();
     if (!this._inFlightPublishSet) this._inFlightPublishSet = new Set();
@@ -586,39 +592,14 @@ class WhatsAppWorkflowManager extends EventEmitter {
         return { action: 'MENU_CANCELLED', message: backMsg };
       }
 
-      if (input === '1' || input === 'india' || input === 'india mode') {
-        return await this.applyFocusModeChange(FOCUS_MODES.INDIA, fromNumber);
-      }
-
       if (
-        input === '2' ||
-        /^(?:us[\s_-]*china(?:\s*war)?(?:\s*mode)?|china\s*war)$/.test(input)
-      ) {
-        return await this.applyFocusModeChange(FOCUS_MODES.US_CHINA_WAR, fromNumber);
-      }
-
-      if (
-        input === '3' ||
-        /^(?:global\s*wars?|ongoing\s*(?:global\s*)?wars?|wars?|war|conflicts?|world\s*wars?)(?:\s*mode)?$/.test(input)
-      ) {
-        return await this.applyFocusModeChange(FOCUS_MODES.GLOBAL_WARS, fromNumber);
-      }
-
-      if (
-        input === '4' ||
-        /^(?:(?:indian\s+)?politic(?:s|al)(?:\s*news)?(?:\s*bot)?)(?:\s*mode)?$/.test(input)
-      ) {
-        return await this.applyFocusModeChange(FOCUS_MODES.INDIAN_POLITICS, fromNumber);
-      }
-
-      if (
-        input === '5' ||
-        /^(?:mussawer(?:[\s_-]*safi)?|safi|narrative|ir[\s_-]*analyst)(?:\s*(?:mode|style))?$/.test(input)
+        input === '1' ||
+        /^(?:@?mussawer(?:[\s_-]*safi)?|@?mussawesafi|@?musawesafi|safi|narrative|ir[\s_-]*analyst|primary|default)(?:\s*(?:mode|style|genre))?$/.test(input)
       ) {
         return await this.applyFocusModeChange(FOCUS_MODES.MUSSAWER_SAFI, fromNumber);
       }
 
-      const retrySettingsMsg = `⚠️ You are inside *Bot Settings*.\nReply *1* for India Mode, *2* for US–China War Mode, *3* for Ongoing Global Wars Mode, *4* for Indian Politics News Bot, *5* for @MussawerSafi Style, or *0* to go back.\n\n${this.buildBotSettingsMessage()}`;
+      const retrySettingsMsg = `⚠️ You are inside *Bot Settings*.\n*@MussawerSafi Style* is the sole primary genre.\nReply *1* to confirm @MussawerSafi Style or *0* to go back.\n\n${this.buildBotSettingsMessage()}`;
       if (whatsappClient.isConfigured() && fromNumber) {
         try { await whatsappClient.sendText(fromNumber, retrySettingsMsg); } catch (e) {}
       }

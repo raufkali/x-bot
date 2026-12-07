@@ -199,38 +199,21 @@ export class WhatsAppClient {
    */
   async sendEnglishPostForReview(to, post) {
     const english = post.english || post;
-    const body = english.fullPost || english.text;
+    const body = String(english.fullPost || english.text || '')
+      .replace(/https?:\/\/[^\s<>"{}|\\^`[\]]+/gi, '')
+      .replace(/\bwww\.[a-z0-9-]+(?:\.[a-z]{2,})+\S*/gi, '')
+      .trim();
     const rawCount = english.charCount || body.length;
     const lengthLabel = `${rawCount} characters`;
-    const summary = post.researchSummary || {};
-    const metaLines = [];
-    if (summary.categoryLabel) metaLines.push(`📂 *Category:* ${summary.categoryLabel}`);
-    if (summary.editorialFormatLabel) metaLines.push(`🧭 *Format:* ${summary.editorialFormatLabel}`);
-    if (summary.angleLabel) metaLines.push(`🔎 *Angle:* ${summary.angleLabel}`);
-    if (typeof (summary.qualityScore ?? post.qualityScore) === 'number') {
-      metaLines.push(`✅ *Quality Score:* ${summary.qualityScore ?? post.qualityScore}/100`);
-    }
-    const sources = Array.isArray(summary.sources) && summary.sources.length > 0
-      ? summary.sources
-      : (Array.isArray(post.sourceUrls) ? post.sourceUrls.slice(0, 3) : []);
-    if (sources.length > 0) {
-      metaLines.push(`🔗 *Internal Source URLs (not posted):* ${sources.slice(0, 3).join(' | ')}`);
-    }
-    const researchMetaBlock = metaLines.length > 0 ? `\n${metaLines.join('\n')}\n` : '';
-    const credibleCount = Number(summary.credibleSourceCount ?? post.credibleSourceCount ?? 0);
-    const verifiedLine = credibleCount >= 3
-      ? `\n_Verified across ${credibleCount} examined credible sources_`
-      : (credibleCount > 0
-          ? `\n_Examined ${credibleCount} credible source${credibleCount === 1 ? '' : 's'} (limited corroboration)_`
-          : '');
     const message = `🤖 *X ASSISTANT — POST REVIEW (MENU 2)*
-🇬🇧 *NEW POST (ENGLISH)*
+🇬🇧 *NEW POST (ENGLISH — @MussawerSafi Style)*
 
-📌 *Topic:* ${post.topic || 'Trending Insight'}${researchMetaBlock}
+📌 *Topic:* ${post.topic || '@MussawerSafi Commentary'}
+
 ━━━━━━━━━━━━━━━━━━━━
 ${body}
 ━━━━━━━━━━━━━━━━━━━━
-_Length: ${lengthLabel}_${verifiedLine}
+_Length: ${lengthLabel}_
 
 Reply with:
 • *1* ➔ Generate in Roman Urdu
@@ -240,7 +223,7 @@ Reply with:
 • *5* ➔ Generate a NEW fresh post
 • *6* ➔ 📈 View today's trending topics
 • *7* ➔ 🔒 Mark post as used (never reuse)
-• *menu* ➔ Return to Main Menu (or *settings* for mode)`;
+• *menu* ➔ Return to Main Menu (or *settings* for genre)`;
 
     return this.sendText(to, message);
   }

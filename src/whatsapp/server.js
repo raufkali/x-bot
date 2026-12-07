@@ -17,10 +17,6 @@ import { initMongo, isMongoConnected } from '../db/mongo.js';
 import { PostModel } from '../db/postModel.js';
 import { xService } from '../x/xService.js';
 import { getTrendingTopics } from '../generator/trendFetcher.js';
-import { getLiveIndiaFactsSnapshot } from '../integrations/indiaDataService.js';
-import { getLiveUsChinaFactsSnapshot } from '../integrations/usChinaDataService.js';
-import { getLiveGlobalWarsSnapshot } from '../integrations/globalWarsDataService.js';
-import { getLivePoliticalSnapshot, INDIAN_POLITICS_BEATS } from '../integrations/indianPoliticsService.js';
 import { getLiveMussawerBeatsSnapshot, MUSSAWER_SAFI_BEATS } from '../utils/mussawerStyle.js';
 import { botSettings, FOCUS_MODES } from '../db/botSettings.js';
 import { ansi } from '../utils/ansi.js';
@@ -469,25 +465,13 @@ app.post('/publish', async (req, res) => {
 app.get('/', async (req, res) => {
   const xStatus = await xService.getStatus().catch(() => null);
   const currentSettings = botSettings.getSettings();
-  const isUsChina = currentSettings.focusMode === FOCUS_MODES.US_CHINA_WAR;
-  const isGlobalWars = currentSettings.focusMode === FOCUS_MODES.GLOBAL_WARS;
-  const isIndianPolitics = currentSettings.focusMode === FOCUS_MODES.INDIAN_POLITICS;
-  const isMussawerSafi = currentSettings.focusMode === FOCUS_MODES.MUSSAWER_SAFI;
   const payload = {
     app: config.appName,
     version: config.appVersion,
     status: 'running',
-    focusMode: currentSettings.focusMode,
-    regionBias: isMussawerSafi || isIndianPolitics || isGlobalWars || isUsChina
-      ? currentSettings.meta.regionBias
-      : 'India (Downsides & Real Effects)',
-    mode: isMussawerSafi
-      ? 'MUSSAWER_SAFI_IR_NARRATIVE_ESSAY_ENGINE'
-      : (isIndianPolitics
-          ? 'INDIAN_POLITICAL_NEWS_MULTI_SOURCE_280_ENGINE'
-          : (isGlobalWars
-              ? 'GLOBAL_ONGOING_WARS_HUMANIZED_LIVE_DATA'
-              : (isUsChina ? 'US_CHINA_WAR_LIVE_DATA' : 'INDIA_DOWNSIDES_AND_EFFECTS_LIVE_DATA'))),
+    focusMode: FOCUS_MODES.MUSSAWER_SAFI,
+    regionBias: currentSettings.meta.regionBias,
+    mode: 'MUSSAWER_SAFI_IR_NARRATIVE_ESSAY_ENGINE',
     cloudflareModel: config.cloudflareAiModel,
     whatsappConfigured: whatsappClient.isConfigured(),
     xConnected: xStatus?.connected || false,
@@ -497,10 +481,6 @@ app.get('/', async (req, res) => {
       'GET /status',
       'GET /settings',
       'POST /settings',
-      'GET /india-data',
-      'GET /us-china-data',
-      'GET /global-wars-data',
-      'GET /politics-data',
       'GET /safi-data',
       'GET /trends',
       'GET /posts',
@@ -514,18 +494,12 @@ app.get('/', async (req, res) => {
     ]
   };
   if (req.accepts('html') && !req.accepts('json')) {
-    const titleSuffix = isMussawerSafi
-      ? '@MussawerSafi IR & Narrative Essay Engine'
-      : (isIndianPolitics
-          ? 'Indian Political News Engine'
-          : (isGlobalWars
-              ? 'Ongoing Global Wars Engine'
-              : (isUsChina ? 'US–China War & Rivalry Engine' : 'India Trends Engine')));
+    const titleSuffix = '@MussawerSafi IR & Narrative Essay Engine';
     return res.status(200).send(
       `<!DOCTYPE html><html><head><title>X_BOT — ${titleSuffix}</title></head>` +
       `<body style="font-family:system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 20px;background:#0f172a;color:#e2e8f0;">` +
       `<h1>X_BOT — ${titleSuffix}</h1>` +
-      `<p>Server is running on port ${config.serverPort} (Active mode: <strong>${currentSettings.meta.shortLabel}</strong>).</p>` +
+      `<p>Server is running on port ${config.serverPort} (Primary Genre: <strong>${currentSettings.meta.shortLabel}</strong>).</p>` +
       `<pre style="background:#1e293b;padding:16px;border-radius:8px;overflow:auto;">${JSON.stringify(payload, null, 2)}</pre>` +
       `</body></html>`
     );
@@ -543,7 +517,7 @@ app.post('/settings', (req, res) => {
     if (!requested) {
       return res.status(400).json({
         success: false,
-        error: 'Request body must include "focusMode" (INDIA, US_CHINA_WAR, GLOBAL_WARS, INDIAN_POLITICS, or MUSSAWER_SAFI).'
+        error: 'Request body must include "focusMode" (only MUSSAWER_SAFI is supported).'
       });
     }
     const result = botSettings.setFocusMode(String(requested), 'http_api');
@@ -560,10 +534,6 @@ app.post('/settings', (req, res) => {
 app.get('/status', async (req, res) => {
   const xStatus = await xService.getStatus().catch(() => null);
   const currentSettings = botSettings.getSettings();
-  const isUsChina = currentSettings.focusMode === FOCUS_MODES.US_CHINA_WAR;
-  const isGlobalWars = currentSettings.focusMode === FOCUS_MODES.GLOBAL_WARS;
-  const isIndianPolitics = currentSettings.focusMode === FOCUS_MODES.INDIAN_POLITICS;
-  const isMussawerSafi = currentSettings.focusMode === FOCUS_MODES.MUSSAWER_SAFI;
 
   res.json({
     app: config.appName,
@@ -583,136 +553,23 @@ app.get('/status', async (req, res) => {
       themes: config.contentThemes
     },
     schedule: postScheduler.getStatus(),
-    contentEngine: isMussawerSafi
-      ? {
-          mode: 'MUSSAWER_SAFI_IR_NARRATIVE_ESSAY_ENGINE',
-          focusMode: FOCUS_MODES.MUSSAWER_SAFI,
-          speakerPersona: currentSettings.meta.persona,
-          regionBias: currentSettings.meta.regionBias,
-          audience: 'Global, South Asia & IR Readers',
-          monitoredBeats: MUSSAWER_SAFI_BEATS.map(b => b.label),
-          style: '@MussawerSafi rhetorical essays: thesis-contrast hooks, category-colon Q&A punches, parallel triplets, symmetric antithesis closers (420–950 chars, 0 hashtags/emojis)',
-          cloudflareModel: config.cloudflareAiModel,
-          dataIntegrations: [
-            '8 Editorial Beats across Empire, Global South Hypocrisy, Media Propaganda, Cricket Diplomacy, Class & Economy',
-            'Google News Multi-Beat Structural Trend RSS',
-            '@MussawerSafi Rhetorical Cadence Audit & Pass-2 Rewrite'
-          ]
-        }
-      : isIndianPolitics
-        ? {
-            mode: 'INDIAN_POLITICAL_NEWS_MULTI_SOURCE_280_ENGINE',
-            focusMode: FOCUS_MODES.INDIAN_POLITICS,
-            speakerPersona: currentSettings.meta.persona,
-            regionBias: currentSettings.meta.regionBias,
-            audience: 'India & Global',
-            monitoredBeats: INDIAN_POLITICS_BEATS.map(b => b.label),
-            style: 'Independent non-partisan political news reporting, <= 280 X weighted chars including verified source link & trending hashtags',
-            cloudflareModel: config.cloudflareAiModel,
-            dataIntegrations: [
-              'Multi-Source Credible Indian Political News Aggregator (>= 2 outlets required; skips unverified rumors)',
-              'Equal Scrutiny & Fact-vs-Allegation Separation Audit',
-              'PRS Legislative Research, Election Commission of India & Supreme Court Records'
-            ]
-          }
-      : isGlobalWars
-        ? {
-            mode: 'GLOBAL_ONGOING_WARS_MULTI_CONFLICT_HUMANIZED_LIVE_DATA',
-            focusMode: FOCUS_MODES.GLOBAL_WARS,
-            speakerPersona: currentSettings.meta.persona,
-            regionBias: currentSettings.meta.regionBias,
-            audience: 'Global',
-            trackedWars: [
-              'Yemen–Red Sea (Houthis vs opposing forces — attacks & shipping disruptions)',
-              'Sudan civil war (Sudanese Army vs RSF — fighting & humanitarian crisis)',
-              'Israel–Lebanon (Israel vs Hezbollah — tensions & strikes)',
-              'Myanmar civil war (Military vs resistance groups — armed conflict)',
-              'DR Congo conflict (Government vs rebel groups — renewed fighting & displacement)',
-              'Ethiopia–Tigray (Federal forces vs Tigrayan forces — renewed hostilities)',
-              'Pakistan–Afghanistan (Border forces vs militant groups — border tensions & security ops)'
-            ],
-            style: 'Analytical + Humanized Easy English across 7 ongoing wars (400-600 chars)',
-            cloudflareModel: config.cloudflareAiModel,
-            dataIntegrations: [
-              'ReliefWeb / UN OCHA Live Conflict Situation Reports',
-              'Google News Conflict-Monitoring RSS across all 7 active war zones',
-              'Daily AI Multi-Conflict Update Synthesis',
-              'Verified UN / UNHCR / WFP / IMO / ACLED Conflict Metrics'
-            ]
-          }
-        : isUsChina
-          ? {
-              mode: 'US_CHINA_WAR_DAILY_MULTI_TOPIC_TRENDS_LIVE_DATA',
-              focusMode: FOCUS_MODES.US_CHINA_WAR,
-              speakerPersona: currentSettings.meta.persona,
-              regionBias: currentSettings.meta.regionBias,
-              audience: 'Global',
-              style: 'Analytical Observer Voice, Always-New Daily US–China War Paradoxes & Simplest Everyday Words (400-600 chars)',
-              cloudflareModel: config.cloudflareAiModel,
-              dataIntegrations: [
-                'Google Trends US Daily RSS filtered for US–China / Taiwan / Defense',
-                'Google News US–China War Multi-Beat RSS (Chips, Drones/Missiles, Sea/Shipyards, Minerals, Tariffs, Power Grid/Cables)',
-                'Daily AI US–China Trend Synthesis',
-                'Verified US–China Defense & Supply-Chain Data + Live USD/CNY FX'
-              ]
-            }
-          : {
-              mode: 'INDIA_DAILY_MULTI_TOPIC_TRENDS_LIVE_DATA',
-              focusMode: FOCUS_MODES.INDIA,
-              speakerPersona: 'Pakistani talking naturally about Indians & India realities across always-new topics',
-              regionBias: 'India (geo=IN, Multi-Topic Daily Mix)',
-              audience: 'Pakistan, India & Global',
-              style: 'Pakistani Observer Voice, Always-New Daily India Topics & Simplest Everyday Words (400-600 chars)',
-              cloudflareModel: config.cloudflareAiModel,
-              dataIntegrations: [
-                'Google Trends India Daily RSS (geo=IN)',
-                'Google News India Multi-Beat RSS (Jobs, Debt, Health, Cities, Tech/Gig, Farms, Education)',
-                'Daily AI India Trend Synthesis',
-                'World Bank Open Data (IND), Open-Meteo Live Air Quality & USD/INR FX'
-              ]
-            },
+    contentEngine: {
+      mode: 'MUSSAWER_SAFI_IR_NARRATIVE_ESSAY_ENGINE',
+      focusMode: FOCUS_MODES.MUSSAWER_SAFI,
+      speakerPersona: currentSettings.meta.persona,
+      regionBias: currentSettings.meta.regionBias,
+      audience: 'Global, South Asia & IR Readers',
+      monitoredBeats: MUSSAWER_SAFI_BEATS.map(b => b.label),
+      style: '@MussawerSafi rhetorical essays: thesis-contrast hooks, category-colon Q&A punches, parallel triplets, symmetric antithesis closers (420–950 chars, 0 links/hashtags/emojis)',
+      cloudflareModel: config.cloudflareAiModel,
+      dataIntegrations: [
+        '8 Editorial Beats across Empire, Global South Hypocrisy, Media Propaganda, Cricket Diplomacy, Class & Economy',
+        'Google News Multi-Beat Structural Trend RSS',
+        '@MussawerSafi Rhetorical Cadence Audit & Pass-2 Rewrite'
+      ]
+    },
     state: whatsappWorkflow.getCurrentState()
   });
-});
-
-app.get('/india-data', async (req, res) => {
-  try {
-    const force = req.query.refresh === '1' || req.query.refresh === 'true';
-    const snapshot = await getLiveIndiaFactsSnapshot(force);
-    res.json({ success: true, snapshot });
-  } catch (e) {
-    res.status(500).json({ success: false, error: e.message });
-  }
-});
-
-app.get('/us-china-data', async (req, res) => {
-  try {
-    const force = req.query.refresh === '1' || req.query.refresh === 'true';
-    const snapshot = await getLiveUsChinaFactsSnapshot(force);
-    res.json({ success: true, snapshot });
-  } catch (e) {
-    res.status(500).json({ success: false, error: e.message });
-  }
-});
-
-app.get('/global-wars-data', async (req, res) => {
-  try {
-    const force = req.query.refresh === '1' || req.query.refresh === 'true';
-    const snapshot = await getLiveGlobalWarsSnapshot(force);
-    res.json({ success: true, snapshot });
-  } catch (e) {
-    res.status(500).json({ success: false, error: e.message });
-  }
-});
-
-app.get('/politics-data', async (req, res) => {
-  try {
-    const force = req.query.refresh === '1' || req.query.refresh === 'true';
-    const snapshot = await getLivePoliticalSnapshot(force);
-    res.json({ success: true, snapshot });
-  } catch (e) {
-    res.status(500).json({ success: false, error: e.message });
-  }
 });
 
 app.get('/safi-data', async (req, res) => {
@@ -728,10 +585,8 @@ app.get('/safi-data', async (req, res) => {
 app.get('/trends', async (req, res) => {
   try {
     const force = req.query.refresh === '1' || req.query.refresh === 'true';
-    const focusMode = req.query.mode || req.query.focusMode || undefined;
-    const activeMode = botSettings.normalizeFocusMode(focusMode) || botSettings.getFocusMode();
-    const trends = await getTrendingTopics(force, { focusMode: activeMode });
-    res.json({ success: true, focusMode: activeMode, count: trends.length, trends });
+    const trends = await getTrendingTopics(force, { focusMode: FOCUS_MODES.MUSSAWER_SAFI });
+    res.json({ success: true, focusMode: FOCUS_MODES.MUSSAWER_SAFI, count: trends.length, trends });
   } catch (e) {
     res.status(500).json({ success: false, error: e.message });
   }

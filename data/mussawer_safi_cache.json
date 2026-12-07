@@ -1,0 +1,55 @@
+{
+  "fetchedAt": "2026-12-07T20:41:00.710Z",
+  "profile": {
+    "handle": "@MussawerSafi",
+    "displayName": "Abdul Mussawer Safi",
+    "bio": "IR Analyst | Writer @Intpolicydigest @MDiplomacyWorld @EurasiaReview @Countercurrents | Global trends, narratives & security",
+    "targetLength": {
+      "essayMin": 400,
+      "essayMax": 600,
+      "standardModeMin": 400,
+      "standardModeMax": 600
+    },
+    "clutterPolicy": {
+      "hashtags": 0,
+      "emojis": 0,
+      "urls": 0
+    }
+  },
+  "beats": [
+    {
+      "id": "SAFI_MEDIA_PROPAGANDA",
+      "label": "Media, Cinema & State Narratives"
+    },
+    {
+      "id": "SAFI_CLIMATE_WEST_HYPOCRISY",
+      "label": "Global South vs West Climate & Trade"
+    },
+    {
+      "id": "SAFI_CRICKET_DIPLOMACY",
+      "label": "Cricket Nationalism & Sports Politics"
+    },
+    {
+      "id": "SAFI_CAPITALISM_RIGHTS",
+      "label": "PR Feminism, Minorities & Street Reality"
+    },
+    {
+      "id": "SAFI_SOUTH_ASIA_SECURITY",
+      "label": "South Asia Security & Kashmir Realities"
+    },
+    {
+      "id": "SAFI_DEMOCRACY_POWER",
+      "label": "State Power, Raids & Democratic Institutions"
+    },
+    {
+      "id": "SAFI_EMPIRE_GEOPOLITICS",
+      "label": "Empire, Sanctions & Multipolar Shifts"
+    },
+    {
+      "id": "SAFI_ECONOMIC_ILLUSION",
+      "label": "Headline GDP vs Working Class Squeeze"
+    }
+  ],
+  "liveTopics": [],
+  "evergreenCount": 8
+}
