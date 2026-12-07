@@ -8,6 +8,7 @@ import {
   INDIA_CATEGORY_IDS,
   DEFAULT_EDITORIAL_FORMAT_WEIGHTS,
   WRITING_PATTERNS,
+  EDITORIAL_LENGTH_BOUNDS,
   selectEditorialFormat,
   selectWritingPattern
 } from '../src/editorial/categories.js';
@@ -22,12 +23,15 @@ import {
 import {
   isSafePublicHttpUrl,
   sanitizeUntrustedSourceText,
+  identifyCredibleSource,
   buildResearchPacket
 } from '../src/editorial/researchEngine.js';
 import {
   validateTopicLock,
   validateStatisticsUsage,
   validateSourceReferences,
+  validatePlainTextFormatting,
+  validateEditorialStyleAndDepth,
   validateNoveltyAndDuplicates,
   scoreEditorialQuality,
   validateTranslationAccuracy
@@ -37,6 +41,10 @@ import {
   selectNextIndiaCandidate,
   buildEventId
 } from '../src/editorial/contentPlanner.js';
+import {
+  generateRomanUrduFromEnglish,
+  generatePlainUrduFromEnglish
+} from '../src/generator/aiService.js';
 import {
   INDIA_INDICATORS,
   searchRelevantIndicators
@@ -653,12 +661,12 @@ test('13-15. WhatsApp T1-T8 topic locking, Option 5 fresh topic regeneration, an
         ? topicLineMatch[1].trim()
         : 'Kochi Water Metro expands electric hybrid ferry corridors across Kerala islands';
 
-      // Tailor high-quality grounded response to the locked topic in the prompt
+      // Tailor high-quality 500-850 char plain-text response grounded in the locked topic
       if (lockedTopic.includes('Gaganyaan') || lockedTopic.includes('Sriharikota')) {
         const postText =
-          'ISRO validated the Gaganyaan crew escape system pad abort test at Sriharikota, confirming rapid separation of the crew module during a launchpad emergency.\n\n' +
-          'Engineers tracked parachute deployment and splashdown recovery telemetry in the Bay of Bengal, verifying redundant abort motors required before human spaceflight.\n\n' +
-          'Next uncrewed orbital flights will test life-support systems under full re-entry loads.';
+          'ISRO completed the Gaganyaan crew escape system pad abort test at Sriharikota, confirming that the crew module separates safely from the launch vehicle during a pad emergency.\n\n' +
+          'According to ISRO mission telemetry, engineers validated rapid solid-motor ignition, drogue parachute deployment, and Bay of Bengal recovery procedures because human-rated rockets require redundant escape margins before carrying astronauts.\n\n' +
+          'Clearing this safety milestone moves India closer to uncrewed orbital flight trials and gives domestic aerospace suppliers proven qualification standards for future manned space missions.';
         const payload = {
           success: true,
           result: {
@@ -666,7 +674,7 @@ test('13-15. WhatsApp T1-T8 topic locking, Option 5 fresh topic regeneration, an
               topic: 'ISRO completes Gaganyaan crew escape system pad abort test at Sriharikota',
               post: postText,
               post_text: postText,
-              hashtags: ['#ISRO', '#Gaganyaan'],
+              hashtags: [],
               core_argument: 'Pad abort validation clears a critical crew safety milestone ahead of uncrewed Gaganyaan flights.',
               keywords: ['ISRO', 'Gaganyaan', 'Sriharikota', 'abort test'],
               named_entities: ['ISRO', 'Sriharikota', 'Bay of Bengal'],
@@ -683,11 +691,11 @@ test('13-15. WhatsApp T1-T8 topic locking, Option 5 fresh topic regeneration, an
         };
       }
 
-      // Fresh different topic for Option 5 regeneration grounded directly in lockedTopic
+      // Fresh different topic for Option 5 regeneration grounded directly in lockedTopic (580-720 chars, plain text)
       const postText =
-        `${lockedTopic} illustrates how practical institutional design in India is moving beyond pilot announcements into measurable daily operations.\n\n` +
-        `Local administrators, state agencies, and technical planners evaluating ${lockedTopic} are tracking reliability benchmarks, operating costs, and public adoption across participating districts.\n\n` +
-        'Sustained maintenance funding and transparent public audits will determine how widely this model scales.';
+        `${lockedTopic} illustrates how practical institutional design in India is moving beyond pilot announcements into measurable daily operations across states.\n\n` +
+        `Local administrators, state agencies, and technical planners evaluating ${lockedTopic} are focusing on underlying governance bottlenecks, operating costs, and staffing capacity because execution discipline determines service reliability across smaller districts.\n\n` +
+        'For citizens and small businesses relying on public systems, sustained maintenance funding and transparent public audits will decide how widely and equitably this model scales.';
       const payload = {
         success: true,
         result: {
@@ -695,7 +703,7 @@ test('13-15. WhatsApp T1-T8 topic locking, Option 5 fresh topic regeneration, an
             topic: lockedTopic,
             post: postText,
             post_text: postText,
-            hashtags: ['#India', '#PublicPolicy'],
+            hashtags: [],
             core_argument: 'Operational execution and local accountability determine long-term public impact.',
             keywords: lockedTopic.split(/\s+/).slice(0, 5),
             named_entities: ['India'],
@@ -938,3 +946,416 @@ test('18. Prevents duplicate X publishes via idempotency key and emits only clea
     xService.getStatus = origGetStatus;
   }
 });
+
+// =========================================================================
+// 19. Multi-source research (>= 3 credible sources) & honest provenance
+// =========================================================================
+test('19. Researches across 3+ distinct credible sources when available and rejects false multi-source claims when < 3', async () => {
+  const origFetch = globalThis.fetch;
+
+  const hinduInfo = identifyCredibleSource('https://www.thehindu.com/news/national/upi-lite-limit/article1.ece');
+  assert.equal(hinduInfo.isCredible, true);
+  assert.equal(hinduInfo.name, 'The Hindu');
+
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('news.google.com/rss/search')) {
+      const rss = `<?xml version="1.0" encoding="UTF-8"?>
+        <rss><channel>
+          <item>
+            <title>RBI expands UPI Lite offline wallet limit for small payments - The Indian Express</title>
+            <link>https://indianexpress.com/article/business/rbi-upi-lite-offline-limit/</link>
+            <source url="https://indianexpress.com">The Indian Express</source>
+            <description>Reserve Bank of India raised offline UPI Lite transaction limits to ease retail network congestion.</description>
+          </item>
+          <item>
+            <title>RBI hikes UPI Lite transaction cap to boost small-ticket digital payments - Mint</title>
+            <link>https://www.livemint.com/money/rbi-upi-lite-cap-small-payments.html</link>
+            <source url="https://www.livemint.com">Mint</source>
+            <description>Higher per-transaction caps aim to reduce core banking server load during peak commuter hours.</description>
+          </item>
+          <item>
+            <title>UPI Lite limit revision takes effect across major payment apps - Business Standard</title>
+            <link>https://www.business-standard.com/finance/rbi-upi-lite-limit-revision</link>
+            <source url="https://www.business-standard.com">Business Standard</source>
+            <description>Banks and NPCI expect faster metro and grocery checkouts using on-device PIN-less wallets.</description>
+          </item>
+        </channel></rss>`;
+      return { ok: true, status: 200, text: async () => rss };
+    }
+    if (u.includes('rbi.org.in')) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => '<article><p>The Reserve Bank of India increased the UPI Lite per-transaction cap to Rs 1,000 and total wallet limit to Rs 5,000 to support low-value offline retail payments across India.</p><p>The move reduces pressure on core banking servers during peak commuter and grocery checkout windows while keeping PIN-less spending capped for consumer safety.</p></article>'
+      };
+    }
+    if (u.includes('indianexpress.com')) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => '<article><p>According to The Indian Express, payment operators welcomed the RBI revision because small-ticket transactions under Rs 1,000 account for over half of daily UPI volume.</p></article>'
+      };
+    }
+    if (u.includes('livemint.com')) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => '<article><p>Mint reported that moving routine metro, tea-stall, and kirana purchases onto UPI Lite on-device wallets reduces failed payment declines on congested bank switches.</p></article>'
+      };
+    }
+    if (u.includes('business-standard.com')) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => '<article><p>Business Standard noted that NPCI and commercial banks expect faster settlement speeds and cleaner bank passbooks for millions of daily commuters.</p></article>'
+      };
+    }
+    return { ok: false, status: 404, text: async () => '' };
+  };
+
+  try {
+    const packet = await buildResearchPacket(
+      {
+        title: 'RBI raises UPI Lite wallet limit to Rs 5,000 for small-value payments',
+        snippet: 'Reserve Bank of India increases offline UPI Lite transaction limits.',
+        url: 'https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=59001',
+        source: 'RBI'
+      },
+      { skipLiveFetch: false, snapshot: { facts: [] } }
+    );
+
+    assert.ok(packet.credibleSourceCount >= 3, `Expected >= 3 credible sources examined, got ${packet.credibleSourceCount}`);
+    assert.equal(packet.multiSourceVerified, true, 'Packet with >= 3 credible sources must set multiSourceVerified: true');
+    assert.ok(packet.sourceUrls.length >= 3, 'Must store internal source URLs separately');
+    assert.ok(packet.sourceNames.includes('Reserve Bank of India'), 'Must identify RBI as an examined credible source');
+
+    // Limited single-source packet must be honest and reject false multi-source verification claims
+    const singleSourcePacket = await buildResearchPacket(
+      {
+        title: 'Local municipal water sensor pilot begins in Pune ward',
+        snippet: 'Civic engineers install flow sensors across ten distribution pipes.',
+        url: 'https://www.thehindu.com/news/cities/pune-water-sensors/article2.ece',
+        source: 'The Hindu'
+      },
+      { skipLiveFetch: true, snapshot: { facts: [] } }
+    );
+    assert.ok(singleSourcePacket.credibleSourceCount < 3, 'Offline single-source packet must report < 3 credible sources');
+    assert.equal(singleSourcePacket.multiSourceVerified, false);
+    assert.ok(
+      singleSourcePacket.uncertainties.some((u) => /only \d+ credible source|no external credible sources|never claim multi-source verification/i.test(u)),
+      'Limited research packet must include explicit honesty uncertainty note'
+    );
+
+    const dishonestDraft =
+      'Pune civic engineers installed automated flow sensors across ten municipal pipes in a pilot verified across multiple sources to reduce urban leakages.\n\n' +
+      'Because aging underground distribution networks lose treated supply before reaching homes, real-time pressure tracking allows municipal teams to detect bursts early and cut household water disruptions.';
+    const styleCheck = validateEditorialStyleAndDepth(dishonestDraft, singleSourcePacket);
+    assert.equal(styleCheck.valid, false, 'Must reject false multi-source verification claims when < 3 credible sources were examined');
+    assert.ok(styleCheck.issues.some((i) => /multi-source verification/i.test(i)));
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+// =========================================================================
+// 20. Strict 500-850 character editorial length bounds
+// =========================================================================
+test('20. Enforces strict 500-850 character bounds (rejects short superficial summaries and bloated posts)', () => {
+  assert.equal(EDITORIAL_LENGTH_BOUNDS.minChars, 500);
+  assert.equal(EDITORIAL_LENGTH_BOUNDS.maxChars, 850);
+
+  const packet = {
+    selectedTopic: 'RBI raises UPI Lite wallet limit to Rs 5,000 for small-value payments',
+    confirmedFacts: ['RBI raised the UPI Lite per-transaction cap to Rs 1,000 and total wallet limit to Rs 5,000.'],
+    entities: ['RBI', 'UPI Lite', 'NPCI'],
+    sourceUrls: ['https://www.rbi.org.in/upi-lite'],
+    credibleSourceCount: 3,
+    multiSourceVerified: true
+  };
+
+  // Too short (superficial summary < 500 chars)
+  const shortDraft = {
+    text: 'RBI increased the UPI Lite wallet limit to Rs 5,000 and per-transaction cap to Rs 1,000.\n\nThe change reduces bank server congestion for daily commuter payments across India.',
+    sourceUrls: ['https://www.rbi.org.in/upi-lite']
+  };
+  const shortScore = scoreEditorialQuality(shortDraft, packet, []);
+  assert.equal(shortScore.passed, false, 'Short < 500 char summary must fail quality gate');
+  assert.ok(shortScore.hardFailures.some((f) => /too short/i.test(f)));
+
+  // Too long (> 850 chars)
+  const longText =
+    'The Reserve Bank of India raised the UPI Lite per-transaction limit to Rs 1,000 and total on-device wallet balance to Rs 5,000, according to an official RBI release corroborated by Mint and The Indian Express.\n\n' +
+    'Because small retail transfers dominate daily payment volume on NPCI rails, shifting routine metro fares, pharmacy bills, and kirana purchases onto PIN-less on-device wallets reduces load on core banking switches and cuts peak-hour payment declines. '.repeat(3) +
+    '\n\nFor everyday households and small shopkeepers, fewer failed scans mean faster queues and cleaner monthly bank statements without raising large-value fraud exposure.';
+  assert.ok(longText.length > 850);
+  const longScore = scoreEditorialQuality({ text: longText, sourceUrls: ['https://www.rbi.org.in/upi-lite'] }, packet, []);
+  assert.equal(longScore.passed, false, 'Overly long > 850 char draft must fail quality gate');
+  assert.ok(longScore.hardFailures.some((f) => /too long/i.test(f)));
+
+  // Ideal 500-850 char plain-text draft
+  const idealText =
+    'The Reserve Bank of India raised the UPI Lite per-transaction cap to Rs 1,000 and total on-device wallet balance to Rs 5,000, according to an RBI notification also reported by Mint and The Indian Express.\n\n' +
+    'Routine low-value purchases account for a massive share of daily NPCI payment traffic, so moving small metro, kirana, and coffee-stall transfers off live core banking servers reduces peak-hour congestion and lowers failed transaction rates.\n\n' +
+    'For commuters and neighborhood merchants, higher on-device limits deliver faster checkouts and uncluttered bank passbooks while capping potential losses if a phone is misplaced.';
+  assert.ok(idealText.length >= 500 && idealText.length <= 850, `Expected idealText length in 500-850, got ${idealText.length}`);
+  const idealScore = scoreEditorialQuality({ text: idealText, sourceUrls: ['https://www.rbi.org.in/upi-lite'] }, packet, []);
+  assert.equal(idealScore.passed, true, `Ideal 500-850 char plain-text post must pass; hardFailures: ${idealScore.hardFailures.join('; ')}`);
+});
+
+// =========================================================================
+// 21. Strict plain-text formatting enforcement (no URLs, Markdown, emojis, headings, hashtags)
+// =========================================================================
+test('21. Strictly rejects URLs, Markdown, emojis, headings, hashtags, and wall-of-text formatting', () => {
+  const withUrl = validatePlainTextFormatting('RBI raised limits at https://www.rbi.org.in/press for small retail payments.\n\nSecond paragraph explaining commuter impact.');
+  assert.equal(withUrl.valid, false, 'URL inside post text must be rejected');
+
+  const withMarkdown = validatePlainTextFormatting('**RBI** raised *UPI Lite* limits to Rs 5,000.\n\n- Faster payments\n- Lower congestion');
+  assert.equal(withMarkdown.valid, false, 'Markdown bold/italic/bullets must be rejected');
+
+  const withEmoji = validatePlainTextFormatting('ISRO completed the Gaganyaan crew escape test 🚀 in Sriharikota.\n\nThis strengthens human spaceflight safety.');
+  assert.equal(withEmoji.valid, false, 'Emojis must be rejected');
+
+  const withHashtag = validatePlainTextFormatting('ISRO completed the Gaganyaan crew escape test in Sriharikota.\n\nThis strengthens human spaceflight safety. #ISRO #India');
+  assert.equal(withHashtag.valid, false, 'Hashtags inside post text must be rejected');
+
+  const withHeading = validatePlainTextFormatting('Analysis: ISRO completed the Gaganyaan crew escape test.\n\nTakeaway: Human spaceflight readiness improved.');
+  assert.equal(withHeading.valid, false, 'Synthetic headings/section labels must be rejected');
+
+  const singleBlock = validatePlainTextFormatting('A '.repeat(260).trim() + '.');
+  assert.equal(singleBlock.valid, false, 'Long post without readable paragraph breaks must be rejected');
+
+  const cleanPlain = validatePlainTextFormatting(
+    'ISRO completed the Gaganyaan pad abort test at Sriharikota, validating emergency separation of the crew module.\n\n' +
+    'According to ISRO telemetry, redundant escape motors and recovery parachutes operated within nominal margins so future crews have reliable abort protection.\n\n' +
+    'The test clears an essential engineering gate ahead of India’s uncrewed orbital trials and domestic aerospace qualification.'
+  );
+  assert.equal(cleanPlain.valid, true, `Clean 3-paragraph plain text must pass: ${cleanPlain.issues.join('; ')}`);
+  assert.equal(cleanPlain.paragraphCount, 3);
+});
+
+// =========================================================================
+// 22. Anti-rhetorical-question, anti-sensationalism, anti-AI-cliché, and depth checks
+// =========================================================================
+test('22. Rejects rhetorical questions, sensationalism, AI clichés, and superficial summaries lacking causes/consequences', () => {
+  const packet = { credibleSourceCount: 3 };
+
+  const withQuestion = validateEditorialStyleAndDepth(
+    'RBI increased UPI Lite limits because peak bank traffic slowed small retail payments for commuters.\n\nWill India finally eliminate cash forever?',
+    packet
+  );
+  assert.equal(withQuestion.valid, false, 'Ending with rhetorical question must be rejected');
+
+  const sensational = validateEditorialStyleAndDepth(
+    'SHOCKING!! This bombshell RBI rule destroys traditional wallets because banks face sudden operational pressure on household accounts.',
+    packet
+  );
+  assert.equal(sensational.valid, false, 'Sensationalist framing must be rejected');
+
+  const aiCliche = validateEditorialStyleAndDepth(
+    'In a significant move, let us delve into how RBI policy serves as a testament to digital finance because new limits reshape commuter payments.',
+    packet
+  );
+  assert.equal(aiCliche.valid, false, 'AI-style clichés must be rejected');
+
+  const superficial = validateEditorialStyleAndDepth(
+    'An announcement was made on Tuesday afternoon in Mumbai during a quarterly briefing attended by senior officials.',
+    packet
+  );
+  assert.equal(superficial.valid, false, 'Superficial summary lacking causes and real-world consequences must be rejected');
+});
+
+// =========================================================================
+// 23. Automatic rejection & regeneration of weak draft before approval
+// =========================================================================
+test('23. Automatically rejects weak/short/formatted draft and regenerates clean 500-850 char post before approval', async () => {
+  const origFetch = globalThis.fetch;
+  const origAccount = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const origToken = process.env.CLOUDFLARE_API_TOKEN;
+
+  process.env.CLOUDFLARE_ACCOUNT_ID = 'test-acct';
+  process.env.CLOUDFLARE_API_TOKEN = 'test-token';
+
+  let chatAttempt = 0;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('api.cloudflare.com') && u.includes('bge-')) {
+      const payload = { success: true, result: { data: [[0.3, 0.7, 0.2, 0.5]] } };
+      return { ok: true, status: 200, json: async () => payload, text: async () => JSON.stringify(payload) };
+    }
+    if (u.includes('api.cloudflare.com')) {
+      chatAttempt += 1;
+      if (chatAttempt === 1) {
+        // Weak attempt 1: too short, contains Markdown, emoji, URL, hashtag, and rhetorical question
+        const weakText = '**Breaking:** RBI raised UPI Lite limits! 🚀 Read https://www.rbi.org.in/upi #India Will cash survive?';
+        const payload = {
+          success: true,
+          result: {
+            response: {
+              topic: 'RBI raises UPI Lite wallet limit to Rs 5,000 for small-value payments',
+              post_text: weakText,
+              hashtags: ['#India'],
+              core_argument: 'Short summary',
+              keywords: ['RBI', 'UPI Lite'],
+              named_entities: ['RBI'],
+              source_references: ['https://www.rbi.org.in/upi-lite'],
+              statistics_used: []
+            }
+          }
+        };
+        return { ok: true, status: 200, json: async () => payload, text: async () => JSON.stringify(payload) };
+      }
+
+      // Refinement attempt 2: clean 500-850 char multi-paragraph plain-text editorial post
+      const refinedText =
+        'The Reserve Bank of India raised the UPI Lite per-transaction limit to Rs 1,000 and total on-device wallet balance to Rs 5,000, according to an RBI notification.\n\n' +
+        'Small-ticket purchases drive a huge share of daily NPCI payment volume, so shifting routine metro, kirana, and commuter transactions onto PIN-less on-device wallets reduces pressure on core bank switches and cuts peak-hour payment failures.\n\n' +
+        'For households and neighborhood shops, higher offline limits speed up everyday checkouts and keep monthly bank statements cleaner while capping exposure if a phone is lost.';
+      const payload = {
+        success: true,
+        result: {
+          response: {
+            topic: 'RBI raises UPI Lite wallet limit to Rs 5,000 for small-value payments',
+            post_text: refinedText,
+            hashtags: [],
+            core_argument: 'Higher UPI Lite limits reduce banking switch congestion while speeding up daily retail payments.',
+            keywords: ['RBI', 'UPI Lite', 'NPCI', 'wallet', 'payments'],
+            named_entities: ['RBI', 'NPCI'],
+            source_references: ['https://www.rbi.org.in/upi-lite'],
+            statistics_used: []
+          }
+        }
+      };
+      return { ok: true, status: 200, json: async () => payload, text: async () => JSON.stringify(payload) };
+    }
+    return { ok: false, status: 404, text: async () => '' };
+  };
+
+  try {
+    const result = await generateIndiaEditorialPost({
+      selectedTrend: {
+        title: 'RBI raises UPI Lite wallet limit to Rs 5,000 for small-value payments',
+        snippet: 'RBI raised the UPI Lite per-transaction cap to Rs 1,000 and total wallet limit to Rs 5,000.',
+        url: 'https://www.rbi.org.in/upi-lite',
+        source: 'RBI'
+      },
+      historyRecords: [],
+      skipLiveResearchFetch: true,
+      maxRefinements: 2
+    });
+
+    assert.ok(chatAttempt >= 2, `Weak first draft must trigger automatic rejection & regeneration; attempts=${chatAttempt}`);
+    assert.ok(result.english.text.length >= 500 && result.english.text.length <= 850, `Final post length must be 500-850, got ${result.english.text.length}`);
+    assert.equal(result.english.hashtags, '', 'Editorial post must not append hashtags');
+    assert.equal(validatePlainTextFormatting(result.english.text).valid, true, 'Final post must pass strict plain-text validation');
+    assert.ok(result.sourceUrls.includes('https://www.rbi.org.in/upi-lite'), 'Source URLs must be stored separately for internal verification');
+    assert.ok(!result.english.text.includes('https://'), 'URLs must not appear inside the published post text');
+  } finally {
+    globalThis.fetch = origFetch;
+    if (origAccount === undefined) delete process.env.CLOUDFLARE_ACCOUNT_ID;
+    else process.env.CLOUDFLARE_ACCOUNT_ID = origAccount;
+    if (origToken === undefined) delete process.env.CLOUDFLARE_API_TOKEN;
+    else process.env.CLOUDFLARE_API_TOKEN = origToken;
+  }
+});
+
+// =========================================================================
+// 24. Consistent 500-850 char plain-text standards & auto-regeneration in Urdu & Roman Urdu
+// =========================================================================
+test('24. Enforces 500-850 char plain-text accuracy and auto-regeneration across Roman Urdu and Plain Urdu', async () => {
+  const origFetch = globalThis.fetch;
+  const origAccount = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const origToken = process.env.CLOUDFLARE_API_TOKEN;
+
+  process.env.CLOUDFLARE_ACCOUNT_ID = 'test-acct';
+  process.env.CLOUDFLARE_API_TOKEN = 'test-token';
+
+  const englishEditorial =
+    'The Reserve Bank of India raised the UPI Lite per-transaction cap to Rs 1,000 and total on-device wallet balance to Rs 5,000, according to an official RBI notification.\n\n' +
+    'Routine low-value purchases account for a huge share of daily NPCI payment traffic, so moving small metro, kirana, and commuter transfers off live core banking servers reduces peak-hour congestion and cuts payment declines.\n\n' +
+    'For households and neighborhood merchants, higher on-device limits speed up everyday checkouts and keep bank passbooks uncluttered while capping potential loss if a phone is misplaced.';
+
+  let romanAttempts = 0;
+  let urduAttempts = 0;
+
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (!u.includes('api.cloudflare.com')) {
+      return { ok: false, status: 404, text: async () => '' };
+    }
+    const bodyObj = JSON.parse(init.body || '{}');
+    const sysPrompt = bodyObj.messages?.find((m) => m.role === 'system')?.content || '';
+    const userPrompt = bodyObj.messages?.find((m) => m.role === 'user')?.content || '';
+
+    if (/roman\s+urdu/i.test(sysPrompt) || /roman\s+urdu/i.test(userPrompt)) {
+      romanAttempts += 1;
+      if (romanAttempts === 1) {
+        // Weak first draft: too short + Markdown + hashtag + rhetorical question
+        const weak = '**RBI** ne UPI Lite ki limit barha di! #India Kya ab cash khatam ho jayega?';
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ success: true, result: { response: { text: weak } } }),
+          text: async () => JSON.stringify({ success: true, result: { response: { text: weak } } })
+        };
+      }
+      const cleanRoman =
+        'Reserve Bank of India ke rasmi notification ke mutabiq UPI Lite ki per-transaction had 1,000 rupay aur kul on-device wallet balance ki had 5,000 rupay kar di gayi hai.\n\n' +
+        'Rozana NPCI digital payments mein chhoti kharidariyon ka hissa bohat bara hota hai, is liye metro, kirana aur rozmarra safar ki adaigiyan core banking servers se hata kar on-device wallet par muntaqil karne se peak hours ka bojh aur nakam transactions kam hoti hain.\n\n' +
+        'Aam gharanon aur muqami dukandaron ke liye is tabdeeli se checkout tez hota hai aur bank passbook saaf rehti hai, jabke phone gum hone ki surat mein nuqsan bhi mehdood rehta hai.';
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, result: { response: { text: cleanRoman } } }),
+        text: async () => JSON.stringify({ success: true, result: { response: { text: cleanRoman } } })
+      };
+    }
+
+    if (/plain\s+urdu|urdu\s+script|nastaliq/i.test(sysPrompt) || /urdu\s+script/i.test(userPrompt)) {
+      urduAttempts += 1;
+      if (urduAttempts === 1) {
+        // Weak first draft: too short + missing numbers + hashtag + Urdu question mark
+        const weak = 'آر بی آئی نے یو پی آئی لائٹ کی حد بڑھا دی ہے #بھارت کیا اب نقد رقم ختم ہو جائے گی؟';
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ success: true, result: { response: { text: weak } } }),
+          text: async () => JSON.stringify({ success: true, result: { response: { text: weak } } })
+        };
+      }
+      const cleanUrdu =
+        'ریزرو بینک آف انڈیا کے سرکاری نوٹیفکیشن کے مطابق یو پی آئی لائٹ کی فی ٹرانزیکشن حد 1,000 روپے اور مجموعی آن ڈیوائس والٹ بیلنس کی حد 5,000 روپے کر دی گئی ہے۔\n\n' +
+        'روزانہ این پی سی آئی ادائیگیوں میں چھوٹی خریداریوں کا حصہ بہت زیادہ ہوتا ہے، اس لیے میٹرو، کریانہ اور روزمرہ سفر کی ادائیگیاں کور بینکنگ سرورز سے ہٹا کر آن ڈیوائس والٹ پر منتقل کرنے سے مصروف اوقات کا دباؤ اور ناکام ٹرانزیکشنز میں نمایاں کمی آتی ہے۔\n\n' +
+        'عام گھرانوں اور مقامی دکانداروں کے لیے اس فیصلے سے ادائیگی کی رفتار تیز ہوتی ہے، بینک اسٹیٹمنٹ غیر ضروری اندراجات سے پاک رہتی ہے اور فون گم ہونے کی صورت میں ممکنہ نقصان بھی محدود رہتا ہے۔';
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, result: { response: { text: cleanUrdu } } }),
+        text: async () => JSON.stringify({ success: true, result: { response: { text: cleanUrdu } } })
+      };
+    }
+
+    return { ok: false, status: 500, text: async () => '' };
+  };
+
+  try {
+    const romanRes = await generateRomanUrduFromEnglish({ text: englishEditorial }, 'RBI UPI Lite limit');
+    assert.equal(romanAttempts, 2, 'Weak Roman Urdu translation must be automatically rejected and regenerated');
+    assert.ok(romanRes.text.length >= 500 && romanRes.text.length <= 850, `Roman Urdu must be 500-850 chars, got ${romanRes.text.length}`);
+    assert.equal(validateTranslationAccuracy(englishEditorial, romanRes.text, 'ROMAN_URDU', { enforceEditorialRange: true }).valid, true);
+    assert.equal(romanRes.hashtags, '');
+
+    const urduRes = await generatePlainUrduFromEnglish({ text: englishEditorial }, 'RBI UPI Lite limit');
+    assert.equal(urduAttempts, 2, 'Weak Plain Urdu translation must be automatically rejected and regenerated');
+    assert.ok(urduRes.text.length >= 500 && urduRes.text.length <= 850, `Plain Urdu must be 500-850 chars, got ${urduRes.text.length}`);
+    assert.equal(validateTranslationAccuracy(englishEditorial, urduRes.text, 'PLAIN_URDU', { enforceEditorialRange: true }).valid, true);
+    assert.equal(urduRes.hashtags, '');
+  } finally {
+    globalThis.fetch = origFetch;
+    if (origAccount === undefined) delete process.env.CLOUDFLARE_ACCOUNT_ID;
+    else process.env.CLOUDFLARE_ACCOUNT_ID = origAccount;
+    if (origToken === undefined) delete process.env.CLOUDFLARE_API_TOKEN;
+    else process.env.CLOUDFLARE_API_TOKEN = origToken;
+  }
+});
+

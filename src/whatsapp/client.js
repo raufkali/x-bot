@@ -212,14 +212,17 @@ export class WhatsAppClient {
     }
     const sources = Array.isArray(summary.sources) && summary.sources.length > 0
       ? summary.sources
-      : (Array.isArray(post.sourceUrls) ? post.sourceUrls.slice(0, 2) : []);
+      : (Array.isArray(post.sourceUrls) ? post.sourceUrls.slice(0, 3) : []);
     if (sources.length > 0) {
-      metaLines.push(`🔗 *Sources:* ${sources.slice(0, 2).join(' | ')}`);
+      metaLines.push(`🔗 *Internal Source URLs (not posted):* ${sources.slice(0, 3).join(' | ')}`);
     }
     const researchMetaBlock = metaLines.length > 0 ? `\n${metaLines.join('\n')}\n` : '';
-    const verifiedLine = post.credibleSourceCount
-      ? `\n_Verified across ${post.credibleSourceCount}+ credible news sources_`
-      : '';
+    const credibleCount = Number(summary.credibleSourceCount ?? post.credibleSourceCount ?? 0);
+    const verifiedLine = credibleCount >= 3
+      ? `\n_Verified across ${credibleCount} examined credible sources_`
+      : (credibleCount > 0
+          ? `\n_Examined ${credibleCount} credible source${credibleCount === 1 ? '' : 's'} (limited corroboration)_`
+          : '');
     const message = `🤖 *X ASSISTANT — POST REVIEW (MENU 2)*
 🇬🇧 *NEW POST (ENGLISH)*
 

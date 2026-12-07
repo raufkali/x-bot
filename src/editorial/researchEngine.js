@@ -210,10 +210,74 @@ export async function fetchArticleContent(url, timeoutMs = 6000) {
   }
 }
 
+const CREDIBLE_SOURCE_NAME_LABELS = [
+  { match: /pib\.gov\.in|press information bureau/i, name: 'Press Information Bureau (PIB)' },
+  { match: /rbi\.org\.in|reserve bank of india/i, name: 'Reserve Bank of India' },
+  { match: /prsindia\.org|prs legislative/i, name: 'PRS Legislative Research' },
+  { match: /sci\.gov\.in|supreme court of india/i, name: 'Supreme Court of India' },
+  { match: /eci\.gov\.in|election commission/i, name: 'Election Commission of India' },
+  { match: /mospi\.gov\.in|ministry of statistics/i, name: 'MoSPI' },
+  { match: /niti\.gov\.in|niti aayog/i, name: 'NITI Aayog' },
+  { match: /isro\.gov\.in|\bisro\b/i, name: 'ISRO' },
+  { match: /meity\.gov\.in|\bmeity\b/i, name: 'MeitY' },
+  { match: /thehindu\.com|the hindu/i, name: 'The Hindu' },
+  { match: /indianexpress\.com|indian express/i, name: 'The Indian Express' },
+  { match: /livemint\.com|\bmint\b/i, name: 'Mint' },
+  { match: /business-standard\.com|business standard/i, name: 'Business Standard' },
+  { match: /economictimes\.indiatimes\.com|economic times/i, name: 'The Economic Times' },
+  { match: /hindustantimes\.com|hindustan times/i, name: 'Hindustan Times' },
+  { match: /ndtv\.com|\bndtv\b/i, name: 'NDTV' },
+  { match: /theprint\.in|theprint/i, name: 'ThePrint' },
+  { match: /scroll\.in|\bscroll\b/i, name: 'Scroll' },
+  { match: /thewire\.in|the wire/i, name: 'The Wire' },
+  { match: /reuters\.com|\breuters\b/i, name: 'Reuters' },
+  { match: /bbc\.com|bbc\.co\.uk|\bbbc\b/i, name: 'BBC' },
+  { match: /apnews\.com|associated press/i, name: 'Associated Press' },
+  { match: /moneycontrol\.com|moneycontrol/i, name: 'Moneycontrol' },
+  { match: /barandbench\.com|bar and bench|bar & bench/i, name: 'Bar & Bench' },
+  { match: /livelaw\.in|livelaw|live law/i, name: 'LiveLaw' },
+  { match: /downtoearth\.org\.in|down to earth/i, name: 'Down To Earth' },
+  { match: /data\.worldbank\.org|world bank/i, name: 'World Bank' },
+  { match: /ptinews\.com|press trust of india|\bpti\b/i, name: 'PTI' }
+];
+
+/**
+ * Resolves a human-readable source name and credibility flag from a URL or publisher string.
+ */
+export function identifyCredibleSource(url = '', publisherHint = '') {
+  const combined = `${url || ''} ${publisherHint || ''}`.trim();
+  for (const entry of CREDIBLE_SOURCE_NAME_LABELS) {
+    if (entry.match.test(combined)) {
+      return { name: entry.name, isCredible: true };
+    }
+  }
+  const urlLower = String(url || '').toLowerCase();
+  const isDomainCredible = REPUTABLE_INDIA_SOURCE_DOMAINS.some(d => urlLower.includes(d));
+  let fallbackName = String(publisherHint || '').trim();
+  if (!fallbackName && url) {
+    try {
+      fallbackName = new URL(url).hostname.replace(/^www\./i, '');
+    } catch {
+      fallbackName = '';
+    }
+  }
+  return { name: fallbackName || 'Public record', isCredible: isDomainCredible };
+}
+
+function getSourceIdentityKey(url = '', sourceName = '') {
+  const { name } = identifyCredibleSource(url, sourceName);
+  if (name && name !== 'Public record') return name.toLowerCase();
+  try {
+    return new URL(url).hostname.replace(/^www\./i, '').toLowerCase();
+  } catch {
+    return String(sourceName || url || '').toLowerCase().trim();
+  }
+}
+
 /**
  * Parses Google News RSS XML to extract corroborating headlines, descriptions, dates, and URLs.
  */
-function parseCorroborationRss(xml = '', limit = 5) {
+function parseCorroborationRss(xml = '', limit = 10) {
   const items = [];
   const itemMatches = String(xml || '').match(/<item>[\s\S]*?<\/item>/gi) || [];
 
@@ -228,16 +292,17 @@ function parseCorroborationRss(xml = '', limit = 5) {
     const rawLink = (item.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || '').trim();
     const sourceUrlMatch = item.match(/<source[^>]+url=["']([^"']+)["'][^>]*>([\s\S]*?)<\/source>/i);
     const sourceHost = sourceUrlMatch ? sourceUrlMatch[1].trim() : '';
-    const sourceName = sourceUrlMatch ? sanitizeUntrustedSourceText(sourceUrlMatch[2], 80) : '';
+    const rawSourceName = sourceUrlMatch ? sanitizeUntrustedSourceText(sourceUrlMatch[2], 80) : '';
     const pubDate = sanitizeUntrustedSourceText(item.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1] || '', 60);
     const rawDesc = (item.match(/<description>([\s\S]*?)<\/description>/i)?.[1] || '')
       .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
-    const snippet = sanitizeUntrustedSourceText(rawDesc, 420);
+    const snippet = sanitizeUntrustedSourceText(rawDesc, 460);
 
     const url = isSafePublicHttpUrl(rawLink) ? rawLink : (isSafePublicHttpUrl(sourceHost) ? sourceHost : '');
     if (!title || title.length < 15) continue;
 
-    const isReputable = REPUTABLE_INDIA_SOURCE_DOMAINS.some(
+    const identified = identifyCredibleSource(url || sourceHost, rawSourceName);
+    const isReputable = identified.isCredible || REPUTABLE_INDIA_SOURCE_DOMAINS.some(
       domain => (url && url.toLowerCase().includes(domain)) || (sourceHost && sourceHost.toLowerCase().includes(domain))
     );
 
@@ -245,7 +310,7 @@ function parseCorroborationRss(xml = '', limit = 5) {
       title,
       snippet,
       url,
-      sourceName,
+      sourceName: identified.name || rawSourceName,
       sourceHost,
       pubDate,
       isReputable
@@ -275,7 +340,7 @@ async function fetchCorroboratingNews(query, timeoutMs = 5500) {
     clearTimeout(timer);
     if (!res.ok) return [];
     const xml = await res.text();
-    return parseCorroborationRss(xml, 5);
+    return parseCorroborationRss(xml, 10);
   } catch {
     clearTimeout(timer);
     return [];
@@ -305,10 +370,10 @@ export function extractEntitiesAndDates(text = '') {
   // Indian states/cities & key numbers
   const dates = Array.from(new Set(
     clean.match(/\b(?:19\d{2}|20\d{2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+20\d{2}|FY\s?\d{2,4}(?:-\d{2,4})?)\b/gi) || []
-  )).slice(0, 6);
+  )).slice(0, 8);
 
   return {
-    entities: Array.from(entitySet).slice(0, 12),
+    entities: Array.from(entitySet).slice(0, 14),
     dates
   };
 }
@@ -316,15 +381,15 @@ export function extractEntitiesAndDates(text = '') {
 /**
  * Splits research text into clean factual sentences without duplicates.
  */
-function extractConfirmedFacts(texts = [], maxFacts = 6) {
+function extractConfirmedFacts(texts = [], maxFacts = 10) {
   const facts = [];
   const seen = new Set();
 
   for (const raw of texts) {
-    const clean = sanitizeUntrustedSourceText(raw, 1800);
+    const clean = sanitizeUntrustedSourceText(raw, 2200);
     const sentences = clean.split(/(?<=[.!?])\s+/).map(s => s.trim()).filter(Boolean);
     for (const s of sentences) {
-      if (s.length < 35 || s.length > 260) continue;
+      if (s.length < 35 || s.length > 280) continue;
       if (/^(read more|click here|also read|watch:|live updates|follow)/i.test(s)) continue;
       const key = s.toLowerCase().slice(0, 65);
       if (seen.has(key)) continue;
@@ -338,6 +403,8 @@ function extractConfirmedFacts(texts = [], maxFacts = 6) {
 
 /**
  * Builds a structured Research Packet for a locked topic BEFORE generation starts.
+ * Actively examines at least 3 distinct credible sources whenever available and records
+ * honest source provenance (never claiming verification without examining sources).
  */
 export async function buildResearchPacket(candidate = {}, options = {}) {
   const selectedTopic = String(candidate.topic || candidate.title || '').trim();
@@ -345,59 +412,148 @@ export async function buildResearchPacket(candidate = {}, options = {}) {
   const subcategory = candidate.subcategory || 'general';
   const editorialFormat = candidate.editorialFormat || options.editorialFormat || 'BREAKING_NEWS';
   const candidateUrl = candidate.url || candidate.link || '';
-  const candidateContext = sanitizeUntrustedSourceText(candidate.context || candidate.description || '', 800);
+  const candidateSourceHint = candidate.source || candidate.sourceName || '';
+  const candidateContext = sanitizeUntrustedSourceText(candidate.context || candidate.snippet || candidate.description || '', 900);
   const researchQuery = candidate.researchQuery || selectedTopic;
 
-  console.log(`[ResearchEngine] Building packet for topic="${selectedTopic.slice(0, 80)}" format=${editorialFormat} category=${category}`);
+  console.log(`[ResearchEngine] Building multi-source packet for topic="${selectedTopic.slice(0, 80)}" format=${editorialFormat} category=${category}`);
 
   const sourceUrls = [];
   const sourceSummaries = [];
+  const sourcesExamined = [];
+  const examinedSourceKeys = new Set();
   const retrievedTexts = [];
+
+  const registerExaminedSource = ({ url = '', sourceName = '', title = '', excerpt = '', examinedFullText = false, origin = 'corroboration_rss' }) => {
+    const safeUrl = url && isSafePublicHttpUrl(url) ? url : '';
+    if (safeUrl && !sourceUrls.includes(safeUrl)) {
+      sourceUrls.push(safeUrl);
+    }
+    const identified = identifyCredibleSource(safeUrl, sourceName);
+    const key = getSourceIdentityKey(safeUrl, identified.name);
+    const hasSubstantiveContent = examinedFullText || (excerpt && excerpt.length >= 35);
+
+    sourceSummaries.push({
+      url: safeUrl,
+      title: title || selectedTopic,
+      sourceName: identified.name,
+      excerpt: excerpt || title,
+      isReputable: identified.isCredible,
+      examinedFullText,
+      origin
+    });
+
+    if (hasSubstantiveContent && key && !examinedSourceKeys.has(key)) {
+      examinedSourceKeys.add(key);
+      sourcesExamined.push({
+        name: identified.name,
+        url: safeUrl,
+        isCredible: identified.isCredible,
+        examinedFullText,
+        origin,
+        excerpt: (excerpt || '').slice(0, 320)
+      });
+    }
+  };
 
   if (candidateContext) {
     retrievedTexts.push(candidateContext);
   }
 
-  // 1. Fetch primary article URL if provided and safe
-  if (!options.skipNetwork && candidateUrl && isSafePublicHttpUrl(candidateUrl)) {
+  // 1. Fetch and examine primary article URL if provided and safe
+  if (!options.skipNetwork && !options.skipLiveFetch && candidateUrl && isSafePublicHttpUrl(candidateUrl)) {
     const article = await fetchArticleContent(candidateUrl, options.timeoutMs || 5500);
-    if (article.url && !sourceUrls.includes(article.url)) {
-      sourceUrls.push(article.url);
-    }
     if (article.ok && article.text) {
       retrievedTexts.push(article.text);
-      sourceSummaries.push({
+      registerExaminedSource({
         url: article.url,
+        sourceName: candidateSourceHint,
         title: selectedTopic,
-        excerpt: article.text.slice(0, 400),
+        excerpt: article.text.slice(0, 420),
+        examinedFullText: true,
         origin: 'primary_article'
       });
+    } else if (candidateContext.length >= 35) {
+      registerExaminedSource({
+        url: candidateUrl,
+        sourceName: candidateSourceHint,
+        title: selectedTopic,
+        excerpt: candidateContext,
+        examinedFullText: false,
+        origin: 'primary_snippet'
+      });
+    } else {
+      sourceUrls.push(candidateUrl);
     }
   } else if (candidateUrl && isSafePublicHttpUrl(candidateUrl)) {
-    sourceUrls.push(candidateUrl);
+    registerExaminedSource({
+      url: candidateUrl,
+      sourceName: candidateSourceHint,
+      title: selectedTopic,
+      excerpt: candidateContext,
+      examinedFullText: false,
+      origin: 'provided_source'
+    });
   }
 
-  // 2. Fetch corroborating articles via RSS search unless explicitly skipped
-  let corroborating = [];
-  if (!options.skipNetwork) {
-    corroborating = await fetchCorroboratingNews(researchQuery, options.timeoutMs || 5000);
-    for (const item of corroborating.slice(0, 4)) {
-      if (item.url && isSafePublicHttpUrl(item.url) && !sourceUrls.includes(item.url)) {
-        sourceUrls.push(item.url);
-      }
-      if (item.snippet) retrievedTexts.push(item.snippet);
-      if (item.title && item.title.toLowerCase() !== selectedTopic.toLowerCase()) {
-        retrievedTexts.push(`${item.title}.`);
-      }
-      sourceSummaries.push({
-        url: item.url,
-        title: item.title,
-        sourceName: item.sourceName,
-        pubDate: item.pubDate,
-        excerpt: item.snippet || item.title,
-        isReputable: item.isReputable,
-        origin: 'corroboration_rss'
+  // 2. Fetch corroborating articles across distinct credible publishers (target >= 3 credible sources)
+  if (!options.skipNetwork && !options.skipLiveFetch) {
+    const corroborating = await fetchCorroboratingNews(researchQuery, options.timeoutMs || 5000);
+
+    // Pick distinct-outlet corroborating items prioritizing credible sources
+    const distinctItems = [];
+    const seenKeys = new Set(examinedSourceKeys);
+    for (const item of corroborating) {
+      const key = getSourceIdentityKey(item.url || item.sourceHost, item.sourceName);
+      if (key && seenKeys.has(key)) continue;
+      if (key) seenKeys.add(key);
+      distinctItems.push(item);
+      if (distinctItems.length >= 6) break;
+    }
+
+    // Attempt direct full-text article examination on up to 3 direct non-wrapper credible URLs in parallel
+    const fetchableTargets = distinctItems
+      .filter(it => it.url && isSafePublicHttpUrl(it.url) && !/^https?:\/\/news\.google\.com\/rss\/articles\//i.test(it.url))
+      .slice(0, 3);
+
+    const fetchedMap = new Map();
+    if (fetchableTargets.length > 0) {
+      const results = await Promise.allSettled(
+        fetchableTargets.map(it => fetchArticleContent(it.url, Math.min(options.timeoutMs || 4500, 4500)))
+      );
+      results.forEach((res, idx) => {
+        if (res.status === 'fulfilled' && res.value?.ok && res.value.text) {
+          fetchedMap.set(fetchableTargets[idx].url, res.value);
+        }
       });
+    }
+
+    for (const item of distinctItems.slice(0, 5)) {
+      const fullArticle = item.url ? fetchedMap.get(item.url) : null;
+      if (fullArticle && fullArticle.text) {
+        retrievedTexts.push(fullArticle.text);
+        registerExaminedSource({
+          url: fullArticle.url || item.url,
+          sourceName: item.sourceName,
+          title: item.title,
+          excerpt: fullArticle.text.slice(0, 420),
+          examinedFullText: true,
+          origin: 'corroboration_article'
+        });
+      } else {
+        if (item.snippet) retrievedTexts.push(item.snippet);
+        if (item.title && item.title.toLowerCase() !== selectedTopic.toLowerCase()) {
+          retrievedTexts.push(`${item.title}.`);
+        }
+        registerExaminedSource({
+          url: item.url || item.sourceHost,
+          sourceName: item.sourceName,
+          title: item.title,
+          excerpt: item.snippet || item.title,
+          examinedFullText: false,
+          origin: 'corroboration_rss'
+        });
+      }
     }
   }
 
@@ -405,7 +561,7 @@ export async function buildResearchPacket(candidate = {}, options = {}) {
   let relevantStatistics = [];
   if (options.includeStatistics !== false) {
     try {
-      const snapshot = options.dataSnapshot || await getIndiaDataSnapshot();
+      const snapshot = options.dataSnapshot || options.snapshot || await getIndiaDataSnapshot();
       relevantStatistics = searchRelevantIndicators(
         `${selectedTopic} ${candidateContext}`,
         snapshot,
@@ -418,8 +574,15 @@ export async function buildResearchPacket(candidate = {}, options = {}) {
       if (relevantStatistics.length > 0) {
         console.log(`[DataService] Matched ${relevantStatistics.length} directly relevant indicator(s): ${relevantStatistics.map(s => s.id).join(', ')}`);
         for (const stat of relevantStatistics) {
-          if (stat.sourceUrl && isSafePublicHttpUrl(stat.sourceUrl) && !sourceUrls.includes(stat.sourceUrl)) {
-            sourceUrls.push(stat.sourceUrl);
+          if (stat.sourceUrl && isSafePublicHttpUrl(stat.sourceUrl)) {
+            registerExaminedSource({
+              url: stat.sourceUrl,
+              sourceName: stat.source || 'World Bank',
+              title: stat.indicatorName,
+              excerpt: `${stat.indicatorName}: ${stat.formattedValue} (${stat.referenceYear}) — ${stat.definition}`,
+              examinedFullText: true,
+              origin: 'official_dataset'
+            });
           }
         }
       } else {
@@ -430,14 +593,31 @@ export async function buildResearchPacket(candidate = {}, options = {}) {
     }
   }
 
+  // Support explicitly supplied pre-examined sources (e.g., from structured inputs or unit tests)
+  if (Array.isArray(candidate.sourcesExamined)) {
+    for (const s of candidate.sourcesExamined) {
+      if (s && (s.url || s.name)) {
+        registerExaminedSource({
+          url: s.url || '',
+          sourceName: s.name || '',
+          title: s.title || selectedTopic,
+          excerpt: s.excerpt || '',
+          examinedFullText: Boolean(s.examinedFullText),
+          origin: s.origin || 'provided_examined'
+        });
+        if (s.excerpt) retrievedTexts.push(s.excerpt);
+      }
+    }
+  }
+
   const combinedCorpus = [selectedTopic, ...retrievedTexts].join(' ');
   const { entities, dates } = extractEntitiesAndDates(combinedCorpus);
-  const confirmedFacts = extractConfirmedFacts(retrievedTexts, 6);
+  const confirmedFacts = extractConfirmedFacts(retrievedTexts, 10);
 
   // Extract explicit candidate-provided facts if passed in tests or pre-researched items
   if (Array.isArray(candidate.confirmedFacts)) {
     for (const f of candidate.confirmedFacts) {
-      const clean = sanitizeUntrustedSourceText(f, 240);
+      const clean = sanitizeUntrustedSourceText(f, 260);
       if (clean && !confirmedFacts.includes(clean)) confirmedFacts.unshift(clean);
     }
   }
@@ -448,19 +628,28 @@ export async function buildResearchPacket(candidate = {}, options = {}) {
   }
 
   const verifiedEvent = candidateContext
-    ? `${selectedTopic}. ${candidateContext.slice(0, 260)}`
+    ? `${selectedTopic}. ${candidateContext.slice(0, 320)}`
     : selectedTopic;
 
-  const background = confirmedFacts.slice(0, 3).join(' ');
+  const background = confirmedFacts.slice(0, 4).join(' ');
+  const credibleExamined = sourcesExamined.filter(s => s.isCredible);
+  const credibleSourceCount = credibleExamined.length;
+  const examinedSourceCount = sourcesExamined.length;
+  const multiSourceVerified = credibleSourceCount >= 3;
+  const sourceNames = Array.from(new Set(sourcesExamined.map(s => s.name).filter(n => n && n !== 'Public record'))).slice(0, 6);
+
   const uncertainties = [];
-  if (sourceSummaries.length === 0 && !candidateContext && relevantStatistics.length === 0) {
-    uncertainties.push('Limited corroborating source text retrieved; avoid extrapolating beyond confirmed topic facts.');
+  if (credibleSourceCount === 0) {
+    uncertainties.push('No external credible sources were directly examined; stick strictly to well-established public facts and do not claim independent source verification.');
+  } else if (credibleSourceCount < 3) {
+    uncertainties.push(`Only ${credibleSourceCount} credible source(s) examined (${sourceNames.join(', ') || 'limited'}); attribute facts strictly to examined source(s) and never claim multi-source verification beyond what was reviewed.`);
   }
 
   const hasSufficientEvidence = Boolean(
     selectedTopic.length >= 18 &&
     (
       confirmedFacts.length >= 1 ||
+      sourcesExamined.length >= 1 ||
       sourceSummaries.length >= 1 ||
       candidateContext.length >= 40 ||
       relevantStatistics.length >= 1 ||
@@ -468,6 +657,8 @@ export async function buildResearchPacket(candidate = {}, options = {}) {
       options.isUserForcedTopic === true
     )
   );
+
+  console.log(`[ResearchEngine] Examined ${examinedSourceCount} source(s) (${credibleSourceCount} credible: ${sourceNames.join(', ') || 'none'}; multiSourceVerified=${multiSourceVerified})`);
 
   return {
     selectedTopic,
@@ -478,11 +669,16 @@ export async function buildResearchPacket(candidate = {}, options = {}) {
     background,
     importantDates: dates,
     entities,
-    confirmedFacts: confirmedFacts.slice(0, 6),
+    confirmedFacts: confirmedFacts.slice(0, 10),
     relevantStatistics,
-    sourceUrls: sourceUrls.slice(0, 6),
-    sourceSummaries: sourceSummaries.slice(0, 5),
-    explanations: confirmedFacts.slice(0, 2),
+    sourceUrls: sourceUrls.slice(0, 8),
+    sourceNames,
+    sourcesExamined: sourcesExamined.slice(0, 8),
+    examinedSourceCount,
+    credibleSourceCount,
+    multiSourceVerified,
+    sourceSummaries: sourceSummaries.slice(0, 6),
+    explanations: confirmedFacts.slice(0, 3),
     competingPerspectives: Array.isArray(candidate.competingPerspectives) ? candidate.competingPerspectives : [],
     uncertainties,
     implications: [],

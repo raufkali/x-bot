@@ -349,12 +349,17 @@ export const WRITING_PATTERNS = [
   { id: 'MINI_THREAD_EXPLAINER', name: 'Mini structured explainer', instruction: 'Use crisp, scannable short paragraphs where each paragraph answers one clear question about the event.' }
 ];
 
+export const EDITORIAL_LENGTH_BOUNDS = {
+  minChars: 500,
+  maxChars: 850
+};
+
 export const POST_LENGTH_PROFILES = {
-  SHORT_OBSERVATION: { id: 'SHORT_OBSERVATION', minChars: 140, maxChars: 275, label: 'Short observation' },
-  CONCISE_NEWS: { id: 'CONCISE_NEWS', minChars: 230, maxChars: 440, label: 'Concise news breakdown' },
-  MEDIUM_ANALYSIS: { id: 'MEDIUM_ANALYSIS', minChars: 380, maxChars: 720, label: 'Medium analytical post' },
-  DETAILED_EXPLAINER: { id: 'DETAILED_EXPLAINER', minChars: 580, maxChars: 1200, label: 'Detailed explainer' },
-  THREAD: { id: 'THREAD', minChars: 500, maxChars: 1600, maxPerPart: 275, label: 'Structured thread' }
+  SHORT_OBSERVATION: { id: 'SHORT_OBSERVATION', minChars: 500, maxChars: 680, label: 'Focused editorial brief (500-680 chars)' },
+  CONCISE_NEWS: { id: 'CONCISE_NEWS', minChars: 520, maxChars: 740, label: 'Editorial news analysis (520-740 chars)' },
+  MEDIUM_ANALYSIS: { id: 'MEDIUM_ANALYSIS', minChars: 560, maxChars: 820, label: 'In-depth analytical post (560-820 chars)' },
+  DETAILED_EXPLAINER: { id: 'DETAILED_EXPLAINER', minChars: 620, maxChars: 850, label: 'Deep researched explainer (620-850 chars)' },
+  THREAD: { id: 'THREAD', minChars: 600, maxChars: 850, label: 'Structured editorial essay (600-850 chars)' }
 };
 
 export const BANNED_OPENING_PHRASES = [
@@ -374,7 +379,16 @@ export const BANNED_OPENING_PHRASES = [
   'as a pakistani',
   'here in pakistan',
   'behind all the loud',
-  'it sounds unreal'
+  'it sounds unreal',
+  'in a significant move',
+  'in a landmark move',
+  'in a major development',
+  'in a bold move',
+  "in today's fast-paced",
+  'in an era where',
+  'in recent years, india',
+  'have you ever wondered',
+  'breaking news:'
 ];
 
 export const BANNED_CONCLUSION_PHRASES = [
@@ -386,7 +400,13 @@ export const BANNED_CONCLUSION_PHRASES = [
   'can loud slogans',
   'can shiny headlines',
   'who really pays the price',
-  'let that sink in'
+  'let that sink in',
+  'only time will tell',
+  'it remains to be seen',
+  'in conclusion',
+  'to sum up',
+  'all eyes are now on',
+  'what do you think'
 ];
 
 export const GENERIC_FILLER_PHRASES = [
@@ -395,7 +415,32 @@ export const GENERIC_FILLER_PHRASES = [
   'kids miss out on',
   'deep street squeeze',
   'hidden tax on ordinary families',
-  'loud slogans hide'
+  'loud slogans hide',
+  'it is worth noting',
+  'serves as a testament',
+  'a testament to',
+  'underscores the importance',
+  'highlights the importance of',
+  'pivotal moment',
+  'game-changer',
+  'game changer',
+  'paradigm shift',
+  'double-edged sword',
+  'evolving landscape',
+  'ever-evolving',
+  'delve into',
+  'delves into',
+  'raises serious questions',
+  'sparked widespread debate',
+  'sparked a fierce debate',
+  'sending shockwaves'
+];
+
+export const SENSATIONALISM_PATTERNS = [
+  /\b(shocking|bombshell|explosive|unbelievable|jaw-dropping|earth-shattering|total\s+collapse|massive\s+crisis|complete\s+disaster|exposed!|destroyed|obliterated)\b/i,
+  /\b(slams|blasts|rips\s+apart|destroys)\s+(?:the\s+)?(?:government|opposition|court|minister|rbi|policy)\b/i,
+  /!{2,}/,
+  /\b[A-Z]{5,}\s+[A-Z]{5,}\b/
 ];
 
 /**
@@ -671,7 +716,7 @@ export function selectEditorialAngle(category, editorialFormat, researchPacket =
 }
 
 /**
- * Selects a natural dynamic length profile suited to the editorial format and research depth.
+ * Selects an editorial length profile strictly within the 500-850 character quality standard.
  */
 export function selectLengthProfile(editorialFormat = 'BREAKING_NEWS', researchPacket = {}, modePreference = 'DYNAMIC') {
   if (modePreference && POST_LENGTH_PROFILES[modePreference]) {

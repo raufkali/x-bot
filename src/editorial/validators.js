@@ -14,7 +14,9 @@
 import {
   BANNED_OPENING_PHRASES,
   BANNED_CONCLUSION_PHRASES,
-  GENERIC_FILLER_PHRASES
+  GENERIC_FILLER_PHRASES,
+  SENSATIONALISM_PATTERNS,
+  EDITORIAL_LENGTH_BOUNDS
 } from './categories.js';
 
 const STOP_WORDS = new Set([
@@ -143,7 +145,7 @@ export function validateTopicLock(draftText = '', lockedTopic = '', researchPack
   const issues = [];
 
   if (!cleanDraft || !cleanTopic) {
-    return { valid: false, score: 0, matchedTokens: [], overlapRatio: 0, issues: ['Missing draft text or locked topic'] };
+    return { valid: false, score: 0, matchedTokens: [], matchedEntities: [], overlapRatio: 0, issues: ['Missing draft text or locked topic'] };
   }
 
   const topicTokens = Array.from(new Set(tokenizeContentWords(cleanTopic)));
@@ -482,12 +484,136 @@ export function validateNoveltyAndDuplicates(draftText = '', meta = {}, historyR
  * 5. 100-Point Editorial Quality Review Rubric
  *
  * Weights:
+/**
+ * 5. Strict Plain-Text Formatting Validator (applies identically to English, Urdu, and Roman Urdu)
+ * Rejects URLs/links, Markdown syntax, emojis, headings/labels, unnecessary hashtags, and walls of text.
+ */
+export function validatePlainTextFormatting(text = '', options = {}) {
+  const clean = String(text || '').trim();
+  const issues = [];
+
+  if (!clean) {
+    return { valid: false, issues: ['Post text is empty'] };
+  }
+
+  // 1. Strictly reject URLs / links in post text (URLs are stored separately for internal verification)
+  if (/https?:\/\/\S+/i.test(clean) || /\bwww\.[a-z0-9-]+\.[a-z]{2,}/i.test(clean) || /\b[a-z0-9-]+\.(?:com|org|in|gov\.in|net|co\.in)\/\S+/i.test(clean)) {
+    issues.push('Post contains a URL or web link (URLs must be stored separately, not inside post text)');
+  }
+
+  // 2. Strictly reject Markdown syntax (bold, italic, inline code, links, headings, blockquotes, bullet lists)
+  if (/\*\*[^*\n]+\*\*/.test(clean) || /__[^_\n]+__/.test(clean)) {
+    issues.push('Post contains Markdown bold formatting');
+  }
+  if (/(^|[\s(])\*[^*\n]{2,}\*(?=[\s).,!?:;]|$)/.test(clean)) {
+    issues.push('Post contains Markdown italic formatting');
+  }
+  if (/`[^`\n]+`/.test(clean) || /\[[^\]]+\]\([^)]+\)/.test(clean)) {
+    issues.push('Post contains Markdown code or link syntax');
+  }
+  if (/^\s*#{1,6}\s+/m.test(clean) || /^\s*>\s+/m.test(clean)) {
+    issues.push('Post contains Markdown heading or blockquote syntax');
+  }
+  if (/^\s*(?:[-*•▪▸]|\d+\.)\s+/m.test(clean)) {
+    issues.push('Post contains bullet or numbered list formatting instead of natural prose paragraphs');
+  }
+
+  // 3. Strictly reject emojis / pictographs
+  if (/\p{Extended_Pictographic}/u.test(clean) || /[\u2600-\u27BF]/.test(clean)) {
+    issues.push('Post contains emojis (strictly plain text required)');
+  }
+
+  // 4. Strictly reject hashtags
+  if (/(^|\s)#[A-Za-z0-9_\u0600-\u06FF]+/.test(clean)) {
+    issues.push('Post contains hashtags (avoid hashtags in plain-text editorial posts)');
+  }
+
+  // 5. Strictly reject headings or synthetic structural labels
+  if (/^\s*(?:headline|title|hook|summary|context|analysis|causes?|consequences?|impact|takeaway|conclusion|verdict|why it matters|key point|background|update|thread|breaking)\s*[:\-–]/im.test(clean)) {
+    issues.push('Post contains a heading or section label (use natural plain-text paragraphs only)');
+  }
+
+  // 6. Readable paragraphs check (require >= 2 paragraphs when >= 420 chars)
+  const paragraphs = extractParagraphs(clean);
+  if (options.requireParagraphs !== false && clean.length >= 420 && paragraphs.length < 2) {
+    issues.push('Post must be formatted into at least 2 readable paragraphs separated by blank lines');
+  }
+
+  return {
+    valid: issues.length === 0,
+    paragraphCount: paragraphs.length,
+    issues
+  };
+}
+
+/**
+ * 6. Editorial Style, Depth, Anti-Rhetorical-Question, and Anti-Sensationalism Validator
+ */
+export function validateEditorialStyleAndDepth(postText = '', researchPacket = {}, options = {}) {
+  const clean = String(postText || '').trim();
+  const issues = [];
+  const lower = clean.toLowerCase();
+
+  // Check sensationalism patterns
+  for (const pat of SENSATIONALISM_PATTERNS) {
+    if (pat.test(clean)) {
+      issues.push('Contains sensationalist language or excessive emphasis');
+      break;
+    }
+  }
+
+  // Check unnecessary rhetorical questions
+  const questionMarks = (clean.match(/\?/g) || []).length;
+  const endsWithQuestion = /\?\s*$/.test(clean);
+  if (endsWithQuestion || questionMarks >= 2) {
+    issues.push('Contains unnecessary rhetorical question(s); close with grounded analytical insight instead');
+  } else if (questionMarks === 1 && /\b(can\s+india|will\s+india|will\s+this|is\s+this|what\s+does\s+this\s+mean|who\s+really|what\s+happens\s+next|is\s+it\s+time)\b/i.test(clean)) {
+    issues.push('Contains a formulaic rhetorical question; replace with clear evidence-based analysis');
+  }
+
+  // Check false verification claims when < 3 credible sources were actually examined
+  const credibleCount = Number(researchPacket?.credibleSourceCount ?? 0);
+  if (credibleCount < 3 && /\b(verified\s+across\s+(?:multiple|three|several)\s+sources|independently\s+verified\s+by\s+multiple|confirmed\s+by\s+multiple\s+independent\s+sources)\b/i.test(lower)) {
+    issues.push(`Claims multi-source verification when only ${credibleCount} credible source(s) were examined`);
+  }
+
+  // Depth check: ensure causal/explanatory depth AND real-world consequences (not superficial news summary)
+  const hasCausalOrMechanism = /\b(because|driven by|due to|under|through|allows|requires|stemming from|caused by|results? in|leads? to|means|depends on|limits|enables|shifts?|reduces?|increases?|pressure|bottleneck|capacity|framework|reform|rule|policy|mechanism|incentive|structural)\b/i.test(clean);
+  const hasConsequenceOrImpact = /\b(impact|effect|consequence|households?|citizens?|commuters?|farmers?|students?|workers?|patients?|taxpayers?|businesses?|states?|districts?|cities|courts?|banks?|consumers?|voters?|costs?|access|services?|budgets?|outcomes?|delivery|trust|growth|employment|prices?|exports?|supply|astronauts?|suppliers?|missions?|safety|standards?|industry|sector|manufacturers?|startups?|companies|firms?|jobs?|families|public|communities|passengers?|security|capability|readiness|economy|trade|investment|revenue|savings?|risks?|reliability|scale|adoption|healthcare|education|environment|climate|water|energy|power|flights?)\b/i.test(clean);
+
+  if (!hasCausalOrMechanism) {
+    issues.push('Lacks explanation of underlying causes or institutional mechanism');
+  }
+  if (!hasConsequenceOrImpact) {
+    issues.push('Lacks real-world consequences or practical impact');
+  }
+
+  // Check AI-generated cliché patterns across full post
+  for (const filler of GENERIC_FILLER_PHRASES) {
+    if (lower.includes(filler)) {
+      issues.push(`Contains generic or AI-style cliché phrase: "${filler}"`);
+      break;
+    }
+  }
+
+  return {
+    valid: issues.length === 0,
+    hasCausalOrMechanism,
+    hasConsequenceOrImpact,
+    issues
+  };
+}
+
+/**
+ * 7. 100-Point Editorial Quality Review Rubric (strict 500-850 chars, plain text, depth & accuracy)
+ *
+ * Weights:
  * - Topic alignment: 20
  * - Originality: 20
  * - Factual grounding: 20
- * - Natural flow: 15
+ * - Natural flow & plain-text craft: 15
  * - Opening quality: 10
- * - Explanatory value: 10
+ * - Explanatory value (causes + consequences): 10
  * - Conclusion quality: 5
  */
 export function scoreEditorialQuality(structuredDraft = {}, researchPacket = {}, historyRecords = [], options = {}) {
@@ -498,6 +624,8 @@ export function scoreEditorialQuality(structuredDraft = {}, researchPacket = {},
   const topicCheck = validateTopicLock(postText, lockedTopic, researchPacket);
   const statCheck = validateStatisticsUsage(postText, researchPacket);
   const sourceCheck = validateSourceReferences(structuredDraft, researchPacket);
+  const formatCheck = validatePlainTextFormatting(postText);
+  const styleDepthCheck = validateEditorialStyleAndDepth(postText, researchPacket, options);
   const noveltyCheck = validateNoveltyAndDuplicates(
     postText,
     {
@@ -517,16 +645,18 @@ export function scoreEditorialQuality(structuredDraft = {}, researchPacket = {},
   if (!topicCheck.valid) hardFailures.push(...topicCheck.issues);
   if (!statCheck.valid) hardFailures.push(...statCheck.issues);
   if (!sourceCheck.valid) hardFailures.push(...sourceCheck.issues);
+  if (!formatCheck.valid) hardFailures.push(...formatCheck.issues);
+  if (!styleDepthCheck.valid) hardFailures.push(...styleDepthCheck.issues);
   if (!noveltyCheck.valid) hardFailures.push(...noveltyCheck.issues);
 
-  // Length sanity check (flexible by profile, never empty or bloated past X cap)
-  const minChars = options.lengthProfile?.minChars ?? 130;
-  const maxChars = options.lengthProfile?.maxChars ?? 1200;
-  if (postText.length < Math.min(120, minChars)) {
-    hardFailures.push(`Post is too short (${postText.length} chars) to explain the topic meaningfully`);
+  // Strict editorial length standard: 500 to 850 characters
+  const minChars = options.minChars ?? EDITORIAL_LENGTH_BOUNDS.minChars;
+  const maxChars = options.maxChars ?? EDITORIAL_LENGTH_BOUNDS.maxChars;
+  if (postText.length < minChars) {
+    hardFailures.push(`Post is too short (${postText.length} chars; must be ${minChars}-${maxChars} characters for substantive analysis)`);
   }
-  if (postText.length > Math.max(maxChars + 250, 2200)) {
-    hardFailures.push(`Post exceeds maximum allowed length (${postText.length} chars)`);
+  if (postText.length > maxChars) {
+    hardFailures.push(`Post is too long (${postText.length} chars; must be ${minChars}-${maxChars} characters)`);
   }
 
   // Ensure writing pattern name is never leaked as a header/label in the output
@@ -550,25 +680,17 @@ export function scoreEditorialQuality(structuredDraft = {}, researchPacket = {},
   let factualGroundingScore = 20;
   if (!statCheck.valid) factualGroundingScore -= 12;
   if (!sourceCheck.valid) factualGroundingScore -= 10;
-  // Verify at least some grounding against confirmedFacts or entities when available
-  if (researchPacket.entities?.length > 0 && topicCheck.matchedEntities.length === 0 && topicCheck.matchedTokens.length < 3) {
+  if (researchPacket.entities?.length > 0 && (topicCheck.matchedEntities?.length || 0) === 0 && topicCheck.matchedTokens.length < 3) {
     factualGroundingScore -= 4;
   }
   factualGroundingScore = Math.max(0, factualGroundingScore);
 
-  // 4. Natural flow (15)
+  // 4. Natural flow & plain-text craft (15)
   let naturalFlowScore = 15;
   const sentences = postText.split(/(?<=[.!?])\s+/).filter(Boolean);
-  if (sentences.length < 2) naturalFlowScore -= 6;
-  if (paragraphs.length === 1 && postText.length > 480) naturalFlowScore -= 3;
-  // Penalize robotic numbered labels or markdown bolding inside X text
-  if (/\*\*.+?\*\*/.test(postText) || /^#{1,3}\s+/m.test(postText)) {
-    naturalFlowScore -= 3;
-  }
-  if (/[#]\w+/.test(postText)) {
-    // Keep clean editorial prose without hashtag clutter unless intentional
-    naturalFlowScore -= 1;
-  }
+  if (sentences.length < 3) naturalFlowScore -= 5;
+  if (paragraphs.length < 2) naturalFlowScore -= 4;
+  if (!formatCheck.valid) naturalFlowScore -= Math.min(8, formatCheck.issues.length * 4);
   naturalFlowScore = Math.max(0, naturalFlowScore);
 
   // 5. Opening quality (10)
@@ -576,23 +698,23 @@ export function scoreEditorialQuality(structuredDraft = {}, researchPacket = {},
   const openLower = openingHook.toLowerCase();
   if (BANNED_OPENING_PHRASES.some(p => openLower.includes(p))) {
     openingQualityScore = 2;
-  } else if (openingHook.length < 28 || openingHook.length > 240) {
+  } else if (openingHook.length < 30 || openingHook.length > 260) {
     openingQualityScore -= 3;
   }
 
   // 6. Explanatory value (10)
   let explanatoryValueScore = 10;
-  const hasMechanismOrContext = /\b(because|means|under|through|allows|requires|shows|explains|creates|reduces|increases|changes|depends|limits|enables|while|however|although|according|under the|rules|policy|court|system|process|cost|fund|state|centre)\b/i.test(postText);
-  if (!hasMechanismOrContext) explanatoryValueScore -= 4;
-  if (postText.length < 180) explanatoryValueScore -= 2;
+  if (!styleDepthCheck.hasCausalOrMechanism) explanatoryValueScore -= 5;
+  if (!styleDepthCheck.hasConsequenceOrImpact) explanatoryValueScore -= 4;
+  if (postText.length < minChars) explanatoryValueScore -= 3;
   explanatoryValueScore = Math.max(0, explanatoryValueScore);
 
   // 7. Conclusion quality (5)
   let conclusionQualityScore = 5;
   const concLower = conclusion.toLowerCase();
-  if (BANNED_CONCLUSION_PHRASES.some(p => concLower.includes(p))) {
+  if (BANNED_CONCLUSION_PHRASES.some(p => concLower.includes(p)) || /\?\s*$/.test(conclusion)) {
     conclusionQualityScore = 0;
-  } else if (conclusion.length < 20) {
+  } else if (conclusion.length < 25) {
     conclusionQualityScore -= 2;
   }
 
@@ -625,16 +747,19 @@ export function scoreEditorialQuality(structuredDraft = {}, researchPacket = {},
       topicCheck,
       statCheck,
       sourceCheck,
+      formatCheck,
+      styleDepthCheck,
       noveltyCheck
     }
   };
 }
 
 /**
- * 6. Urdu & Roman Urdu Translation Accuracy Validator
- * Verifies numbers, key entities, script accuracy, no invented stats, and meaning fidelity.
+ * 8. Urdu & Roman Urdu Translation Accuracy, Depth, Formatting & Length Validator
+ * Applies the exact same plain-text, 500-850 character, paragraph, and factual standards
+ * consistently across English, Urdu, and Roman Urdu.
  */
-export function validateTranslationAccuracy(englishText = '', translatedText = '', targetLang = 'ROMAN_URDU') {
+export function validateTranslationAccuracy(englishText = '', translatedText = '', targetLang = 'ROMAN_URDU', options = {}) {
   const src = String(englishText || '').trim();
   const dst = String(translatedText || '').trim();
   const issues = [];
@@ -643,7 +768,19 @@ export function validateTranslationAccuracy(englishText = '', translatedText = '
     return { valid: false, issues: ['Translated text is empty or too short'] };
   }
 
-  // Script check
+  // 1. Plain-text formatting rules apply identically across Urdu and Roman Urdu
+  const enforceEditorialRange = options.enforceEditorialRange ?? (src.length >= EDITORIAL_LENGTH_BOUNDS.minChars);
+  const formatCheck = validatePlainTextFormatting(dst, { requireParagraphs: enforceEditorialRange });
+  if (!formatCheck.valid) {
+    issues.push(...formatCheck.issues);
+  }
+
+  // 2. Reject unnecessary rhetorical questions in editorial translations
+  if (enforceEditorialRange && (/\?\s*$/.test(dst) || /\u061F\s*$/.test(dst))) {
+    issues.push('Translation ends with an unnecessary rhetorical question instead of grounded analysis');
+  }
+
+  // 3. Script check
   const urduChars = (dst.match(/[\u0600-\u06FF]/g) || []).length;
   const latinChars = (dst.match(/[A-Za-z]/g) || []).length;
   const devanagariChars = (dst.match(/[\u0900-\u097F]/g) || []).length;
@@ -664,7 +801,7 @@ export function validateTranslationAccuracy(englishText = '', translatedText = '
     }
   }
 
-  // Normalize Urdu/Arabic-Indic digits (۰-۹ / ٠-٩) to ASCII digits for number comparison
+  // 4. Normalize Urdu/Arabic-Indic digits (۰-۹ / ٠-٩) to ASCII digits for number comparison
   const normalizeDigits = (s) =>
     s
       .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0))
@@ -696,13 +833,24 @@ export function validateTranslationAccuracy(englishText = '', translatedText = '
     }
   }
 
-  // Length proportion check (must not truncate half the post or bloat wildly)
-  const ratio = dst.length / Math.max(1, src.length);
-  if (ratio < 0.45) {
-    issues.push(`Translation is disproportionately short (${Math.round(ratio * 100)}% of English length)`);
-  }
-  if (ratio > 2.2) {
-    issues.push(`Translation is disproportionately long (${Math.round(ratio * 100)}% of English length)`);
+  // 5. Length check: enforce strict 500-850 char editorial standard when source is an editorial post
+  if (enforceEditorialRange) {
+    const minChars = options.minChars ?? EDITORIAL_LENGTH_BOUNDS.minChars;
+    const maxChars = options.maxChars ?? EDITORIAL_LENGTH_BOUNDS.maxChars;
+    if (dst.length < minChars) {
+      issues.push(`Translation is too short (${dst.length} chars; must be ${minChars}-${maxChars} characters without losing depth)`);
+    }
+    if (dst.length > maxChars) {
+      issues.push(`Translation is too long (${dst.length} chars; must stay within ${minChars}-${maxChars} characters)`);
+    }
+  } else {
+    const ratio = dst.length / Math.max(1, src.length);
+    if (ratio < 0.45) {
+      issues.push(`Translation is disproportionately short (${Math.round(ratio * 100)}% of English length)`);
+    }
+    if (ratio > 2.2) {
+      issues.push(`Translation is disproportionately long (${Math.round(ratio * 100)}% of English length)`);
+    }
   }
 
   return {

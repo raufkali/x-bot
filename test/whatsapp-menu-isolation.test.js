@@ -90,6 +90,7 @@ function setupOfflineHarness() {
   delete process.env.GROQ_API_KEY;
 
   let mockSeq = 0;
+  let lastGeneratedEnglish = '';
   globalThis.fetch = async (url, init = {}) => {
     const urlStr = String(url || '');
     if (urlStr.includes('api.cloudflare.com') && urlStr.includes('bge-')) {
@@ -104,47 +105,52 @@ function setupOfflineHarness() {
       const userPrompt = bodyObj.messages?.find((m) => m.role === 'user')?.content || '';
       const sysPrompt = bodyObj.messages?.find((m) => m.role === 'system')?.content || '';
 
-      // Translation requests (Roman Urdu or Plain Urdu)
+      const srcNums = Array.from(new Set((lastGeneratedEnglish.match(/\b\d+(?:[.,]\d+)?%?/g) || [])));
+      const numClauseRoman = srcNums.length > 0 ? ` Is jaize mein ${srcNums.join(', ')} jaise ahem aidad-o-shumar ka hawala shamil hai.` : '';
+      const numClauseUrdu = srcNums.length > 0 ? ` اس جائزے میں ${srcNums.join('، ')} جیسے اہم اعداد و شمار شامل ہیں۔` : '';
+
+      // Translation requests (Roman Urdu or Plain Urdu) — 550-720 chars, 3 clean plain-text paragraphs
       if (/roman\s+urdu/i.test(sysPrompt) || /roman\s+urdu/i.test(userPrompt)) {
         const text =
-          `Bharat ke is naye policy qadam ne wazeh taur par dikhaya hai ke sarkari idare zameeni satah par awaami sahuliyat ko kis tarah manazam kar rahe hain.\n\n` +
-          `Riyasati mahkame, field auditors aur azad mahireen is mansoobe ki raftaar, akhrajat ki wasooli aur local governance ke darmiyan tawazun ka bariki se jaiza le rahe hain.\n\n` +
-          `Aane wale saalon mein musalsal financing aur shaffaf public audit hi is nizam ki kamyabi aur phelav ka faisla karenge.`;
+          `Bharat ke is naye policy qadam ne wazeh taur par dikhaya hai ke sarkari idare zameeni satah par awaami sahuliyat aur rozmarra intizami nizam ko kis tarah manazam kar rahe hain.${numClauseRoman}\n\n` +
+          `Riyasati mahkame, district engineers aur azad mahireen is mansoobe ki asal wajahon, raftaar, akhrajat ki wasooli aur local governance ke darmiyan tawazun ka bariki se jaiza le rahe hain, kyunke budget aur capacity mein farq seedha natayej par asar dalta hai.\n\n` +
+          `Aane wale saalon mein aam shehriyon ke liye behtar services, musalsal financing aur shaffaf public audit hi is framework ki zameeni kamyabi aur chhote shehron tak phelav ka faisla karenge.`;
         const payload = { success: true, result: { response: { text, post: text } } };
         return { ok: true, status: 200, json: async () => payload, text: async () => JSON.stringify(payload) };
       }
       if (/plain\s+urdu|urdu\s+script|nastaliq/i.test(sysPrompt) || /urdu\s+script/i.test(userPrompt)) {
         const text =
-          `بھارت کے اس نئے پالیسی اقدام نے واضح طور پر دکھایا ہے کہ سرکاری ادارے زمینی سطح پر عوامی سہولیات کو کس طرح منظم کر رہے ہیں۔\n\n` +
-          `ریاستی محکمے، فیلڈ آڈیٹرز اور آزاد ماہرین اس منصوبے کی رفتار، اخراجات کی وصولی اور مقامی گورننس کے درمیان توازن کا باریکی سے جائزہ لے رہے ہیں۔\n\n` +
-          `آنے والے برسوں میں مستقل فنڈنگ اور شفاف عوامی آڈٹ ہی اس نظام کی کامیابی اور پھیلاؤ کا فیصلہ کریں گے۔`;
+          `بھارت کے اس نئے پالیسی اقدام نے واضح طور پر دکھایا ہے کہ سرکاری ادارے زمینی سطح پر عوامی سہولیات اور روزمرہ انتظامی نظام کو کس طرح منظم کر رہے ہیں، جس سے ریاستی اور ضلعی سطح پر نئے عملی تقاضے سامنے آئے ہیں۔${numClauseUrdu}\n\n` +
+          `ریاستی محکمے، فیلڈ آڈیٹرز اور آزاد ماہرین اس منصوبے کے بنیادی اسباب، عملدرآمد کی رفتار، اخراجات کی وصولی اور مقامی گورننس کے درمیان توازن کا باریکی سے جائزہ لے رہے ہیں کیونکہ بجٹ اور ادارہ جاتی صلاحیت کا فرق براہِ راست نتائج کو متاثر کرتا ہے۔\n\n` +
+          `آنے والے برسوں میں عام شہریوں کے لیے خدمات کا معیار، مستقل فنڈنگ اور شفاف عوامی آڈٹ ہی اس نظام کی حقیقی کامیابی اور چھوٹے شہروں تک پھیلاؤ کا فیصلہ کریں گے۔`;
         const payload = { success: true, result: { response: { text, post: text } } };
         return { ok: true, status: 200, json: async () => payload, text: async () => JSON.stringify(payload) };
       }
 
-      // Editorial English draft grounded in the locked topic with unique paragraphs per mockSeq
+      // Editorial English draft grounded in the locked topic (580-720 chars, 3 clean plain-text paragraphs)
       const topicMatch = userPrompt.match(/(?:LOCKED TOPIC[^:\n]*|SELECTED TOPIC[^:\n]*|TOPIC):\s*"?([^"\n]+)"?/i);
       const lockedTopic = topicMatch ? topicMatch[1].trim() : `India Public Policy Development ${mockSeq}`;
       const openingVariants = [
-        `${lockedTopic} illustrates a concrete shift in how Indian institutions manage day-to-day public delivery.`,
-        `Across several Indian states, ${lockedTopic} has become a practical test of administrative coordination and local governance.`,
-        `Recent institutional reviews around ${lockedTopic} highlight how policy design meets field-level constraints in India.`,
-        `Looking closely at ${lockedTopic} shows why technical implementation often matters more than initial policy announcements.`
+        `${lockedTopic} reflects a tangible shift in how Indian public institutions design and monitor day-to-day service delivery across diverse states and municipal corridors.`,
+        `Across multiple Indian regions, ${lockedTopic} has become a practical test of administrative coordination, budget discipline, and field-level execution inside public agencies.`,
+        `Recent institutional reviews around ${lockedTopic} show how national policy design interacts with district-level staffing, digital record systems, and local infrastructure constraints in India.`,
+        `Looking closely at ${lockedTopic} shows why operational governance and regulatory clarity often shape outcomes far more than initial policy announcements.`
       ];
       const middleVariants = [
-        `Field auditors and district engineers evaluating ${lockedTopic} report measurable trade-offs between rollout speed, cost recovery, and maintenance discipline.`,
-        `Independent researchers studying ${lockedTopic} emphasize differences in municipal capacity, state budget allocation, and digital record accuracy.`,
-        `Policy analysts tracking ${lockedTopic} point to steady improvements in service benchmarks alongside unresolved regulatory bottlenecks.`,
-        `State departments implementing ${lockedTopic} are publishing quarterly compliance figures to track household adoption and operational reliability.`
+        `Field auditors and district engineers evaluating ${lockedTopic} point out that underlying bottlenecks stem from uneven municipal capacity, slow procurement approvals, and cost-recovery gaps between larger metros and smaller towns.`,
+        `Independent researchers examining ${lockedTopic} note that progress depends on consistent state budget allocations, reliable compliance audits, and coordination between central ministries and local departments.`,
+        `Policy analysts tracking ${lockedTopic} highlight that structural reforms require clear service benchmarks, interoperable digital tracking, and trained local teams to prevent execution delays.`,
+        `State departments implementing ${lockedTopic} are publishing quarterly operational metrics because steady institutional follow-through reduces friction for participating agencies and local providers.`
       ];
       const closingVariants = [
-        `Sustained local financing and open audit dashboards will shape whether this framework scales cleanly across smaller towns.`,
-        `Clear coordination between central ministries and state agencies remains the decisive factor for durable outcomes.`,
-        `How district authorities balance affordability with service quality will define public trust over the coming decade.`,
-        `Evidence from early-adopting regions offers practical lessons for states planning similar reforms next year.`
+        `For everyday citizens and small businesses, sustained local financing and transparent public audit dashboards will determine whether this framework improves access, lowers costs, and scales reliably.`,
+        `In practical terms, clear coordination between state agencies and municipal authorities will decide whether households see durable gains in service reliability and public trust.`,
+        `How district authorities balance long-term affordability with measurable quality standards will shape daily outcomes for families, commuters, and local enterprises over the coming decade.`,
+        `Evidence from early-adopting districts gives state planners concrete lessons on protecting household budgets while strengthening public service delivery across India.`
       ];
       const idx = (mockSeq - 1) % 4;
       const postText = `${openingVariants[idx]}\n\n${middleVariants[idx]}\n\n${closingVariants[idx]}`;
+      lastGeneratedEnglish = postText;
       const payload = {
         success: true,
         result: {
@@ -152,7 +158,7 @@ function setupOfflineHarness() {
             topic: lockedTopic,
             post: postText,
             post_text: postText,
-            hashtags: ['#India', '#Policy'],
+            hashtags: [],
             core_argument: `Institutional execution determines real-world outcomes for ${lockedTopic}.`,
             keywords: lockedTopic.split(/\s+/).slice(0, 5),
             named_entities: ['India'],

@@ -3517,20 +3517,20 @@ RULES:
 {
   "text": "Opening thesis\\n\\nMiddle micro-Q&A & parallel triplets\\n\\nSymmetric antithesis closer"
 }`
-        : `Translate this English editorial post accurately into natural, conversational Roman Urdu (Urdu written in Latin script).
+        : `Translate this English editorial post accurately into natural, human-like Roman Urdu (Urdu written in Latin script) without compromising depth, accuracy, or nuance.
 
 ENGLISH POST:
 "${englishPost.text}"
 
-STRICT TRANSLATION FIDELITY RULES:
-- Preserve the EXACT same subject, verified facts, numbers, percentages, names, dates, institutional attribution, and balanced analytical tone.
-- Maintain natural paragraph breaks (\\n\\n) and logical flow matching the English post.
-- Use clear, natural Roman Urdu that reads smoothly for an informed general audience — not awkward literal word-for-word translation.
-- NEVER add new statistics, political bias, extra opinions, or unrelated country commentary.
-- ZERO hashtags, ZERO emojis, ZERO labels.
+STRICT EDITORIAL & TRANSLATION STANDARDS:
+- Length MUST be strictly between 500 and 850 characters while preserving ALL verified facts, numbers, percentages, context, underlying causes, and real-world consequences from the English post.
+- Format as 2 to 3 clean, readable plain-text paragraphs separated by double line breaks (\\n\\n).
+- Use simple yet powerful natural Roman Urdu prose — avoid stiff word-for-word translation, generic openings, sensationalism, or unnecessary rhetorical questions.
+- Preserve natural source mentions from the English post (never add unverified sources, new statistics, political bias, or unrelated commentary).
+- STRICTLY PLAIN TEXT ONLY: ZERO URLs or links, ZERO Markdown (**bold**, *italic*, headings, bullet lists), ZERO emojis, ZERO section labels, and ZERO hashtags.
 - Return ONLY valid JSON:
 {
-  "text": "Natural, accurate Roman Urdu translation preserving all facts, numbers, and paragraph breaks"
+  "text": "Complete 500-850 character natural plain-text Roman Urdu editorial post in 2-3 readable paragraphs (\\n\\n)"
 }`);
 
   const buildDynamicTranslationEntry = (rawText) => {
@@ -3581,9 +3581,10 @@ STRICT TRANSLATION FIDELITY RULES:
         } else {
           let entry = buildDynamicTranslationEntry(rawCandidate);
           let check = validateTranslationAccuracy(englishPost.text, entry.text, 'ROMAN_URDU');
-          if (!check.valid) {
+          for (let retry = 1; !check.valid && retry <= 2; retry++) {
+            console.log(`[Roman Urdu QualityGate] Rejecting & regenerating (attempt ${retry}/2): ${check.issues.join('; ')}`);
             res = await callCloudflareAI(
-              `${prompt}\n\nTRANSLATION ACCURACY FIX: Fix these exact issues while staying faithful to the English post:\n- ${check.issues.join('\n- ')}`,
+              `${prompt}\n\nTRANSLATION QUALITY FIX (ATTEMPT ${retry}): Reject previous draft (${entry.text.length} chars) and fix EVERY issue:\n- ${check.issues.join('\n- ')}\nRemember: strictly 500-850 chars, 2-3 readable plain-text paragraphs, ZERO URLs/Markdown/emojis/headings/hashtags/rhetorical questions.`,
               null,
               translationSystemPrompt
             );
@@ -3719,20 +3720,20 @@ RULES:
 {
   "text": "اردو افتتاحی دعویٰ\\n\\nاردو تقابل اور متوازی جملے\\n\\nاردو اختتامی ضرب"
 }`
-        : `Translate this English editorial post accurately into natural, grammatically correct Urdu script (اردو).
+        : `Translate this English editorial post accurately into natural, human-like Urdu script (اردو) without compromising depth, accuracy, or nuance.
 
 ENGLISH POST:
 "${englishPost.text}"
 
-STRICT TRANSLATION FIDELITY RULES:
-- Preserve the EXACT same subject, verified facts, numbers, percentages, names, dates, institutional attribution, and balanced analytical tone.
-- Maintain natural paragraph breaks (\\n\\n) and logical flow matching the English post.
-- Use clear, readable, natural Urdu prose without stiff archaic jargon or awkward word-for-word calques.
-- NEVER add new statistics, political bias, extra opinions, or unrelated country commentary.
-- ZERO hashtags, ZERO emojis, ZERO labels.
+STRICT EDITORIAL & TRANSLATION STANDARDS:
+- Length MUST be strictly between 500 and 850 characters while preserving ALL verified facts, numbers, percentages, context, underlying causes, and real-world consequences from the English post.
+- Format as 2 to 3 clean, readable plain-text paragraphs separated by double line breaks (\\n\\n).
+- Use simple yet powerful, grammatically sound natural Urdu prose — avoid stiff archaic jargon, generic openings, sensationalism, or unnecessary rhetorical questions.
+- Preserve natural source mentions from the English post (never add unverified sources, new statistics, political bias, or unrelated commentary).
+- STRICTLY PLAIN TEXT ONLY: ZERO URLs or links, ZERO Markdown (**bold**, *italic*, headings, bullet lists), ZERO emojis, ZERO section labels, and ZERO hashtags.
 - Return ONLY valid JSON:
 {
-  "text": "مکمل، درست اور قدرتی اردو ترجمہ"
+  "text": "مکمل 500 تا 850 حروف پر مشتمل درست، بامعنی اور قدرتی اردو تحریر (2 تا 3 واضح پیراگراف)"
 }`);
 
   const buildDynamicUrduEntry = (rawText) => {
@@ -3783,9 +3784,10 @@ STRICT TRANSLATION FIDELITY RULES:
         } else {
           let entry = buildDynamicUrduEntry(rawCandidate);
           let check = validateTranslationAccuracy(englishPost.text, entry.text, 'PLAIN_URDU');
-          if (!check.valid) {
+          for (let retry = 1; !check.valid && retry <= 2; retry++) {
+            console.log(`[Plain Urdu QualityGate] Rejecting & regenerating (attempt ${retry}/2): ${check.issues.join('; ')}`);
             res = await callCloudflareAI(
-              `${prompt}\n\nTRANSLATION ACCURACY FIX: Fix these exact issues while staying faithful to the English post:\n- ${check.issues.join('\n- ')}`,
+              `${prompt}\n\nTRANSLATION QUALITY FIX (ATTEMPT ${retry}): Reject previous draft (${entry.text.length} chars) and fix EVERY issue:\n- ${check.issues.join('\n- ')}\nRemember: strictly 500-850 chars, 2-3 readable plain-text paragraphs in Urdu script, ZERO URLs/Markdown/emojis/headings/hashtags/rhetorical questions.`,
               null,
               translationSystemPrompt
             );
