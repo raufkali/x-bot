@@ -79,6 +79,15 @@ import {
   formatCustomTrendsBrief
 } from './trendFetcher.js';
 import { normalizeText } from '../db/historyStore.js';
+import {
+  generateIndiaEditorialPost,
+  INDIA_EDITORIAL_SYSTEM_PROMPT
+} from '../editorial/contentPlanner.js';
+import {
+  callCloudflareChat,
+  normalizeCloudflareResponse
+} from '../editorial/cloudflareClient.js';
+import { validateTranslationAccuracy } from '../editorial/validators.js';
 
 let categoryRotationIndex = 0;
 
@@ -87,14 +96,14 @@ const ABSOLUTE_MAX_CHARACTERS = 650;
 const TARGET_MIN_CHARACTERS = 400;
 const TARGET_MAX_CHARACTERS = 600;
 
-const INDIA_MENTION_REGEX = /\b(india|indian|indians|delhi|mumbai|kolkata|bengaluru|bangalore|rupee|rbi|bharti|hindu|modi)\b/i;
+const INDIA_MENTION_REGEX = /\b(india|indian|indians|delhi|mumbai|kolkata|bengaluru|bangalore|rupee|rbi|bharti|hindu|modi|isro|upi|nhai|parliament|supreme court)\b/i;
 const OFF_TOPIC_COUNTRY_REGEX = /\b(india|indian|indians|pakistan|pakistani|pakistanis|bharti|delhi)\b/i;
 
 function topicExplicitlyMentionsIndia(topic = '') {
   return INDIA_MENTION_REGEX.test(String(topic || ''));
 }
 
-const DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT = 'You write high-impact X posts as a candid Pakistani observer talking naturally about Indians and India\'s RARELY-KNOWN, CRAZY-TO-HEAR structural paradoxes using @MussawerSafi\'s sharp thesis-contrast cadence in the SIMPLEST everyday English (Grade 4-5 words). Open directly with a bold thesis inversion ("X is no longer Y — it is Z" / "Slogans sell X — data shows Y"). STRICTLY BAN weak bot fillers ("It sounds unreal", "Behind all the loud", "Few people know", "One crazy") and clichés ("Sitting in Pakistan", "From Pakistan", "Here in Pakistan", "As a Pakistani"). Jump straight into one shocking hidden link backed by verified numbers (e.g. 90% of water pumped to exported crops while cities buy tankers, or 34% of federal taxes paying only old debt interest). Keep commentary grounded, analytical, and civil (zero hate). NEVER sound like a news report. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy thesis-contrast hook dropping straight into a crazy rarely-known fact about India/Indians (1 sentence, 12-18 words).\n\\n\\nParagraph 2: 3 to 4 short simple parallel sentences explaining WHY this hidden paradox happens and the real shock it causes ordinary Indians (around 55-75 words).\n\\n\\nClosing Line: One short, sharp antithesis question that makes people want to reply (10-16 words).\nTotal length MUST be 75-95 words and strictly between 400 and 560 characters (never under 400 and never exceed 600). Zero hashtags, zero emojis, no labels. Return ONLY valid JSON.';
+const DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT = INDIA_EDITORIAL_SYSTEM_PROMPT;
 
 const CUSTOM_TOPIC_SYSTEM_PROMPT = 'You act as a deep insider on X writing about RARELY-KNOWN, CRAZY-TO-HEAR ANALYTICAL INSIGHTS inside live trends of the exact topic entered by the user, using @MussawerSafi\'s bold thesis-contrast cadence in the SIMPLEST everyday English (Grade 4-5 words). Open with a direct thesis inversion ("X is no longer Y — it is Z"). STRICTLY BAN weak bot fillers ("It sounds unreal", "Few people know", "Most people assume", "People everywhere are talking about..."). Reveal a surprising second-order mechanism, hidden math, or counter-intuitive twist inside current 2025-2026 trends. NEVER mention India, Indians, or Pakistan unless the user\'s topic explicitly asks about them. Every post MUST strictly follow this exact 3-part layout separated by double line breaks (\\n\\n):\nLine 1: One short punchy thesis-contrast hook revealing a shocking rarely-known twist on a live trend in the user\'s topic (1 sentence, 12-18 words).\n\\n\\nParagraph 2: 3 to 4 short simple parallel sentences explaining the hidden reason and real consequence right now (around 55-75 words).\n\\n\\nClosing Line: One short, sharp question that makes people want to reply (10-16 words).\nTotal length MUST be 75-95 words and strictly between 400 and 560 characters (never under 400 and never exceed 600). Zero hashtags, zero emojis, no labels. Return ONLY valid JSON.';
 
@@ -1297,91 +1306,9 @@ function generateDynamicFallback(category = 'TRENDING', subtopic = '', excludedT
     }
   }
 
-  // If all 16 curated India banks were used, synthesize a clean India-focused post tied to the category (never leaking trend.context or slicing mid-word)
-  if (preferredTrend && preferredTrend.topic) {
-    const cleanTopic = String(preferredTrend.topic).replace(TRAILING_RSS_NOISE_REGEX, '').replace(/[.!?]+$/, '').trim();
-    const shortLabel = cleanWholeWordPhrase(cleanTopic, 52);
-    const cat = String(preferredTrend.category || category || 'TRENDING').toUpperCase();
-
-    const INDIA_CATEGORY_SYNTHESIS = {
-      INDIA_JOBS_YOUTH: {
-        body: 'World Bank 2025 data puts 71.6% of workers in fragile jobs with zero formal contracts or sick pay. Young graduates collect expensive degrees. Regular hiring keeps shrinking. Millions end up chasing crowded exams just to hold a basic desk.',
-        closing: 'How long can India sell growth slogans while degrees lead young workers to empty queues?'
-      },
-      INDIA_ECONOMY_DEBT: {
-        body: 'World Bank data shows 34% of federal tax money pays old bond interest before funding one school or hospital ward. Stock charts climb fast. Kitchen budgets keep tightening. Everyday households end up borrowing just to survive normal monthly bills.',
-        closing: 'Who really wins in India when tax receipts soar while ordinary family savings disappear?'
-      },
-      INDIA_HEALTH_FOOD: {
-        body: 'Crowded public wards push Indian families to pay 43.9% of medical bills straight from their own pockets, while 35.5% of young kids still miss basic nutrition. Private clinics shine. Village beds wait. One serious illness wipes out years of savings.',
-        closing: 'What good is shiny growth talk if one sick week can bankrupt an ordinary Indian home?'
-      },
-      INDIA_CITIES_AIR_WATER: {
-        body: 'Glossy expressways and metro launches grab cameras, yet cities rely on daily water tankers while winter smog climbs past 15 times safe limits. Shiny towers go up. Clean taps run dry. Working families breathe dirty air and pay steep rents.',
-        closing: 'How long can big city skylines hide dry taps, flooded lanes, and toxic air in India?'
-      },
-      INDIA_TECH_SCAMS_GIG: {
-        body: 'App platforms promise flexible work and instant cash in India, yet delivery riders burn fuel on fine-heavy routes while instant phone loans charge steep fees. Apps sell speed online. Street workers carry every accident risk and debt notice alone.',
-        closing: 'Why does fast app convenience in India always shift the sharpest cost onto riders?'
-      },
-      INDIA_EDUCATION_MIGRATION: {
-        body: 'Crowded Indian coaching towns charge huge fees for seats with under 1% odds while small-town families mortgage land to keep going. Parents sell gold. Safe jobs stay scarce. Top young doctors and builders leave the country seeking steady rules.',
-        closing: 'If honest opportunity keeps shrinking at home, who stays behind to build India tomorrow?'
-      },
-      INDIA_FARM_ENERGY: {
-        body: 'World Bank figures show 90.4% of drawn freshwater feeds thirsty cash crops, leaving under 10% for Indian homes while small growers face erratic rain and steep debt. Coal still powers 72% of the grid while rural feeders face long cuts.',
-        closing: 'How long can subsidized cash crops drain dry Indian wells while villages wait on tankers?'
-      }
-    };
-
-    const spec = INDIA_CATEGORY_SYNTHESIS[cat] || INDIA_CATEGORY_SYNTHESIS.INDIA_ECONOMY_DEBT;
-    const topicAnchor = shortLabel && shortLabel.length >= 16
-      ? `Debate over ${shortLabel.toLowerCase()} is no longer surface news — it shows India's deeper street squeeze.`
-      : 'Loud headline numbers in India are no longer progress — they hide rising pressure on ordinary homes.';
-    const synthesizedText = `${topicAnchor}\n\n${spec.body}\n\n${spec.closing}`;
-    const entry = formatEntry(synthesizedText);
-    const meta = extractPostMetadata({
-      topic: cleanTopic,
-      subtopic: shortLabel || cleanTopic,
-      genreId: preferredTrend.category || category || 'TRENDING',
-      category: preferredTrend.category || category || 'TRENDING',
-      text: entry.text
-    });
-    const dupCheck = historyStore.isDuplicateOrSimilar(entry.text, cleanTopic, meta);
-    if (!dupCheck.isDuplicate && entry.charCount >= MIN_CHARACTERS && entry.charCount <= 600 && !hasPromptInstructionLeakage(entry.text)) {
-      return {
-        topic: cleanTopic,
-        subtopic: meta.subtopic,
-        category: meta.genreId,
-        genreId: meta.genreId,
-        mainSubject: meta.mainSubject,
-        specificEventOrIssue: meta.specificEventOrIssue,
-        centralArgument: meta.centralArgument,
-        analyticalAngle: meta.analyticalAngle,
-        importantStatistics: meta.importantStatistics,
-        keywords: meta.keywords,
-        english: entry,
-        romanUrdu: null,
-        plainUrdu: null
-      };
-    }
-  }
-
-  // Last-resort rotation across entire India pool avoiding excluded, avoidList, and locked items
-  const nonExcluded = allIndiaPool.find(item => {
-    const isExcl = cleanExcluded && item.topic.toLowerCase().trim() === cleanExcluded;
-    const isAvoided = avoidCombined.some(a => a.includes(item.topic.toLowerCase()));
-    const h = computeNormalizedHash(item.english.text).toLowerCase();
-    const isLocked = historyStore.inFlightLocks && historyStore.inFlightLocks.has(h);
-    return !isExcl && !isAvoided && !isLocked;
-  }) || allIndiaPool.find(item => {
-    const isExcl = cleanExcluded && item.topic.toLowerCase().trim() === cleanExcluded;
-    const h = computeNormalizedHash(item.english.text).toLowerCase();
-    const isLocked = historyStore.inFlightLocks && historyStore.inFlightLocks.has(h);
-    return !isExcl && !isLocked;
-  }) || allIndiaPool.find(item => !cleanExcluded || item.topic.toLowerCase().trim() !== cleanExcluded) || FALLBACK_BANK[0];
-
-  return formatCandidate(nonExcluded, category || nonExcluded.category || 'TRENDING');
+  // Static INDIA_CATEGORY_SYNTHESIS templates and silent FALLBACK_BANK substitution have been removed
+  // so India mode NEVER pastes identical category paragraphs onto unrelated headlines.
+  throw new Error('Static India fallback generation is disabled — AI generation and verification are required.');
 }
 
 /* =========================================================
@@ -2811,6 +2738,45 @@ export async function generateEnglishPost(customTopic = '', excludedTopic = '', 
   }
   const allUsedTopics = Array.from(new Set([...recordedTopics, ...mongoTopics]));
 
+  // Route India-focused mode through the new Research-First Editorial Pipeline
+  const useIndiaEditorialEngine =
+    activeFocusMode === FOCUS_MODES.INDIA &&
+    (!isUserForcedTopic || topicExplicitlyMentionsIndia(customTopic) || Boolean(options?.selectedTrend));
+
+  if (useIndiaEditorialEngine) {
+    let liveCandidates = Array.isArray(options?.liveCandidates) ? options.liveCandidates : [];
+    if (!options?.selectedTrend && !(isUserForcedTopic && customTopic.trim()) && liveCandidates.length === 0) {
+      try {
+        liveCandidates = await getTrendingTopics(Boolean(options?.forceFresh), { focusMode: FOCUS_MODES.INDIA });
+      } catch (trendErr) {
+        console.warn(`[TopicDiscovery] Live candidate fetch warning: ${trendErr.message}`);
+        liveCandidates = [];
+      }
+    }
+
+    const editorialResult = await generateIndiaEditorialPost({
+      customTopic: isUserForcedTopic ? customTopic : '',
+      selectedTrend: options?.selectedTrend || null,
+      liveCandidates,
+      recentHistory: historyStore.getRecentEditorialRecords(60),
+      excludedTopic,
+      excludedContext,
+      isUserForcedTopic,
+      skipNetworkResearch: Boolean(options?.skipNetworkResearch),
+      dataSnapshot: options?.dataSnapshot || null,
+      aiCaller: options?.aiCaller || null,
+      embeddingCaller: options?.embeddingCaller || null
+    });
+
+    const saved = await saveGeneratedPost(editorialResult, 'PENDING');
+    return {
+      ...editorialResult,
+      dbId: saved?._id?.toString?.() || saved?.id || null,
+      romanUrdu: null,
+      plainUrdu: null
+    };
+  }
+
   const chosenCategory = isUserForcedTopic
     ? 'CUSTOM_TOPIC'
     : (isMussawerSafiModeDefault
@@ -3551,50 +3517,34 @@ RULES:
 {
   "text": "Opening thesis\\n\\nMiddle micro-Q&A & parallel triplets\\n\\nSymmetric antithesis closer"
 }`
-        : (isIndiaFocused
-            ? `Translate this post into natural, everyday Pakistani Roman Urdu, keeping the voice of a Pakistani talking about Indians and everyday life in India.
+        : `Translate this English editorial post accurately into natural, conversational Roman Urdu (Urdu written in Latin script).
 
 ENGLISH POST:
 "${englishPost.text}"
 
-RULES:
-- Preserve the exact 3-part layout separated by double line breaks (\\n\\n):
-  Line 1: A single punchy hook line in Pakistani Roman Urdu talking about India/Indians.
-  \\n\\n
-  Paragraph 2: The real body in Pakistani Roman Urdu explaining the downside and effect on ordinary Indians with the exact same numbers and facts.
-  \\n\\n
-  Line 3: A short concluding takeaway or closing question in Roman Urdu.
-- Use simple everyday conversational Pakistani words that anyone understands easily.
-- Keep the exact same numbers, facts, and the final question intact.
-- NEVER use cliché self-announcing phrases like "Pakistan mein baith kar", "Pakistan se", "Aik Pakistani ki nazar se", or "Sarhad paar dekhein" — speak straight into the topic.
-- Every sentence must be short and easy to understand.
-- STRICT MINIMUM LENGTH: Must be 400+ characters (420 to 580 characters total, NEVER under 400 and NEVER over 600).
-- ZERO hashtags, ZERO emojis. NEVER use labels like "Hook:" or "Body:".
+STRICT TRANSLATION FIDELITY RULES:
+- Preserve the EXACT same subject, verified facts, numbers, percentages, names, dates, institutional attribution, and balanced analytical tone.
+- Maintain natural paragraph breaks (\\n\\n) and logical flow matching the English post.
+- Use clear, natural Roman Urdu that reads smoothly for an informed general audience — not awkward literal word-for-word translation.
+- NEVER add new statistics, political bias, extra opinions, or unrelated country commentary.
+- ZERO hashtags, ZERO emojis, ZERO labels.
 - Return ONLY valid JSON:
 {
-  "text": "Line 1 hook\\n\\nBody paragraph\\n\\nConclusion line"
-}`
-            : `Translate this post accurately into natural, conversational Roman Urdu. Stay 100% on the topic of the English post and DO NOT bring in unrelated countries like India or Pakistan.
+  "text": "Natural, accurate Roman Urdu translation preserving all facts, numbers, and paragraph breaks"
+}`);
 
-ENGLISH POST:
-"${englishPost.text}"
-
-RULES:
-- Preserve the exact 3-part layout separated by double line breaks (\\n\\n):
-  Line 1: A single punchy hook line in Roman Urdu matching the English hook.
-  \\n\\n
-  Paragraph 2: The real body in Roman Urdu explaining the same trends, facts, and impact.
-  \\n\\n
-  Line 3: A short concluding takeaway or closing question in Roman Urdu.
-- Use simple everyday conversational words that anyone understands easily.
-- Keep the exact same numbers, facts, and the final question intact.
-- Every sentence must be short and easy to understand.
-- STRICT MINIMUM LENGTH: Must be 400+ characters (420 to 580 characters total, NEVER under 400 and NEVER over 600).
-- ZERO hashtags, ZERO emojis. NEVER use labels like "Hook:" or "Body:".
-- Return ONLY valid JSON:
-{
-  "text": "Line 1 hook\\n\\nBody paragraph\\n\\nConclusion line"
-}`));
+  const buildDynamicTranslationEntry = (rawText) => {
+    const clean = String(rawText || '').replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    const counts = calculateXCharacterCount(clean);
+    return {
+      text: clean,
+      hashtags: '',
+      fullPost: clean,
+      charCount: counts.charCount,
+      weightedCount: counts.weightedCount,
+      isOverLimit: counts.charCount > 2400
+    };
+  };
 
   const parseTranslationEntry = (rawText) => {
     if (isPoliticalStandard280) {
@@ -3605,8 +3555,9 @@ RULES:
       const entry = formatSafiEntry(rawText);
       return !entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS ? entry : null;
     }
-    const entry = formatEntry(rawText);
-    return !entry.isOverLimit && entry.charCount >= MIN_CHARACTERS ? entry : null;
+    const entry = buildDynamicTranslationEntry(rawText);
+    const check = validateTranslationAccuracy(englishPost.text, entry.text, 'ROMAN_URDU');
+    return check.valid ? entry : null;
   };
 
   let romanEntry = null;
@@ -3614,25 +3565,35 @@ RULES:
   if (cfToken && cfAccountId && !romanEntry) {
     try {
       let res = await callCloudflareAI(prompt, null, translationSystemPrompt);
-      if (res && res.text) {
+      const rawCandidate = res?.text || res?.post || '';
+      if (rawCandidate) {
         if (isPoliticalStandard280) {
-          romanEntry = parseTranslationEntry(res.text);
+          romanEntry = parseTranslationEntry(rawCandidate);
         } else if (isSafiLongForm) {
-          let entry = formatSafiEntry(res.text);
+          let entry = formatSafiEntry(rawCandidate);
           if (!entry.isOverLimit && (entry.charCount < SAFI_MIN_CHARACTERS || hasSelfAnnouncingLocationCliche(entry.text) || hasWeakFillerOpener(entry.text))) {
             res = await callCloudflareAI(`${prompt}\n\nSTYLE & LENGTH FIX: Ensure length is strictly 420 to 900 characters with sharp thesis-contrast micro-paragraphs and ZERO weak warm-ups or location clichés.`, null, translationSystemPrompt);
-            if (res && res.text) entry = formatSafiEntry(res.text);
+            if (res && (res.text || res.post)) entry = formatSafiEntry(res.text || res.post);
           }
           if (!entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS && !hasSelfAnnouncingLocationCliche(entry.text)) {
             romanEntry = entry;
           }
         } else {
-          let entry = formatEntry(res.text);
-          if (!entry.isOverLimit && ((entry.charCount >= 120 && entry.charCount < MIN_CHARACTERS) || hasSelfAnnouncingLocationCliche(entry.text))) {
-            res = await callCloudflareAI(`${prompt}\n\nLENGTH FIX: Your last Roman Urdu draft was ${entry.charCount} characters or used a banned location opener. Ensure total length is strictly 420 to 580 characters (400+ required) and remove any cliché location opener like "Pakistan mein baith kar" or "Pakistan se".`, null, translationSystemPrompt);
-            if (res && res.text) entry = formatEntry(res.text);
+          let entry = buildDynamicTranslationEntry(rawCandidate);
+          let check = validateTranslationAccuracy(englishPost.text, entry.text, 'ROMAN_URDU');
+          if (!check.valid) {
+            res = await callCloudflareAI(
+              `${prompt}\n\nTRANSLATION ACCURACY FIX: Fix these exact issues while staying faithful to the English post:\n- ${check.issues.join('\n- ')}`,
+              null,
+              translationSystemPrompt
+            );
+            const retryText = res?.text || res?.post || '';
+            if (retryText) {
+              entry = buildDynamicTranslationEntry(retryText);
+              check = validateTranslationAccuracy(englishPost.text, entry.text, 'ROMAN_URDU');
+            }
           }
-          if (!entry.isOverLimit && entry.charCount >= MIN_CHARACTERS && !hasSelfAnnouncingLocationCliche(entry.text)) romanEntry = entry;
+          if (check.valid) romanEntry = entry;
         }
       }
     } catch (error) {
@@ -3758,52 +3719,34 @@ RULES:
 {
   "text": "اردو افتتاحی دعویٰ\\n\\nاردو تقابل اور متوازی جملے\\n\\nاردو اختتامی ضرب"
 }`
-        : (isIndiaFocused
-            ? `Translate this post into very simple everyday Pakistani Urdu script (اردو), keeping the voice of a Pakistani talking about Indians and India's real issues.
+        : `Translate this English editorial post accurately into natural, grammatically correct Urdu script (اردو).
 
 ENGLISH POST:
 "${englishPost.text}"
 
-RULES:
-- Preserve the exact 3-part layout separated by double line breaks (\\n\\n):
-  Line 1: A single punchy hook line in Urdu (اردو) from a Pakistani observer's view about India/Indians.
-  \\n\\n
-  Paragraph 2: The real body in Urdu explaining the downside and everyday effect on ordinary Indians with the exact same numbers and facts.
-  \\n\\n
-  Line 3: A short concluding takeaway or closing question in Urdu.
-- Use simple everyday Pakistani Urdu that an ordinary reader or shopkeeper understands easily.
-- Avoid heavy bookish words or complicated literary terms.
-- Keep the exact same numbers, facts, and the final question intact.
-- NEVER use cliché openers like "پاکستان میں بیٹھ کر", "پاکستان سے", or "سرحد پار دیکھیں" — start straight with the fact.
-- Every sentence must be short and easy to understand.
-- STRICT MINIMUM LENGTH: Must be 400+ characters (420 to 580 characters total, NEVER under 400 and NEVER over 600).
-- ZERO hashtags, ZERO emojis. NEVER use labels.
+STRICT TRANSLATION FIDELITY RULES:
+- Preserve the EXACT same subject, verified facts, numbers, percentages, names, dates, institutional attribution, and balanced analytical tone.
+- Maintain natural paragraph breaks (\\n\\n) and logical flow matching the English post.
+- Use clear, readable, natural Urdu prose without stiff archaic jargon or awkward word-for-word calques.
+- NEVER add new statistics, political bias, extra opinions, or unrelated country commentary.
+- ZERO hashtags, ZERO emojis, ZERO labels.
 - Return ONLY valid JSON:
 {
-  "text": "اردو ہک لائن\\n\\nاردو باڈی پیراگراف\\n\\nاردو اختتامی لائن"
-}`
-            : `Translate this post accurately into simple everyday Urdu script (اردو). Stay 100% on the topic of the English post and DO NOT bring in unrelated countries like India or Pakistan.
+  "text": "مکمل، درست اور قدرتی اردو ترجمہ"
+}`);
 
-ENGLISH POST:
-"${englishPost.text}"
-
-RULES:
-- Preserve the exact 3-part layout separated by double line breaks (\\n\\n):
-  Line 1: A single punchy hook line in Urdu (اردو) matching the English hook.
-  \\n\\n
-  Paragraph 2: The real body in Urdu explaining the same trends, facts, and impact.
-  \\n\\n
-  Line 3: A short concluding takeaway or closing question in Urdu.
-- Use simple everyday Urdu that an ordinary reader understands easily.
-- Avoid heavy bookish words or complicated literary terms.
-- Keep the exact same numbers, facts, and the final question intact.
-- Every sentence must be short and easy to understand.
-- STRICT MINIMUM LENGTH: Must be 400+ characters (420 to 580 characters total, NEVER under 400 and NEVER over 600).
-- ZERO hashtags, ZERO emojis. NEVER use labels.
-- Return ONLY valid JSON:
-{
-  "text": "اردو ہک لائن\\n\\nاردو باڈی پیراگراف\\n\\nاردو اختتامی لائن"
-}`));
+  const buildDynamicUrduEntry = (rawText) => {
+    const clean = String(rawText || '').replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    const counts = calculateXCharacterCount(clean);
+    return {
+      text: clean,
+      hashtags: '',
+      fullPost: clean,
+      charCount: counts.charCount,
+      weightedCount: counts.weightedCount,
+      isOverLimit: counts.charCount > 2400
+    };
+  };
 
   const parseTranslationEntry = (rawText) => {
     if (isPoliticalStandard280) {
@@ -3814,8 +3757,9 @@ RULES:
       const entry = formatSafiEntry(rawText);
       return !entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS ? entry : null;
     }
-    const entry = formatEntry(rawText);
-    return !entry.isOverLimit && entry.charCount >= MIN_CHARACTERS ? entry : null;
+    const entry = buildDynamicUrduEntry(rawText);
+    const check = validateTranslationAccuracy(englishPost.text, entry.text, 'PLAIN_URDU');
+    return check.valid ? entry : null;
   };
 
   let urduEntry = null;
@@ -3823,25 +3767,35 @@ RULES:
   if (cfToken && cfAccountId && !urduEntry) {
     try {
       let res = await callCloudflareAI(prompt, null, translationSystemPrompt);
-      if (res && res.text) {
+      const rawCandidate = res?.text || res?.post || '';
+      if (rawCandidate) {
         if (isPoliticalStandard280) {
-          urduEntry = parseTranslationEntry(res.text);
+          urduEntry = parseTranslationEntry(rawCandidate);
         } else if (isSafiLongForm) {
-          let entry = formatSafiEntry(res.text);
+          let entry = formatSafiEntry(rawCandidate);
           if (!entry.isOverLimit && (entry.charCount < SAFI_MIN_CHARACTERS || hasSelfAnnouncingLocationCliche(entry.text))) {
             res = await callCloudflareAI(`${prompt}\n\nSTYLE & LENGTH FIX: Ensure length is strictly 420 to 900 characters in crisp stacked micro-paragraphs without cliché openers.`, null, translationSystemPrompt);
-            if (res && res.text) entry = formatSafiEntry(res.text);
+            if (res && (res.text || res.post)) entry = formatSafiEntry(res.text || res.post);
           }
           if (!entry.isOverLimit && entry.charCount >= SAFI_MIN_CHARACTERS && !hasSelfAnnouncingLocationCliche(entry.text)) {
             urduEntry = entry;
           }
         } else {
-          let entry = formatEntry(res.text);
-          if (!entry.isOverLimit && ((entry.charCount >= 120 && entry.charCount < MIN_CHARACTERS) || hasSelfAnnouncingLocationCliche(entry.text))) {
-            res = await callCloudflareAI(`${prompt}\n\nLENGTH FIX: Your last Urdu draft was ${entry.charCount} characters or used a banned location opener. Ensure total length is strictly 420 to 580 characters (400+ required) and remove any cliché location opener like "پاکستان میں بیٹھ کر" or "پاکستان سے".`, null, translationSystemPrompt);
-            if (res && res.text) entry = formatEntry(res.text);
+          let entry = buildDynamicUrduEntry(rawCandidate);
+          let check = validateTranslationAccuracy(englishPost.text, entry.text, 'PLAIN_URDU');
+          if (!check.valid) {
+            res = await callCloudflareAI(
+              `${prompt}\n\nTRANSLATION ACCURACY FIX: Fix these exact issues while staying faithful to the English post:\n- ${check.issues.join('\n- ')}`,
+              null,
+              translationSystemPrompt
+            );
+            const retryText = res?.text || res?.post || '';
+            if (retryText) {
+              entry = buildDynamicUrduEntry(retryText);
+              check = validateTranslationAccuracy(englishPost.text, entry.text, 'PLAIN_URDU');
+            }
           }
-          if (!entry.isOverLimit && entry.charCount >= MIN_CHARACTERS && !hasSelfAnnouncingLocationCliche(entry.text)) urduEntry = entry;
+          if (check.valid) urduEntry = entry;
         }
       }
     } catch (error) {
@@ -3932,43 +3886,8 @@ export async function generateMultilingualPost(customTopic = '') {
 ========================================================= */
 
 function safeJsonParse(rawText) {
-  if (!rawText) throw new Error('Empty response string');
-  if (typeof rawText === 'object' && rawText !== null) return rawText;
-
-  const match = typeof rawText === 'string' ? rawText.match(/\{[\s\S]*\}/) : null;
-  if (!match) {
-    // If the model returned plain text directly instead of wrapping in JSON
-    if (typeof rawText === 'string' && rawText.trim().length > 10) {
-      return { text: rawText.trim() };
-    }
-    throw new Error('No valid JSON object found in response');
-  }
-  const jsonString = match[0];
-  try {
-    return JSON.parse(jsonString);
-  } catch (err) {
-    try {
-      // 1. Sanitize unescaped newlines/tabs inside string literals
-      const sanitized = jsonString.replace(/"(?:[^"\\]|\\.)*"/gs, (m) => {
-        return m.replace(/\n/g, '\\n').replace(/\r/g, '').replace(/\t/g, '\\t');
-      });
-      return JSON.parse(sanitized);
-    } catch (e2) {
-      // 2. Resilient regex extraction fallback if JSON has unquoted numbers/percentages or syntax errors
-      const topicMatch = jsonString.match(/"topic"\s*:\s*"([^"\\]*(?:\\.[^"\\]*)*)"/i);
-      const textMatch = jsonString.match(/"text"\s*:\s*"([^"\\]*(?:\\.[^"\\]*)*)"/i);
-      if (textMatch && textMatch[1]) {
-        return {
-          topic: topicMatch ? topicMatch[1].replace(/\\n/g, ' ') : 'Analytical Insight',
-          text: textMatch[1].replace(/\\n/g, '\n').replace(/\\"/g, '"')
-        };
-      }
-      if (typeof rawText === 'string' && rawText.trim().length > 10) {
-        return { text: rawText.trim() };
-      }
-      throw err;
-    }
-  }
+  const normalized = normalizeCloudflareResponse(rawText, { expectJson: true, providerName: 'AI' });
+  return normalized.data;
 }
 
 async function polishWithCloudflareAI(candidate, liveFactsBrief = '', polishModeOrFlag = false) {
@@ -4212,79 +4131,17 @@ Return ONLY valid JSON:
 }
 
 export async function callCloudflareAI(prompt, model = null, systemPrompt = DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT) {
-  const accountId = (process.env.CLOUDFLARE_ACCOUNT_ID || config.cloudflareAccountId || '').trim();
-  const apiToken = (process.env.CLOUDFLARE_API_TOKEN || config.cloudflareApiToken || '').trim();
-  if (!accountId || !apiToken) {
-    throw new Error('Cloudflare AI credentials not configured (CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN)');
-  }
-
-  const candidateModels = Array.from(new Set([
+  const res = await callCloudflareChat({
+    prompt,
+    systemPrompt,
     model,
-    process.env.CLOUDFLARE_AI_MODEL,
-    config.cloudflareAiModel,
-    '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
-    '@cf/qwen/qwen3-30b-a3b-fp8',
-    '@cf/meta/llama-3.1-8b-instruct'
-  ].filter(Boolean)));
-
-  let lastError = null;
-  for (const targetModel of candidateModels) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const response = await fetch(
-          `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${targetModel}`,
-          {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${apiToken}`,
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-              max_tokens: 1024,
-              temperature: 0.65,
-              messages: [
-                {
-                  role: 'system',
-                  content: systemPrompt
-                },
-                { role: 'user', content: prompt }
-              ]
-            })
-          }
-        );
-
-        if (!response.ok) {
-          const errorText = await response.text();
-          throw new Error(`Cloudflare AI (${targetModel}) HTTP ${response.status}: ${errorText.slice(0, 150)}`);
-        }
-
-        const json = await response.json();
-        if (!json.success && json.errors && json.errors.length > 0) {
-          throw new Error(`Cloudflare AI error: ${json.errors[0].message}`);
-        }
-
-        let rawText = json.result?.choices?.[0]?.message?.content;
-        if (!rawText && typeof json.result?.response === 'string') {
-          rawText = json.result.response;
-        } else if (!rawText && typeof json.result?.response === 'object' && json.result.response !== null) {
-          return json.result.response;
-        }
-
-        if (!rawText) {
-          throw new Error('Empty Cloudflare AI response');
-        }
-
-        return safeJsonParse(rawText);
-      } catch (err) {
-        lastError = err;
-        if (attempt === 0) {
-          await new Promise(r => setTimeout(r, 400));
-        }
-      }
-    }
-  }
-
-  throw lastError;
+    temperature: 0.6,
+    maxTokens: 1100,
+    retries: 2,
+    expectJson: true,
+    stage: 'legacy_wrapper'
+  });
+  return res.data;
 }
 
 async function callGroq(prompt, apiKey, systemPrompt = DEFAULT_PAKISTANI_INDIA_SYSTEM_PROMPT) {

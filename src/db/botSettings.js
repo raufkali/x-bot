@@ -31,10 +31,10 @@ export const MODE_METADATA = Object.freeze({
   INDIA: {
     id: 'INDIA',
     shortLabel: 'India Trends',
-    title: 'India Downsides & Real Effects',
-    description: 'Always-new daily India trends, structural paradoxes & everyday impacts in simplest English.',
-    regionBias: 'India (geo=IN, Multi-Topic Daily Mix)',
-    persona: 'Candid analytical observer on India realities (zero self-announcing clichés)'
+    title: 'Independent India Digital Publication',
+    description: 'Research-driven, independent editorial coverage of Indian politics, law, economy, society, tech, infrastructure, healthcare, environment, foreign policy, history, and achievements.',
+    regionBias: 'India (12 Diverse Categories & 7 Editorial Formats)',
+    persona: 'Independent, evidence-based India digital publication (non-partisan, topic-locked, zero clichés)'
   },
   US_CHINA_WAR: {
     id: 'US_CHINA_WAR',

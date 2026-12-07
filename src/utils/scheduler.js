@@ -17,6 +17,7 @@ class PostScheduler {
     this.timezone = config.scheduleTimezone; // e.g. "Asia/Karachi"
     this.lastRun = null;
     this.lastTriggeredKey = '';
+    this.isRunning = false;
   }
 
   /**
@@ -78,9 +79,10 @@ class PostScheduler {
 
   /**
    * Evaluates if it is time to generate and send (9:00 AM, 2:00 PM, 8:00 PM)
+   * Enforces concurrency control, forces fresh topic discovery, and skips cleanly on failure.
    */
   async check() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.isRunning) return;
 
     const currentTime = this.getCurrentTimeInTimezone();
     const currentDate = this.getCurrentDateInTimezone();
@@ -92,14 +94,18 @@ class PostScheduler {
     if (isScheduledTime && this.lastTriggeredKey !== triggerKey) {
       this.lastTriggeredKey = triggerKey;
       this.lastRun = new Date().toISOString();
+      this.isRunning = true;
 
-      console.log(`\n⏰ [Scheduler Triggered] Auto-generating scheduled post at ${currentTime} (${this.timezone})...`);
+      console.log(`\n⏰ [Scheduler] Triggered at ${currentTime} (${this.timezone}) — starting fresh topic discovery...`);
       try {
-        const result = await whatsappWorkflow.generateAndSend();
-        console.log(ansi.emeraldText('✓ [Scheduler] Scheduled post successfully generated and sent to WhatsApp!'));
+        const result = await whatsappWorkflow.generateAndSend('', '', null, false, { forceFresh: true });
+        console.log(ansi.emeraldText('✓ [Scheduler] Scheduled post generated and sent to WhatsApp!'));
         return result;
       } catch (err) {
-        console.error('[Scheduler Error]', err.message);
+        console.warn(`[Scheduler] Skipped scheduled cycle (${currentTime}): ${err.message}`);
+        return { skipped: true, reason: err.message };
+      } finally {
+        this.isRunning = false;
       }
     }
   }

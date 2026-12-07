@@ -1,0 +1,233 @@
+{
+  "fetchedAt": "2026-12-07T17:48:39.160Z",
+  "liveSourceCount": 0,
+  "facts": [
+    {
+      "id": "SH.XPD.OOPC.CH.ZS",
+      "indicatorName": "Out-of-pocket expenditure (% of current health expenditure)",
+      "definition": "Share of current health expenditure paid directly by households out of pocket (excluding prepayment schemes and insurance reimbursements).",
+      "value": 43.9,
+      "formattedValue": "43.9%",
+      "unit": "% of current health expenditure",
+      "denominator": "Total current health expenditure in India",
+      "population": "Indian households utilizing healthcare services",
+      "geographicCoverage": "National (India)",
+      "referenceYear": "2022",
+      "publicationDate": "2022",
+      "source": "World Bank / WHO Global Health Expenditure Database",
+      "sourceUrl": "https://data.worldbank.org/indicator/SH.XPD.OOPC.CH.ZS?locations=IN",
+      "limitations": "National aggregate; out-of-pocket share varies substantially across Indian states and between public and private facilities.",
+      "categories": [
+        "HEALTHCARE_ENVIRONMENT"
+      ],
+      "isLive": false
+    },
+    {
+      "id": "SL.EMP.VULN.ZS",
+      "indicatorName": "Vulnerable employment, total (% of total employment)",
+      "definition": "Contributing family workers and own-account workers as a percentage of total employment (ILO modeled estimate).",
+      "value": 71.6,
+      "formattedValue": "71.6%",
+      "unit": "% of total employment",
+      "denominator": "Total employed persons in India",
+      "population": "Employed workforce aged 15+",
+      "geographicCoverage": "National (India)",
+      "referenceYear": "2023",
+      "publicationDate": "2023",
+      "source": "World Bank / ILOSTAT",
+      "sourceUrl": "https://data.worldbank.org/indicator/SL.EMP.VULN.ZS?locations=IN",
+      "limitations": "Measures own-account and unpaid family work, NOT unemployment and NOT formal contract status directly.",
+      "categories": [
+        "ECONOMY_FINANCE"
+      ],
+      "isLive": false
+    },
+    {
+      "id": "SL.AGR.EMPL.ZS",
+      "indicatorName": "Employment in agriculture (% of total employment)",
+      "definition": "Percentage of total employed persons working in agriculture, hunting, forestry, and fishing (ILO modeled estimate).",
+      "value": 41.6,
+      "formattedValue": "41.6%",
+      "unit": "% of total employment",
+      "denominator": "Total employed workforce in India",
+      "population": "Employed workers in agriculture and allied sectors",
+      "geographicCoverage": "National (India)",
+      "referenceYear": "2023",
+      "publicationDate": "2023",
+      "source": "World Bank / ILOSTAT",
+      "sourceUrl": "https://data.worldbank.org/indicator/SL.AGR.EMPL.ZS?locations=IN",
+      "limitations": "Includes part-time and seasonal agricultural workers; does not measure rural household non-farm income.",
+      "categories": [
+        "HEALTHCARE_ENVIRONMENT",
+        "ECONOMY_FINANCE"
+      ],
+      "isLive": false
+    },
+    {
+      "id": "ER.H2O.FWAG.ZS",
+      "indicatorName": "Annual freshwater withdrawals, agriculture (% of total freshwater withdrawal)",
+      "definition": "Share of total annual freshwater withdrawals used for irrigation and livestock production across India.",
+      "value": 90.4,
+      "formattedValue": "90.4%",
+      "unit": "% of total freshwater withdrawals",
+      "denominator": "Total annual freshwater withdrawals (agriculture, industry, and domestic combined)",
+      "population": "National water withdrawals across all sectors",
+      "geographicCoverage": "National (India)",
+      "referenceYear": "2021",
+      "publicationDate": "2021",
+      "source": "World Bank / FAO AQUASTAT",
+      "sourceUrl": "https://data.worldbank.org/indicator/ER.H2O.FWAG.ZS?locations=IN",
+      "limitations": "Reflects total domestic and export irrigation together — NOT strictly exported crops, and varies sharply by river basin.",
+      "categories": [
+        "HEALTHCARE_ENVIRONMENT"
+      ],
+      "isLive": false
+    },
+    {
+      "id": "GC.XPN.INTP.RV.ZS",
+      "indicatorName": "Interest payments (% of central government revenue)",
+      "definition": "Interest payments on central government debt as a percentage of total central government revenue (tax and non-tax combined, excluding grants).",
+      "value": 34,
+      "formattedValue": "34.0%",
+      "unit": "% of central government revenue",
+      "denominator": "Total central government revenue (tax + non-tax)",
+      "population": "Union Government of India fiscal accounts",
+      "geographicCoverage": "Central Government (India)",
+      "referenceYear": "2022",
+      "publicationDate": "2022",
+      "source": "World Bank / IMF Government Finance Statistics",
+      "sourceUrl": "https://data.worldbank.org/indicator/GC.XPN.INTP.RV.ZS?locations=IN",
+      "limitations": "Applies to central government total revenue (not tax revenue alone) and excludes state government budgets.",
+      "categories": [
+        "ECONOMY_FINANCE",
+        "POLITICS_GOVERNANCE"
+      ],
+      "isLive": false
+    },
+    {
+      "id": "SE.XPD.TOTL.GD.ZS",
+      "indicatorName": "Government expenditure on education, total (% of GDP)",
+      "definition": "General government expenditure on education (current, capital, and transfers) expressed as a percentage of GDP.",
+      "value": 4.1,
+      "formattedValue": "4.1%",
+      "unit": "% of GDP",
+      "denominator": "Gross Domestic Product of India",
+      "population": "Public education spending (Centre + States combined)",
+      "geographicCoverage": "National (India)",
+      "referenceYear": "2022",
+      "publicationDate": "2022",
+      "source": "World Bank / UNESCO Institute for Statistics",
+      "sourceUrl": "https://data.worldbank.org/indicator/SE.XPD.TOTL.GD.ZS?locations=IN",
+      "limitations": "Covers public government spending only; excludes private household spending on schools, universities, and tutoring.",
+      "categories": [
+        "EDUCATION_YOUTH"
+      ],
+      "isLive": false
+    },
+    {
+      "id": "SL.TLF.CACT.FE.ZS",
+      "indicatorName": "Labor force participation rate, female (% of female population ages 15+)",
+      "definition": "Proportion of the female population aged 15 and older that is economically active (ILO modeled estimate).",
+      "value": 32.7,
+      "formattedValue": "32.7%",
+      "unit": "% of female population ages 15+",
+      "denominator": "Female population aged 15 and older",
+      "population": "Women aged 15+ in India",
+      "geographicCoverage": "National (India)",
+      "referenceYear": "2023",
+      "publicationDate": "2023",
+      "source": "World Bank / ILOSTAT",
+      "sourceUrl": "https://data.worldbank.org/indicator/SL.TLF.CACT.FE.ZS?locations=IN",
+      "limitations": "ILO modeled figures can differ from India’s domestic PLFS survey definitions of unpaid family farm labor.",
+      "categories": [
+        "SOCIETY_EVERYDAY_LIFE",
+        "ECONOMY_FINANCE"
+      ],
+      "isLive": false
+    },
+    {
+      "id": "EG.FEC.RNEW.ZS",
+      "indicatorName": "Renewable energy consumption (% of total final energy consumption)",
+      "definition": "Share of renewable energy (solar, wind, hydro, bioenergy) in total final energy consumption.",
+      "value": 34.9,
+      "formattedValue": "34.9%",
+      "unit": "% of total final energy consumption",
+      "denominator": "Total final energy consumption across all sectors",
+      "population": "National energy system",
+      "geographicCoverage": "National (India)",
+      "referenceYear": "2021",
+      "publicationDate": "2021",
+      "source": "World Bank / IEA & IRENA",
+      "sourceUrl": "https://data.worldbank.org/indicator/EG.FEC.RNEW.ZS?locations=IN",
+      "limitations": "Includes traditional biomass alongside modern solar and wind, so it differs from renewable share in electricity generation alone.",
+      "categories": [
+        "HEALTHCARE_ENVIRONMENT",
+        "INFRASTRUCTURE_DEVELOPMENT"
+      ],
+      "isLive": false
+    },
+    {
+      "id": "NV.IND.MANF.ZS",
+      "indicatorName": "Manufacturing, value added (% of GDP)",
+      "definition": "Net output of the manufacturing sector after adding up all outputs and subtracting intermediate inputs, as a share of GDP.",
+      "value": 13,
+      "formattedValue": "13.0%",
+      "unit": "% of GDP",
+      "denominator": "Gross Domestic Product of India",
+      "population": "Domestic manufacturing sector",
+      "geographicCoverage": "National (India)",
+      "referenceYear": "2023",
+      "publicationDate": "2023",
+      "source": "World Bank National Accounts",
+      "sourceUrl": "https://data.worldbank.org/indicator/NV.IND.MANF.ZS?locations=IN",
+      "limitations": "National aggregate; hides faster manufacturing growth in states such as Tamil Nadu, Gujarat, and Maharashtra.",
+      "categories": [
+        "ECONOMY_FINANCE"
+      ],
+      "isLive": false
+    },
+    {
+      "id": "IT.NET.USER.ZS",
+      "indicatorName": "Individuals using the Internet (% of population)",
+      "definition": "Individuals who have used the Internet from any location via any device in the last 3 months as a share of total population.",
+      "value": 55.9,
+      "formattedValue": "55.9%",
+      "unit": "% of population",
+      "denominator": "Total population of India",
+      "population": "All residents in India",
+      "geographicCoverage": "National (India)",
+      "referenceYear": "2023",
+      "publicationDate": "2023",
+      "source": "World Bank / ITU",
+      "sourceUrl": "https://data.worldbank.org/indicator/IT.NET.USER.ZS?locations=IN",
+      "limitations": "Does not distinguish broadband quality, daily usage, or urban-rural and gender digital divides.",
+      "categories": [
+        "SCIENCE_TECHNOLOGY"
+      ],
+      "isLive": false
+    },
+    {
+      "id": "GB.XPD.RSDV.GD.ZS",
+      "indicatorName": "Research and development expenditure (% of GDP)",
+      "definition": "Gross domestic expenditures on research and development (R&D), covering basic research, applied research, and experimental development.",
+      "value": 0.65,
+      "formattedValue": "0.65%",
+      "unit": "% of GDP",
+      "denominator": "Gross Domestic Product of India",
+      "population": "Public, academic, and private R&D sectors",
+      "geographicCoverage": "National (India)",
+      "referenceYear": "2020",
+      "publicationDate": "2020",
+      "source": "World Bank / UNESCO Institute for Statistics",
+      "sourceUrl": "https://data.worldbank.org/indicator/GB.XPD.RSDV.GD.ZS?locations=IN",
+      "limitations": "Aggregate ratio; public agencies (DRDO, ISRO, DAE, CSIR) account for a larger share than private industry compared with OECD peers.",
+      "categories": [
+        "SCIENCE_TECHNOLOGY",
+        "EDUCATION_YOUTH"
+      ],
+      "isLive": false
+    }
+  ],
+  "liveAir": null,
+  "liveFx": null
+}

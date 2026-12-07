@@ -22,6 +22,14 @@ export const config = {
   cloudflareAccountId: process.env.CLOUDFLARE_ACCOUNT_ID || '',
   cloudflareApiToken: process.env.CLOUDFLARE_API_TOKEN || '',
   cloudflareAiModel: process.env.CLOUDFLARE_AI_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  cloudflareEmbeddingModel: process.env.CLOUDFLARE_EMBEDDING_MODEL || '@cf/baai/bge-base-en-v1.5',
+  cloudflareFallbackModels: process.env.CLOUDFLARE_FALLBACK_MODELS
+    ? process.env.CLOUDFLARE_FALLBACK_MODELS.split(',').map(s => s.trim()).filter(Boolean)
+    : [
+        '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+        '@cf/qwen/qwen3-30b-a3b-fp8',
+        '@cf/meta/llama-3.1-8b-instruct'
+      ],
   grokMode: process.env.GROK_MODE || 'auto',
   grokUrl: process.env.GROK_URL || 'https://grok.com',
   chromeCdpUrl: process.env.CHROME_CDP_URL || '',
@@ -32,7 +40,7 @@ export const config = {
   defaultAudience: process.env.DEFAULT_AUDIENCE || 'General Public',
   maxTwitterChars: 280,
   appName: 'X_BOT',
-  appVersion: '1.0.0',
+  appVersion: '2.0.0',
 
   // Meta WhatsApp Cloud API Settings
   whatsappAppId: process.env.WHATSAPP_APP_ID || '',
@@ -65,7 +73,26 @@ export const config = {
   xClientSecret: process.env.X_CLIENT_SECRET || '',
   xCallbackUrl: process.env.X_CALLBACK_URL || `http://localhost:${Number(process.env.PORT || 3000)}/auth/x/callback`,
 
+  // India Editorial Publication Settings (Configurable)
+  qualityScoreThreshold: Number(process.env.EDITORIAL_QUALITY_THRESHOLD || 85),
+  eventCooldownDays: Number(process.env.EVENT_COOLDOWN_DAYS || 30),
+  maxGenerationRetries: Number(process.env.MAX_GENERATION_RETRIES || 2),
+  postLengthMode: process.env.POST_LENGTH_MODE || 'DYNAMIC',
+  duplicateThresholds: {
+    paragraphSimilarity: Number(process.env.DUPLICATE_PARAGRAPH_THRESHOLD || 0.52),
+    semanticSimilarity: Number(process.env.DUPLICATE_SEMANTIC_THRESHOLD || 0.82)
+  },
+  editorialFormatWeights: {
+    BREAKING_NEWS: Number(process.env.FORMAT_WEIGHT_BREAKING_NEWS || 25),
+    EVERGREEN_EXPLAINER: Number(process.env.FORMAT_WEIGHT_EVERGREEN || 20),
+    RESEARCH_ANALYSIS: Number(process.env.FORMAT_WEIGHT_RESEARCH || 15),
+    UNDERRATED_REGIONAL: Number(process.env.FORMAT_WEIGHT_REGIONAL || 15),
+    HISTORICAL_CONTEXT: Number(process.env.FORMAT_WEIGHT_HISTORICAL || 10),
+    ACHIEVEMENTS_INNOVATIONS: Number(process.env.FORMAT_WEIGHT_ACHIEVEMENTS || 10),
+    INTERESTING_FACTS: Number(process.env.FORMAT_WEIGHT_FACTS || 5)
+  },
+
   // Content Generation Profile
-  englishLevel: 'Pakistani Perspective on India Downsides (Simplest Everyday English, 400-580 chars)',
-  contentThemes: 'India Jobs & Youth Struggle, Household Debt & Low Savings, Medical Bills & Public Health, Dirty Air & Water Shortage, Small Shop Credit Gap, Farm Earnings & Food Prices, Power & Coal Dependency'
+  englishLevel: 'Independent, Research-Driven India Digital Publication (Clear, Evidence-Based English)',
+  contentThemes: 'Politics & Governance, Law & Justice, Economy & Finance, Society & Everyday Life, Education & Youth, Science & Technology, Infrastructure & Development, Healthcare & Environment, International Relations, History & Culture, Achievements & Innovation, Interesting & Underrated Stories'
 };

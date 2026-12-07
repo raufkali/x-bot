@@ -202,14 +202,28 @@ export class WhatsAppClient {
     const body = english.fullPost || english.text;
     const rawCount = english.charCount || body.length;
     const lengthLabel = `${rawCount} characters`;
+    const summary = post.researchSummary || {};
+    const metaLines = [];
+    if (summary.categoryLabel) metaLines.push(`📂 *Category:* ${summary.categoryLabel}`);
+    if (summary.editorialFormatLabel) metaLines.push(`🧭 *Format:* ${summary.editorialFormatLabel}`);
+    if (summary.angleLabel) metaLines.push(`🔎 *Angle:* ${summary.angleLabel}`);
+    if (typeof (summary.qualityScore ?? post.qualityScore) === 'number') {
+      metaLines.push(`✅ *Quality Score:* ${summary.qualityScore ?? post.qualityScore}/100`);
+    }
+    const sources = Array.isArray(summary.sources) && summary.sources.length > 0
+      ? summary.sources
+      : (Array.isArray(post.sourceUrls) ? post.sourceUrls.slice(0, 2) : []);
+    if (sources.length > 0) {
+      metaLines.push(`🔗 *Sources:* ${sources.slice(0, 2).join(' | ')}`);
+    }
+    const researchMetaBlock = metaLines.length > 0 ? `\n${metaLines.join('\n')}\n` : '';
     const verifiedLine = post.credibleSourceCount
       ? `\n_Verified across ${post.credibleSourceCount}+ credible news sources_`
       : '';
     const message = `🤖 *X ASSISTANT — POST REVIEW (MENU 2)*
 🇬🇧 *NEW POST (ENGLISH)*
 
-📌 *Topic:* ${post.topic || 'Trending Insight'}
-
+📌 *Topic:* ${post.topic || 'Trending Insight'}${researchMetaBlock}
 ━━━━━━━━━━━━━━━━━━━━
 ${body}
 ━━━━━━━━━━━━━━━━━━━━

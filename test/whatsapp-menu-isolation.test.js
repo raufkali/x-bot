@@ -80,16 +80,89 @@ function setupOfflineHarness() {
   whatsappWorkflow.status = 'IDLE';
   whatsappWorkflow.resetTransientMenus();
   config.ownerPhoneNumber = '923001234567';
-  config.cloudflareApiToken = '';
-  config.cloudflareAccountId = '';
-  delete process.env.CLOUDFLARE_API_TOKEN;
-  delete process.env.CLOUDFLARE_ACCOUNT_ID;
+  config.cloudflareApiToken = 'mock-cf-token';
+  config.cloudflareAccountId = 'mock-cf-acct';
+  process.env.CLOUDFLARE_API_TOKEN = 'mock-cf-token';
+  process.env.CLOUDFLARE_ACCOUNT_ID = 'mock-cf-acct';
   delete process.env.GEMINI_API_KEY;
   delete process.env.GROK_API_KEY;
   delete process.env.XAI_API_KEY;
   delete process.env.GROQ_API_KEY;
 
-  globalThis.fetch = async () => {
+  let mockSeq = 0;
+  globalThis.fetch = async (url, init = {}) => {
+    const urlStr = String(url || '');
+    if (urlStr.includes('api.cloudflare.com') && urlStr.includes('bge-')) {
+      mockSeq += 1;
+      const vec = [Math.cos(mockSeq * 0.9), Math.sin(mockSeq * 0.9), Math.cos(mockSeq * 1.7), Math.sin(mockSeq * 1.7)];
+      const payload = { success: true, result: { data: [vec] } };
+      return { ok: true, status: 200, json: async () => payload, text: async () => JSON.stringify(payload) };
+    }
+    if (urlStr.includes('api.cloudflare.com')) {
+      mockSeq += 1;
+      const bodyObj = JSON.parse(init.body || '{}');
+      const userPrompt = bodyObj.messages?.find((m) => m.role === 'user')?.content || '';
+      const sysPrompt = bodyObj.messages?.find((m) => m.role === 'system')?.content || '';
+
+      // Translation requests (Roman Urdu or Plain Urdu)
+      if (/roman\s+urdu/i.test(sysPrompt) || /roman\s+urdu/i.test(userPrompt)) {
+        const text =
+          `Bharat ke is naye policy qadam ne wazeh taur par dikhaya hai ke sarkari idare zameeni satah par awaami sahuliyat ko kis tarah manazam kar rahe hain.\n\n` +
+          `Riyasati mahkame, field auditors aur azad mahireen is mansoobe ki raftaar, akhrajat ki wasooli aur local governance ke darmiyan tawazun ka bariki se jaiza le rahe hain.\n\n` +
+          `Aane wale saalon mein musalsal financing aur shaffaf public audit hi is nizam ki kamyabi aur phelav ka faisla karenge.`;
+        const payload = { success: true, result: { response: { text, post: text } } };
+        return { ok: true, status: 200, json: async () => payload, text: async () => JSON.stringify(payload) };
+      }
+      if (/plain\s+urdu|urdu\s+script|nastaliq/i.test(sysPrompt) || /urdu\s+script/i.test(userPrompt)) {
+        const text =
+          `بھارت کے اس نئے پالیسی اقدام نے واضح طور پر دکھایا ہے کہ سرکاری ادارے زمینی سطح پر عوامی سہولیات کو کس طرح منظم کر رہے ہیں۔\n\n` +
+          `ریاستی محکمے، فیلڈ آڈیٹرز اور آزاد ماہرین اس منصوبے کی رفتار، اخراجات کی وصولی اور مقامی گورننس کے درمیان توازن کا باریکی سے جائزہ لے رہے ہیں۔\n\n` +
+          `آنے والے برسوں میں مستقل فنڈنگ اور شفاف عوامی آڈٹ ہی اس نظام کی کامیابی اور پھیلاؤ کا فیصلہ کریں گے۔`;
+        const payload = { success: true, result: { response: { text, post: text } } };
+        return { ok: true, status: 200, json: async () => payload, text: async () => JSON.stringify(payload) };
+      }
+
+      // Editorial English draft grounded in the locked topic with unique paragraphs per mockSeq
+      const topicMatch = userPrompt.match(/(?:LOCKED TOPIC[^:\n]*|SELECTED TOPIC[^:\n]*|TOPIC):\s*"?([^"\n]+)"?/i);
+      const lockedTopic = topicMatch ? topicMatch[1].trim() : `India Public Policy Development ${mockSeq}`;
+      const openingVariants = [
+        `${lockedTopic} illustrates a concrete shift in how Indian institutions manage day-to-day public delivery.`,
+        `Across several Indian states, ${lockedTopic} has become a practical test of administrative coordination and local governance.`,
+        `Recent institutional reviews around ${lockedTopic} highlight how policy design meets field-level constraints in India.`,
+        `Looking closely at ${lockedTopic} shows why technical implementation often matters more than initial policy announcements.`
+      ];
+      const middleVariants = [
+        `Field auditors and district engineers evaluating ${lockedTopic} report measurable trade-offs between rollout speed, cost recovery, and maintenance discipline.`,
+        `Independent researchers studying ${lockedTopic} emphasize differences in municipal capacity, state budget allocation, and digital record accuracy.`,
+        `Policy analysts tracking ${lockedTopic} point to steady improvements in service benchmarks alongside unresolved regulatory bottlenecks.`,
+        `State departments implementing ${lockedTopic} are publishing quarterly compliance figures to track household adoption and operational reliability.`
+      ];
+      const closingVariants = [
+        `Sustained local financing and open audit dashboards will shape whether this framework scales cleanly across smaller towns.`,
+        `Clear coordination between central ministries and state agencies remains the decisive factor for durable outcomes.`,
+        `How district authorities balance affordability with service quality will define public trust over the coming decade.`,
+        `Evidence from early-adopting regions offers practical lessons for states planning similar reforms next year.`
+      ];
+      const idx = (mockSeq - 1) % 4;
+      const postText = `${openingVariants[idx]}\n\n${middleVariants[idx]}\n\n${closingVariants[idx]}`;
+      const payload = {
+        success: true,
+        result: {
+          response: {
+            topic: lockedTopic,
+            post: postText,
+            post_text: postText,
+            hashtags: ['#India', '#Policy'],
+            core_argument: `Institutional execution determines real-world outcomes for ${lockedTopic}.`,
+            keywords: lockedTopic.split(/\s+/).slice(0, 5),
+            named_entities: ['India'],
+            source_references: [],
+            statistics_used: []
+          }
+        }
+      };
+      return { ok: true, status: 200, json: async () => payload, text: async () => JSON.stringify(payload) };
+    }
     throw new Error('Offline test mode');
   };
 

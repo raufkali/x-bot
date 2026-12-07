@@ -43,6 +43,16 @@ import {
   classifyMussawerBeat,
   getLiveMussawerBeatsSnapshot
 } from '../utils/mussawerStyle.js';
+import {
+  INDIA_CATEGORIES,
+  INDIA_CATEGORY_IDS,
+  EVERGREEN_TOPIC_SEEDS
+} from '../editorial/categories.js';
+import {
+  validateIndiaRelevance,
+  classifyIndiaCategory,
+  deduplicateHeadlineCandidates
+} from '../editorial/relevanceAndClassifier.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -52,16 +62,7 @@ const CACHE_FILE = path.join(DATA_DIR, 'trends_cache.json');
 // Cache refreshes automatically every 3 hours OR immediately on any new calendar day
 const CACHE_TTL_HOURS = 3;
 
-const CATEGORY_ORDER = [
-  'INDIA_JOBS_YOUTH',
-  'INDIA_ECONOMY_DEBT',
-  'INDIA_HEALTH_FOOD',
-  'INDIA_CITIES_AIR_WATER',
-  'INDIA_TECH_SCAMS_GIG',
-  'INDIA_FARM_ENERGY',
-  'INDIA_EDUCATION_MIGRATION',
-  'INDIA_DATA'
-];
+const CATEGORY_ORDER = [...INDIA_CATEGORY_IDS];
 
 const US_CHINA_CATEGORY_ORDER = [
   'US_CHINA_TAIWAN_CHIPS',
@@ -101,14 +102,27 @@ const POLITICS_CATEGORY_ORDER = [
 const SAFI_CATEGORY_ORDER = MUSSAWER_SAFI_BEATS.map(b => b.id);
 
 const CATEGORY_LABELS = {
-  INDIA_JOBS_YOUTH: 'India Jobs & Youth',
-  INDIA_ECONOMY_DEBT: 'India Debt & Prices',
-  INDIA_HEALTH_FOOD: 'India Health & Food',
-  INDIA_CITIES_AIR_WATER: 'India Cities, Air & Water',
-  INDIA_TECH_SCAMS_GIG: 'India Tech, Apps & Gig',
-  INDIA_FARM_ENERGY: 'India Farms & Energy',
-  INDIA_EDUCATION_MIGRATION: 'India Exams & Brain Drain',
-  INDIA_DATA: 'India Live Data',
+  POLITICS_GOVERNANCE: 'Politics & Governance',
+  LAW_JUSTICE: 'Law & Justice',
+  ECONOMY_FINANCE: 'Economy & Finance',
+  SOCIETY_EVERYDAY_LIFE: 'Society & Everyday Life',
+  EDUCATION_YOUTH: 'Education & Youth',
+  SCIENCE_TECHNOLOGY: 'Science & Technology',
+  INFRASTRUCTURE_DEVELOPMENT: 'Infrastructure & Development',
+  HEALTHCARE_ENVIRONMENT: 'Healthcare & Environment',
+  INTERNATIONAL_RELATIONS: 'International Relations',
+  HISTORY_CULTURE: 'History & Culture',
+  ACHIEVEMENTS_INNOVATION: 'Achievements & Innovation',
+  INTERESTING_UNDERRATED: 'Interesting & Underrated',
+  // Legacy label compatibility
+  INDIA_JOBS_YOUTH: 'Economy & Jobs',
+  INDIA_ECONOMY_DEBT: 'Economy & Finance',
+  INDIA_HEALTH_FOOD: 'Healthcare & Environment',
+  INDIA_CITIES_AIR_WATER: 'Infrastructure & Cities',
+  INDIA_TECH_SCAMS_GIG: 'Science & Technology',
+  INDIA_FARM_ENERGY: 'Agriculture & Energy',
+  INDIA_EDUCATION_MIGRATION: 'Education & Youth',
+  INDIA_DATA: 'India Research Data',
   DAILY_TRENDS: 'India Daily Trend',
   US_CHINA_TAIWAN_CHIPS: 'US–China Taiwan & Chips',
   US_CHINA_TECH_MILITARY: 'US–China Drones & Missiles',
@@ -266,105 +280,120 @@ function cleanRssHeadline(rawTitle = '') {
 
 const NOISE_AND_NEWS_CEREMONY_PATTERN = /\b(lottery|karunya|sambad|satta|matka|dream11|player props|betting odds|ipl score|live score|cricket score|match highlights|box office|horoscope|rashifal|panchang|admit card|exam result|answer key|weather today|gold rate today|petrol price today|bigg boss|bollywood|trailer release|inaugurat|flagged off|platinum jubilee|addresses rally|birthday wishes|wedding|76ers vs|bucks vs|lakers vs|celtics vs|knicks vs|warriors vs|nfl|nba|premier league|champions league|fantasy picks|elephants?|tigers?|leopards?|wildlife|bird sanctuary|national park|tiger reserve|forest reserve|zoo|movie review|film review|recipe|astrology|zodiac|archery|head coach|olympics?|paralympics?|recurve|appointed)\b/i;
 
-export function classifyTrendCategory(title = '', context = '', defaultCategory = 'INDIA_ECONOMY_DEBT') {
-  const combined = `${title} ${context}`.toLowerCase();
-  if (/\b(loan apps?|digital scams?|upi fraud|delivery riders?|gig workers?|quick commerce|blinkit|zomato|swiggy|cyber|data centers?|software|ai layoffs?|it layoffs?)\b/.test(combined)) {
-    return 'INDIA_TECH_SCAMS_GIG';
-  }
-  if (/\b(jobs?|hires?|hiring|layoffs?|workers?|careers?|resumes?|salary|salaries|wages?|unemploy|youth|graduates?)\b/.test(combined)) {
-    return 'INDIA_JOBS_YOUTH';
-  }
-  if (/\b(coaching|kota|tuition|exams?|neet|jee|upsc|schools?|colleges?|brain drain|passports?|visas?|emigrat)\b/.test(combined)) {
-    return 'INDIA_EDUCATION_MIGRATION';
-  }
-  if (/\b(hospitals?|health|medical|doctors?|medicines?|clinics?|nutrition|stunt|wards?|beds?|sick|bills?)\b/.test(combined)) {
-    return 'INDIA_HEALTH_FOOD';
-  }
-  if (/\b(water|tankers?|air pollution|smog|pm2\.5|aqi|floods?|flooding|traffic|rent|rents|housing|metro|power cuts?|blackouts?)\b/.test(combined)) {
-    return 'INDIA_CITIES_AIR_WATER';
-  }
-  if (/\b(farms?|farmers?|crops?|droughts?|grain|coal|electricity|solar|heatwaves?|stubble|groundwater|villages?)\b/.test(combined)) {
-    return 'INDIA_FARM_ENERGY';
-  }
-  if (/\b(inflation|debt|tax|taxes|gst|interest|rupee|inr|banks?|credit|emi|prices?|cost of living|savings?|households?)\b/.test(combined)) {
-    return 'INDIA_ECONOMY_DEBT';
-  }
-  return defaultCategory;
+export function classifyTrendCategory(title = '', context = '', defaultCategory = 'POLITICS_GOVERNANCE') {
+  const result = classifyIndiaCategory({
+    topic: title,
+    context,
+    category: INDIA_CATEGORIES[defaultCategory] ? defaultCategory : undefined
+  });
+  return result.category;
 }
 
 /**
  * Parses Google Trends Daily RSS (`https://trends.google.com/trending/rss?geo=IN`)
+ * Strictly validates India relevance and preserves authentic headlines + article links.
  */
 export function parseGoogleTrendsRss(xml = '', geo = 'IN') {
   const trends = [];
   const items = String(xml).match(/<item>[\s\S]*?<\/item>/g) || [];
 
-  for (const item of items.slice(0, 14)) {
+  for (const item of items.slice(0, 18)) {
     const rawTitle = (item.match(/<title><!\[CDATA\[(.*?)\]\]><\/title>/) || item.match(/<title>([\s\S]*?)<\/title>/))?.[1];
     if (!rawTitle) continue;
-    const cleanTitle = decodeXmlEntities(rawTitle);
+    const cleanTitle = decodeXmlEntities(rawTitle).trim();
     if (cleanTitle.length < 4 || NOISE_AND_NEWS_CEREMONY_PATTERN.test(cleanTitle)) continue;
 
     const traffic = decodeXmlEntities((item.match(/<ht:approx_traffic>([\s\S]*?)<\/ht:approx_traffic>/))?.[1] || '');
     const newsTitle = decodeXmlEntities((item.match(/<ht:news_item_title>([\s\S]*?)<\/ht:news_item_title>/))?.[1] || '');
+    const newsSnippet = decodeXmlEntities((item.match(/<ht:news_item_snippet>([\s\S]*?)<\/ht:news_item_snippet>/))?.[1] || '');
+    const newsUrl = decodeXmlEntities((item.match(/<ht:news_item_url>([\s\S]*?)<\/ht:news_item_url>/))?.[1] || '').trim();
+    const itemLink = decodeXmlEntities((item.match(/<link>([\s\S]*?)<\/link>/))?.[1] || '').trim();
     if (newsTitle && NOISE_AND_NEWS_CEREMONY_PATTERN.test(newsTitle)) continue;
 
-    const contextParts = [
-      `Trending in India today (${geo}${traffic ? `, ${traffic} searches` : ''})`,
-      newsTitle ? `Angle: ${newsTitle}` : ''
-    ].filter(Boolean);
-
-    const category = classifyTrendCategory(cleanTitle, newsTitle, 'INDIA_ECONOMY_DEBT');
     const { cleanTitle: parsedTopicText } = cleanRssHeadline(newsTitle || cleanTitle);
-    const topicText = newsTitle && parsedTopicText.length >= 22 && parsedTopicText.length <= 120
-      ? parsedTopicText
-      : `${cleanTitle} in India: hidden cost on ordinary families`;
-    if (!/[a-zA-Z]{3,}/.test(topicText) || /[\u0900-\u097F]/.test(topicText)) {
+    const topicText = parsedTopicText.trim();
+    if (!topicText || topicText.length < 18 || !/[a-zA-Z]{3,}/.test(topicText) || /[\u0900-\u097F]/.test(topicText)) {
       continue;
     }
 
+    const contextParts = [
+      newsSnippet || '',
+      traffic ? `Trending search in India (${traffic})` : ''
+    ].filter(Boolean);
+    const contextText = contextParts.join(' ');
+
+    const relevance = validateIndiaRelevance({ topic: topicText, context: contextText });
+    if (!relevance.isRelevant) {
+      console.log(`[RelevanceValidator] Rejected Google Trends item="${topicText.slice(0, 70)}" reason="${relevance.reason}"`);
+      continue;
+    }
+
+    const classified = classifyIndiaCategory({ topic: topicText, context: contextText });
+
     trends.push({
       topic: topicText,
-      context: contextParts.join('. '),
+      context: contextText || `Trending development in India (${geo})`,
+      url: newsUrl || itemLink || '',
       source: `google_trends_${String(geo).toLowerCase()}`,
-      category,
+      category: classified.category,
+      subcategory: classified.subcategory,
+      relevanceScore: relevance.score,
       isIndiaTopic: true
     });
   }
 
-  return trends;
+  return deduplicateHeadlineCandidates(trends);
 }
 
 /**
- * Parses Google News India Search RSS for a given India daily category config.
+ * Parses Google News India Search RSS for a given India category config.
+ * Extracts link + description snippet and enforces strict India relevance + contextual classification.
  */
 export function parseDailyCategoryRss(xml = '', categoryMeta = {}) {
   const trends = [];
   const items = String(xml).match(/<item>[\s\S]*?<\/item>/g) || [];
-  const category = categoryMeta.category || 'INDIA_ECONOMY_DEBT';
+  const hintCategory = INDIA_CATEGORIES[categoryMeta.category] ? categoryMeta.category : undefined;
 
-  for (const item of items.slice(0, 10)) {
+  for (const item of items.slice(0, 12)) {
     const rawTitle = (item.match(/<title><!\[CDATA\[(.*?)\]\]><\/title>/) || item.match(/<title>([\s\S]*?)<\/title>/))?.[1];
     if (!rawTitle) continue;
 
     const { cleanTitle, publisher } = cleanRssHeadline(rawTitle);
-
     if (cleanTitle.length < 20 || NOISE_AND_NEWS_CEREMONY_PATTERN.test(cleanTitle)) {
       continue;
     }
 
-    const resolvedCategory = classifyTrendCategory(cleanTitle, publisher, category);
+    const link = decodeXmlEntities((item.match(/<link>([\s\S]*?)<\/link>/))?.[1] || '').trim();
+    const rawDesc = (item.match(/<description><!\[CDATA\[([\s\S]*?)\]\]><\/description>/i) || item.match(/<description>([\s\S]*?)<\/description>/i))?.[1] || '';
+    const descText = decodeXmlEntities(rawDesc.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 280);
+    const contextText = descText || (publisher ? `Reported by ${publisher}` : '');
+
+    const relevance = validateIndiaRelevance({ topic: cleanTitle, context: contextText });
+    if (!relevance.isRelevant) {
+      console.log(`[RelevanceValidator] Rejected RSS item="${cleanTitle.slice(0, 70)}" reason="${relevance.reason}"`);
+      continue;
+    }
+
+    const classified = classifyIndiaCategory({
+      topic: cleanTitle,
+      context: contextText,
+      category: hintCategory
+    });
 
     trends.push({
       topic: cleanTitle,
-      context: publisher ? `Reported by ${publisher}` : 'Live India daily trend',
+      context: contextText || (publisher ? `Reported by ${publisher}` : 'Verified India news report'),
+      url: link,
+      publisher,
       source: categoryMeta.source || 'daily_rss_india',
-      category: resolvedCategory,
+      category: classified.category,
+      subcategory: classified.subcategory,
+      relevanceScore: relevance.score,
       isIndiaTopic: true
     });
   }
 
-  return trends;
+  return deduplicateHeadlineCandidates(trends);
 }
 
 /* =========================================================
@@ -532,58 +561,88 @@ export function parseGlobalWarsCategoryRss(xml = '', categoryMeta = {}) {
 
 const DAILY_CATEGORY_QUERIES = [
   {
-    category: 'INDIA_JOBS_YOUTH',
-    source: 'daily_rss_india_jobs',
+    category: 'POLITICS_GOVERNANCE',
+    source: 'daily_rss_india_politics',
     isIndiaTopic: true,
-    hl: 'en-IN',
-    gl: 'IN',
-    ceid: 'IN:en',
-    query: 'India (jobs OR layoffs OR unemployment OR "youth jobless" OR salary OR graduate) when:2d'
+    hl: 'en-IN', gl: 'IN', ceid: 'IN:en',
+    query: 'India (Parliament OR cabinet OR "state government" OR federalism OR "Finance Commission" OR "Election Commission") when:3d'
   },
   {
-    category: 'INDIA_ECONOMY_DEBT',
+    category: 'LAW_JUSTICE',
+    source: 'daily_rss_india_law',
+    isIndiaTopic: true,
+    hl: 'en-IN', gl: 'IN', ceid: 'IN:en',
+    query: 'India ("Supreme Court" OR "High Court" OR constitutional OR regulatory OR SEBI OR tribunal) when:3d'
+  },
+  {
+    category: 'ECONOMY_FINANCE',
     source: 'daily_rss_india_economy',
     isIndiaTopic: true,
-    hl: 'en-IN',
-    gl: 'IN',
-    ceid: 'IN:en',
-    query: 'India ("household debt" OR inflation OR GST OR tax OR "cost of living" OR rupee) when:2d'
+    hl: 'en-IN', gl: 'IN', ceid: 'IN:en',
+    query: 'India (RBI OR GDP OR GST OR inflation OR manufacturing OR MSME OR exports OR employment) when:2d'
   },
   {
-    category: 'INDIA_HEALTH_FOOD',
-    source: 'daily_rss_india_health',
+    category: 'SCIENCE_TECHNOLOGY',
+    source: 'daily_rss_india_tech',
     isIndiaTopic: true,
-    hl: 'en-IN',
-    gl: 'IN',
-    ceid: 'IN:en',
-    query: 'India ("hospital bills" OR healthcare OR "food prices" OR "child nutrition" OR medicines) when:3d'
+    hl: 'en-IN', gl: 'IN', ceid: 'IN:en',
+    query: 'India (ISRO OR semiconductor OR IndiaAI OR UPI OR "digital public infrastructure" OR cybersecurity OR startup) when:3d'
   },
   {
-    category: 'INDIA_CITIES_AIR_WATER',
-    source: 'daily_rss_india_cities',
+    category: 'INFRASTRUCTURE_DEVELOPMENT',
+    source: 'daily_rss_india_infra',
     isIndiaTopic: true,
-    hl: 'en-IN',
-    gl: 'IN',
-    ceid: 'IN:en',
-    query: 'India ("water crisis" OR "air pollution" OR smog OR flooding OR "traffic gridlock" OR rent) when:3d'
+    hl: 'en-IN', gl: 'IN', ceid: 'IN:en',
+    query: 'India ("Indian Railways" OR expressway OR NHAI OR "metro rail" OR airport OR "power grid" OR port) when:3d'
   },
   {
-    category: 'INDIA_TECH_SCAMS_GIG',
-    source: 'daily_rss_india_tech_gig',
+    category: 'HEALTHCARE_ENVIRONMENT',
+    source: 'daily_rss_india_health_env',
     isIndiaTopic: true,
-    hl: 'en-IN',
-    gl: 'IN',
-    ceid: 'IN:en',
-    query: 'India ("loan apps" OR "digital scam" OR "gig workers" OR "delivery riders" OR "IT layoffs") when:3d'
+    hl: 'en-IN', gl: 'IN', ceid: 'IN:en',
+    query: 'India (AIIMS OR healthcare OR "renewable energy" OR solar OR "air pollution" OR groundwater OR agriculture) when:3d'
   },
   {
-    category: 'INDIA_EDUCATION_MIGRATION',
+    category: 'EDUCATION_YOUTH',
     source: 'daily_rss_india_education',
     isIndiaTopic: true,
-    hl: 'en-IN',
-    gl: 'IN',
-    ceid: 'IN:en',
-    query: 'India ("farmer debt" OR "crop loss" OR coaching OR "exam stress" OR "brain drain" OR passport) when:3d'
+    hl: 'en-IN', gl: 'IN', ceid: 'IN:en',
+    query: 'India (university OR IIT OR NCERT OR "NEP 2020" OR "skills training" OR UPSC OR NEET OR JEE) when:3d'
+  },
+  {
+    category: 'SOCIETY_EVERYDAY_LIFE',
+    source: 'daily_rss_india_society',
+    isIndiaTopic: true,
+    hl: 'en-IN', gl: 'IN', ceid: 'IN:en',
+    query: 'India (housing OR commuting OR demographics OR "women workforce" OR urbanization OR "cost of living") when:3d'
+  },
+  {
+    category: 'INTERNATIONAL_RELATIONS',
+    source: 'daily_rss_india_ir',
+    isIndiaTopic: true,
+    hl: 'en-IN', gl: 'IN', ceid: 'IN:en',
+    query: 'India ("foreign policy" OR MEA OR "trade agreement" OR bilateral OR Quad OR BRICS OR Indo-Pacific) when:4d'
+  },
+  {
+    category: 'ACHIEVEMENTS_INNOVATION',
+    source: 'daily_rss_india_achievements',
+    isIndiaTopic: true,
+    hl: 'en-IN', gl: 'IN', ceid: 'IN:en',
+    query: 'India (breakthrough OR milestone OR indigenous OR "model city" OR innovation OR "public initiative") when:5d'
+  },
+  {
+    category: 'HISTORY_CULTURE',
+    source: 'daily_rss_india_history',
+    isIndiaTopic: true,
+    hl: 'en-IN', gl: 'IN', ceid: 'IN:en',
+    query: 'India ("Archaeological Survey" OR heritage OR UNESCO OR archive OR conservation OR "cultural heritage") when:7d'
+  },
+  {
+    category: 'INTERESTING_UNDERRATED',
+    source: 'daily_rss_india_regional',
+    isIndiaTopic: true,
+    hl: 'en-IN', gl: 'IN', ceid: 'IN:en',
+    query: 'India (district OR village OR grassroots OR "regional innovation" OR research OR "institutional") when:5d'
   }
 ];
 
@@ -778,47 +837,51 @@ async function fetchAITrends(excludeTopics = []) {
 
   const prompt = `Today is ${dateStr}.
 
-Give 7 BRAND-NEW, COMPLETELY DIFFERENT trending topics specifically about INDIA and ORDINARY INDIANS — one topic from EACH of these 7 different India sectors so every single post explores a brand new angle:
-1. INDIA_JOBS_YOUTH (engineer jobless crisis, frozen entry IT pay, peon applications by PhDs/MBAs, contract work)
-2. INDIA_ECONOMY_DEBT (household net savings falling, GST on daily goods, instant loan apps, federal debt interest, city rent squeeze)
-3. INDIA_HEALTH_FOOD (private clinic bills, hospital bed scarcity, child nutrition vs food exports, counterfeit medicines)
-4. INDIA_CITIES_AIR_WATER (tanker mafias, metro gridlock, urban monsoon flooding, winter smog shutting schools, summer grid blackouts)
-5. INDIA_TECH_SCAMS_GIG (10-minute delivery riders after fuel/repairs, digital payment arrest scams, deepfake extortion)
-6. INDIA_FARM_ENERGY (groundwater collapse under paddy fields, farm debt, village roads vs highway tolls, coal electricity lock-in)
-7. INDIA_EDUCATION_MIGRATION (Kota coaching factory stress, paper leaks, wealthy & skilled Indians renouncing passports)
+Suggest 8 DIVERSE, FACTUAL, VERIFIABLE India editorial topics covering a balanced mix of achievements, institutional mechanisms, policy trade-offs, regional stories, science/tech, law, economy, and society — spread across DIFFERENT categories from:
+${INDIA_CATEGORY_IDS.join(', ')}
 
 Rules:
-- EVERY topic MUST be specifically about India or ordinary Indians.
-- Spotlight a rarely-known structural paradox or real everyday consequence — NEVER generic obvious news headlines.
-- NEVER repeat or overlap with any of these recently covered India topics:
+- EVERY topic MUST have a direct, substantive connection to India, Indian institutions, Indian states/cities, or Indian citizens.
+- Balance successes, innovations, policy explanations, institutional design, and documented challenges — do NOT force negative framing on every item.
+- NEVER fabricate specific statistics or unverified breaking news events.
+- NEVER repeat or overlap with any of these recently covered topics:
 ${excludeList}
 
 Return ONLY valid JSON:
 {
   "trends": [
     {
-      "topic": "Specific plain-English India topic headline",
-      "category": "INDIA_JOBS_YOUTH | INDIA_ECONOMY_DEBT | INDIA_HEALTH_FOOD | INDIA_CITIES_AIR_WATER | INDIA_TECH_SCAMS_GIG | INDIA_FARM_ENERGY | INDIA_EDUCATION_MIGRATION",
+      "topic": "Specific, clear India editorial topic",
+      "category": "One of: ${INDIA_CATEGORY_IDS.join(' | ')}",
       "isIndiaTopic": true,
-      "context": "1-2 simple sentences explaining the hidden cause and real effect on ordinary Indians"
+      "context": "1-2 neutral, factual sentences explaining the development or institutional background"
     }
   ]
 }`;
 
   const normalizeAiList = (trends, source) => trends
-    .filter(t => t && typeof t.topic === 'string' && t.topic.trim().length >= 12)
+    .filter(t => t && typeof t.topic === 'string' && t.topic.trim().length >= 16)
     .map(t => {
-      const cat = CATEGORY_ORDER.includes(t.category)
-        ? t.category
-        : classifyTrendCategory(t.topic, t.context || '');
+      const topic = t.topic.trim();
+      const context = String(t.context || '').trim();
+      const relevance = validateIndiaRelevance({ topic, context });
+      if (!relevance.isRelevant) return null;
+      const cls = classifyIndiaCategory({
+        topic,
+        context,
+        category: INDIA_CATEGORIES[t.category] ? t.category : undefined
+      });
       return {
-        topic: t.topic.trim(),
-        context: String(t.context || '').trim(),
+        topic,
+        context,
         source,
-        category: cat,
+        category: cls.category,
+        subcategory: cls.subcategory,
+        relevanceScore: relevance.score,
         isIndiaTopic: true
       };
-    });
+    })
+    .filter(Boolean);
 
   try {
     const result = await callCloudflareForTrends(prompt);
@@ -1902,13 +1965,12 @@ export async function getTrendingTopics(forceRefresh = false, options = {}) {
     return final.length > 0 ? final : US_CHINA_EVERGREEN_FALLBACKS.slice(0, 8);
   }
 
-  console.log('[TrendFetcher] Fetching fresh daily India trends across live sources...');
+  console.log('[TopicDiscovery] Fetching fresh India stories across 12 editorial categories...');
 
-  const [googleTrendsRes, dailyRssRes, aiTrendsRes, indiaSnapshotRes] = await Promise.allSettled([
+  const [googleTrendsRes, dailyRssRes, aiTrendsRes] = await Promise.allSettled([
     fetchGoogleTrendsDaily(),
     fetchDailyCategoryTrends(),
-    fetchAITrends(recentUsed),
-    getLiveIndiaFactsSnapshot(forceRefresh)
+    fetchAITrends(recentUsed)
   ]);
 
   const liveTrends = [];
@@ -1922,20 +1984,30 @@ export async function getTrendingTopics(forceRefresh = false, options = {}) {
     liveTrends.push(...aiTrendsRes.value);
   }
 
-  const macroDataTrends = [];
-  if (indiaSnapshotRes.status === 'fulfilled' && indiaSnapshotRes.value) {
-    try {
-      const dataTopics = buildDataDrivenDownsideTopics(indiaSnapshotRes.value);
-      macroDataTrends.push(...dataTopics);
-    } catch (e) {
-      console.warn(`[TrendFetcher] India data topic warning: ${e.message}`);
-    }
-  }
+  const verifiedLive = deduplicateHeadlineCandidates(liveTrends).filter(item => {
+    const rel = validateIndiaRelevance(item);
+    if (!rel.isRelevant) return false;
+    if (historyStore.isPermanentlyExcluded(item.topic)) return false;
+    return true;
+  });
+
+  const evergreenCandidates = EVERGREEN_TOPIC_SEEDS
+    .filter(seed => !historyStore.isPermanentlyExcluded(seed.topic))
+    .map(seed => ({
+      topic: seed.topic,
+      context: `In-depth India ${seed.editorialFormat.toLowerCase().replace(/_/g, ' ')} (${INDIA_CATEGORIES[seed.category]?.label || seed.category})`,
+      source: 'india_evergreen_editorial',
+      category: seed.category,
+      subcategory: seed.subcategory,
+      editorialFormat: seed.editorialFormat,
+      researchQuery: seed.researchQuery,
+      isEvergreenSeed: true,
+      isIndiaTopic: true
+    }));
 
   const combined = [
-    ...liveTrends,
-    ...macroDataTrends,
-    ...EVERGREEN_FALLBACKS
+    ...verifiedLive,
+    ...evergreenCandidates
   ];
 
   const final = interleaveTrendsByCategory(combined, {
@@ -1945,10 +2017,10 @@ export async function getTrendingTopics(forceRefresh = false, options = {}) {
 
   if (final.length > 0) {
     writeCache(final, FOCUS_MODES.INDIA);
-    console.log(`[TrendFetcher] ✓ Prepared ${final.length} diverse India topics (${liveTrends.length} live signals)`);
+    console.log(`[TopicDiscovery] ✓ Prepared ${final.length} verified, diverse India topics (${verifiedLive.length} live signals across 12 categories)`);
   }
 
-  return final.length > 0 ? final : EVERGREEN_FALLBACKS.slice(0, 8);
+  return final.length > 0 ? final : evergreenCandidates.slice(0, 8);
 }
 
 /**
@@ -1961,13 +2033,24 @@ export async function pickUnusedTrendingTopic(usedTopics = [], forceRefresh = fa
   const isIndianPolitics = activeFocusMode === FOCUS_MODES.INDIAN_POLITICS;
   const isUsChina = activeFocusMode === FOCUS_MODES.US_CHINA_WAR;
   const isGlobalWars = activeFocusMode === FOCUS_MODES.GLOBAL_WARS;
+  const indiaEvergreenPool = EVERGREEN_TOPIC_SEEDS.map(seed => ({
+    topic: seed.topic,
+    context: `In-depth India ${seed.editorialFormat.toLowerCase().replace(/_/g, ' ')}`,
+    source: 'india_evergreen_editorial',
+    category: seed.category,
+    subcategory: seed.subcategory,
+    editorialFormat: seed.editorialFormat,
+    researchQuery: seed.researchQuery,
+    isEvergreenSeed: true,
+    isIndiaTopic: true
+  }));
   const fallbacks = isSafiMode
     ? MUSSAWER_SAFI_EVERGREEN_TOPICS
     : (isIndianPolitics
         ? buildPoliticsTopicsFromVerifiedStories(null)
         : (isGlobalWars
             ? GLOBAL_WARS_EVERGREEN_FALLBACKS
-            : (isUsChina ? US_CHINA_EVERGREEN_FALLBACKS : EVERGREEN_FALLBACKS)));
+            : (isUsChina ? US_CHINA_EVERGREEN_FALLBACKS : indiaEvergreenPool)));
 
   const trends = await getTrendingTopics(forceRefresh, { focusMode: activeFocusMode });
   const recentSeedHistory = historyStore.getRecentSeedTopics(40);

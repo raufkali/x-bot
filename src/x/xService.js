@@ -261,11 +261,34 @@ export class XService {
   }
 
   /**
-   * Publishes a tweet to X using OAuth 2.0 user access token
-   * Supports both single long post (X Premium / Basic) and automated thread splitting (Standard accounts)
+   * Publishes a tweet to X using OAuth 2.0 user access token with idempotency protection.
+   * Supports both single long post (X Premium / Basic) and automated thread splitting (Standard accounts).
    * @param {string} text - Tweet content
+   * @param {{ idempotencyKey?: string }} [options]
    */
-  async publishTweet(text) {
+  async publishTweet(text, options = {}) {
+    const cleanText = String(text || '').trim();
+    if (!cleanText) {
+      throw new Error('Cannot publish empty tweet text.');
+    }
+
+    if (!this._publishedByKey) this._publishedByKey = new Map();
+    if (!this._inFlightKeys) this._inFlightKeys = new Set();
+    if (!this._uncertainKeys) this._uncertainKeys = new Set();
+
+    const idemKey = options.idempotencyKey || crypto.createHash('sha256').update(cleanText).digest('hex');
+
+    if (this._publishedByKey.has(idemKey)) {
+      console.log(`[X Service] Idempotency hit — returning existing tweet for key=${idemKey.slice(0, 12)}`);
+      return this._publishedByKey.get(idemKey);
+    }
+    if (this._inFlightKeys.has(idemKey)) {
+      throw new Error('Duplicate publish blocked: this post is already being published.');
+    }
+    if (this._uncertainKeys.has(idemKey)) {
+      throw new Error('Publish outcome for this post was previously uncertain (network timeout). Verify on X before retrying to avoid duplicates.');
+    }
+
     const accessToken = await this.getValidAccessToken();
     if (!accessToken) {
       throw new Error(
@@ -273,57 +296,72 @@ export class XService {
       );
     }
 
-    // Try posting the complete story directly first (supported natively on X Premium / Basic up to 25k chars)
-    const res = await fetch('https://api.twitter.com/2/tweets', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${accessToken}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ text })
-    });
+    this._inFlightKeys.add(idemKey);
+    try {
+      // Try posting the complete story directly first (supported natively on X Premium / Basic up to 25k chars)
+      let res;
+      try {
+        res = await fetch('https://api.twitter.com/2/tweets', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${accessToken}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ text: cleanText })
+        });
+      } catch (networkErr) {
+        // Network error after request dispatch may mean uncertain delivery on X side
+        this._uncertainKeys.add(idemKey);
+        throw new Error(`X publish network outcome uncertain (${networkErr.message}). Verify on X before retrying.`);
+      }
 
-    const data = await res.json();
+      const data = await res.json();
 
-    // Check if error is due to character length on a non-premium standard account (280 char limit)
-    const errMsgLower = (data.detail || data.title || JSON.stringify(data)).toLowerCase();
-    const isLengthError =
-      errMsgLower.includes('too long') ||
-      errMsgLower.includes('character_limit') ||
-      errMsgLower.includes('length') ||
-      errMsgLower.includes('longer than');
+      // Check if error is due to character length on a non-premium standard account (280 char limit)
+      const errMsgLower = (data.detail || data.title || JSON.stringify(data)).toLowerCase();
+      const isLengthError =
+        errMsgLower.includes('too long') ||
+        errMsgLower.includes('character_limit') ||
+        errMsgLower.includes('length') ||
+        errMsgLower.includes('longer than');
 
-    if (!res.ok && isLengthError) {
-      console.log('[X Service] Single post exceeds standard 280 limit; posting as connected thread...');
-      return await this.publishThread(text, accessToken);
+      if (!res.ok && isLengthError) {
+        console.log('[X Service] Single post exceeds standard 280 limit; posting as connected thread...');
+        const threadResult = await this.publishThread(cleanText, accessToken);
+        this._publishedByKey.set(idemKey, threadResult);
+        return threadResult;
+      }
+
+      if (!res.ok) {
+        const errMsg = data.detail || data.title || JSON.stringify(data);
+        console.error('[X Tweet Publish Error]', data);
+
+        const isRechargeNeeded =
+          res.status === 429 ||
+          errMsg.toLowerCase().includes('usage') ||
+          errMsg.toLowerCase().includes('cap') ||
+          errMsg.toLowerCase().includes('credit') ||
+          errMsg.toLowerCase().includes('limit') ||
+          errMsg.toLowerCase().includes('payment') ||
+          errMsg.toLowerCase().includes('tier') ||
+          errMsg.toLowerCase().includes('subscribe');
+
+        const err = new Error(
+          isRechargeNeeded
+            ? `Please recharge your X account for posting (${errMsg})`
+            : `X Tweet Publish Failed (${res.status}): ${errMsg}`
+        );
+        err.status = res.status;
+        err.isRechargeNeeded = isRechargeNeeded;
+        err.raw = data;
+        throw err;
+      }
+
+      this._publishedByKey.set(idemKey, data.data);
+      return data.data; // { id, text }
+    } finally {
+      this._inFlightKeys.delete(idemKey);
     }
-
-    if (!res.ok) {
-      const errMsg = data.detail || data.title || JSON.stringify(data);
-      console.error('[X Tweet Publish Error]', data);
-
-      const isRechargeNeeded =
-        res.status === 429 ||
-        errMsg.toLowerCase().includes('usage') ||
-        errMsg.toLowerCase().includes('cap') ||
-        errMsg.toLowerCase().includes('credit') ||
-        errMsg.toLowerCase().includes('limit') ||
-        errMsg.toLowerCase().includes('payment') ||
-        errMsg.toLowerCase().includes('tier') ||
-        errMsg.toLowerCase().includes('subscribe');
-
-      const err = new Error(
-        isRechargeNeeded
-          ? `Please recharge your X account for posting (${errMsg})`
-          : `X Tweet Publish Failed (${res.status}): ${errMsg}`
-      );
-      err.status = res.status;
-      err.isRechargeNeeded = isRechargeNeeded;
-      err.raw = data;
-      throw err;
-    }
-
-    return data.data; // { id, text }
   }
 
   /**

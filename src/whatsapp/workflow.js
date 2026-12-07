@@ -209,18 +209,33 @@ class WhatsAppWorkflowManager extends EventEmitter {
 
     const gen = await generateEnglishPost(customTopic, excludedTopic, excludedContext, isUserForcedTopic, options);
     this.currentPendingPost = {
+      dbId: gen.dbId || null,
       topic: gen.topic,
       seedTopic: gen.seedTopic || gen.topic,
-      subtopic: gen.subtopic || gen.topic,
-      category: gen.category || 'TRENDING',
+      subtopic: gen.subtopic || gen.subcategory || gen.topic,
+      category: gen.category || 'POLITICS_GOVERNANCE',
+      subcategory: gen.subcategory || gen.subtopic || 'general',
       trendCategory: gen.trendCategory || gen.category || 'DAILY_TRENDS',
-      genreId: gen.genreId || 'TRENDING',
-      mainSubject: gen.mainSubject,
-      specificEventOrIssue: gen.specificEventOrIssue,
-      centralArgument: gen.centralArgument,
-      analyticalAngle: gen.analyticalAngle,
-      importantStatistics: gen.importantStatistics,
-      keywords: gen.keywords,
+      genreId: gen.genreId || gen.category || 'TRENDING',
+      editorialFormat: gen.editorialFormat || 'BREAKING_NEWS',
+      angle: gen.angle || '',
+      writingPattern: gen.writingPattern || '',
+      eventId: gen.eventId || '',
+      openingHook: gen.openingHook || '',
+      mainBody: gen.mainBody || '',
+      conclusion: gen.conclusion || '',
+      mainSubject: gen.mainSubject || gen.topic,
+      specificEventOrIssue: gen.specificEventOrIssue || gen.eventId || '',
+      centralArgument: gen.centralArgument || gen.coreMessage || '',
+      analyticalAngle: gen.analyticalAngle || gen.angle || '',
+      importantStatistics: gen.importantStatistics || gen.statisticsUsed || [],
+      statisticsUsed: gen.statisticsUsed || [],
+      sourceUrls: gen.sourceUrls || [],
+      keywords: gen.keywords || [],
+      namedEntities: gen.namedEntities || [],
+      semanticEmbedding: gen.semanticEmbedding || null,
+      qualityScore: gen.qualityScore ?? null,
+      researchSummary: gen.researchSummary || null,
       primarySourceUrl: gen.primarySourceUrl || gen.english?.sourceUrl || '',
       verifiedSources: gen.verifiedSources || [],
       credibleSourceCount: gen.credibleSourceCount || 0,
@@ -330,16 +345,29 @@ class WhatsAppWorkflowManager extends EventEmitter {
    * @param {string} topic
    */
   async publishToX(language, versionObj, topic) {
-    const tweetText = (versionObj.fullPost || `${versionObj.text}
+    // Publish ONLY the clean post text (never internal metadata like qualityScore, angle, or writingPattern)
+    const tweetText = (versionObj.fullPost || `${versionObj.text}${versionObj.hashtags ? `\n\n${versionObj.hashtags}` : ''}`).trim();
+    const idempotencyKey = historyStore.hashText(`${language}::${tweetText}`);
+    if (!this._publishedIdempotencyMap) this._publishedIdempotencyMap = new Map();
+    if (!this._inFlightPublishSet) this._inFlightPublishSet = new Set();
 
-${versionObj.hashtags || ''}`).trim();
+    if (this._publishedIdempotencyMap.has(idempotencyKey)) {
+      console.log(`[WhatsAppAssistant] Skipping duplicate publish for already-published content hash=${idempotencyKey.slice(0, 12)}`);
+      return this._publishedIdempotencyMap.get(idempotencyKey);
+    }
+    if (this._inFlightPublishSet.has(idempotencyKey)) {
+      console.log(`[WhatsAppAssistant] Publish already in flight for hash=${idempotencyKey.slice(0, 12)}`);
+      return { error: 'Publish already in progress for this post.', duplicatePrevented: true };
+    }
+
+    this._inFlightPublishSet.add(idempotencyKey);
     let tweetDetails = null;
 
     try {
       console.log(ansi.boldText(`\n🚀 [Publishing to X] Posting ${language} version to live X account...`));
       console.log(`   Text preview: "${tweetText.slice(0, 100)}..."`);
 
-      const tweetResult = await xService.publishTweet(tweetText);
+      const tweetResult = await xService.publishTweet(tweetText, { idempotencyKey });
       const xStatus = await xService.getStatus();
       const username = xStatus?.user?.username || 'MussawerSafi';
       const tweetUrl = `https://x.com/${username}/status/${tweetResult.id}`;
@@ -356,6 +384,8 @@ ${versionObj.hashtags || ''}`).trim();
         url: tweetUrl,
         publishedAt: new Date().toISOString()
       };
+      this._publishedIdempotencyMap.set(idempotencyKey, tweetDetails);
+      return tweetDetails;
     } catch (err) {
       console.error(ansi.redText(`✕ [X Publish Error] ${err.message}`));
       const isRecharge =
@@ -367,13 +397,13 @@ ${versionObj.hashtags || ''}`).trim();
         err.message?.toLowerCase().includes('limit') ||
         err.status === 429;
 
-      tweetDetails = {
+      return {
         error: err.message,
         isRechargeNeeded: isRecharge
       };
+    } finally {
+      this._inFlightPublishSet.delete(idempotencyKey);
     }
-
-    return tweetDetails;
   }
 
   /**
@@ -939,18 +969,27 @@ ${versionObj.hashtags || ''}`).trim();
 
     // Option 5: Generate a brand NEW fresh post (same across all views)
     if (wantsRegenerate) {
-      console.log(ansi.yellowText('\n⟳ [WhatsApp Action] Owner requested a completely NEW fresh post...'));
+      console.log(ansi.yellowText('\n⟳ [WhatsAppAssistant] Owner requested a completely NEW fresh post...'));
       const oldTopic = post.topic;
       const oldSeedTopic = post.seedTopic || oldTopic;
       const oldContext = {
         seedTopic: oldSeedTopic,
+        category: post.category,
         trendCategory: post.trendCategory || post.category,
+        eventId: post.eventId || '',
+        angle: post.angle || post.analyticalAngle || '',
+        writingPattern: post.writingPattern || '',
         subject: post.mainSubject || oldTopic,
         argument: post.centralArgument || '',
-        statistics: post.importantStatistics || post.numbers || []
+        statistics: post.statisticsUsed || post.importantStatistics || []
       };
-      markPostDiscarded(oldTopic).catch(() => {});
-      historyStore.markDiscarded(oldTopic);
+      markPostDiscarded(post.dbId || oldTopic).catch(() => {});
+      historyStore.markDiscarded(oldTopic, {
+        category: post.category,
+        eventId: post.eventId,
+        writingPattern: post.writingPattern,
+        completePost: post.english?.text || ''
+      });
       if (oldSeedTopic && oldSeedTopic !== oldTopic) {
         historyStore.markDiscarded(oldSeedTopic);
       }
@@ -958,17 +997,17 @@ ${versionObj.hashtags || ''}`).trim();
       this.resetTransientMenus();
       if (whatsappClient.isConfigured() && fromNumber) {
         try {
-          await whatsappClient.sendText(fromNumber, '⚡ Researching another trend & generating fresh post for you. Stand by...');
+          await whatsappClient.sendText(fromNumber, '⚡ Researching another topic & generating a fresh post for you. Stand by...');
         } catch (e) {
           console.warn('[WhatsApp Send Warning]', e.message);
         }
       }
-      return await this.generateAndSend('', oldTopic, oldContext);
+      return await this.generateAndSend('', oldTopic, oldContext, false, { forceFresh: true });
     }
 
     // Option 6: View today's trending topics (isolated in VIEWING_TRENDS_REVIEW state!)
     if (wantsTrends) {
-      console.log(ansi.emeraldText('\n📈 [WhatsApp Action] Owner requested today\'s trending topics from post review...'));
+      console.log(ansi.emeraldText('\n📈 [WhatsAppAssistant] Owner requested today\'s trending topics from post review...'));
       const trends = await getTrendingTopics();
       this.lastShownTrends = Array.isArray(trends) ? trends.slice(0, 8) : [];
       this.menuState = 'VIEWING_TRENDS_REVIEW';
@@ -979,44 +1018,50 @@ ${versionObj.hashtags || ''}`).trim();
       return { action: 'TRENDS_LIST', trends, message: trendsMsg };
     }
 
-    // Option 7: Mark post as used (same across all views)
+    // Option 7: Mark post as used — permanently excludes event, angle, semantic embedding, and topic
     if (wantsMarkUsed) {
-      console.log(ansi.emeraldText('\n🔒 [WhatsApp Action] Owner MARKED POST AS USED (permanently indexed and avoided)...'));
+      console.log(ansi.emeraldText('\n🔒 [WhatsAppAssistant] Owner MARKED POST AS USED (permanently excluded)...'));
       const usedPost = { ...post };
       this.status = 'MARKED_USED';
       this.currentPendingPost = null;
       this.resetTransientMenus();
       keepAliveService.setWaitingForResponse(false);
 
-      historyStore.markUsed(usedPost.topic, {
+      const exclusionPayload = {
+        dbId: usedPost.dbId || null,
+        topic: usedPost.topic,
+        originalTopic: usedPost.topic,
+        category: usedPost.category,
+        subcategory: usedPost.subcategory || usedPost.subtopic,
         genreId: usedPost.genreId || usedPost.category,
         seedTopic: usedPost.seedTopic || usedPost.topic,
         trendCategory: usedPost.trendCategory || usedPost.category,
         subtopic: usedPost.subtopic || usedPost.topic,
-        mainSubject: usedPost.mainSubject,
-        specificEventOrIssue: usedPost.specificEventOrIssue,
-        centralArgument: usedPost.centralArgument,
-        analyticalAngle: usedPost.analyticalAngle,
-        importantStatistics: usedPost.importantStatistics,
-        keywords: usedPost.keywords,
-        english: usedPost.english
-      });
-      markPostUsed(usedPost.topic, {
-        genreId: usedPost.genreId || usedPost.category,
-        seedTopic: usedPost.seedTopic || usedPost.topic,
-        trendCategory: usedPost.trendCategory || usedPost.category,
-        subtopic: usedPost.subtopic || usedPost.topic,
-        mainSubject: usedPost.mainSubject,
-        specificEventOrIssue: usedPost.specificEventOrIssue,
-        centralArgument: usedPost.centralArgument,
-        analyticalAngle: usedPost.analyticalAngle,
-        importantStatistics: usedPost.importantStatistics,
-        keywords: usedPost.keywords,
-        english: usedPost.english
-      }).catch(() => {});
+        editorialFormat: usedPost.editorialFormat,
+        eventId: usedPost.eventId || '',
+        angle: usedPost.angle || usedPost.analyticalAngle || '',
+        writingPattern: usedPost.writingPattern || '',
+        mainSubject: usedPost.mainSubject || usedPost.topic,
+        specificEventOrIssue: usedPost.specificEventOrIssue || usedPost.eventId || '',
+        centralArgument: usedPost.centralArgument || '',
+        coreArgument: usedPost.centralArgument || '',
+        analyticalAngle: usedPost.analyticalAngle || usedPost.angle || '',
+        importantStatistics: usedPost.statisticsUsed || usedPost.importantStatistics || [],
+        statisticsUsed: usedPost.statisticsUsed || [],
+        sourceUrls: usedPost.sourceUrls || [],
+        keywords: usedPost.keywords || [],
+        namedEntities: usedPost.namedEntities || [],
+        semanticEmbedding: usedPost.semanticEmbedding || null,
+        english: usedPost.english,
+        completePost: usedPost.english?.text || '',
+        excludedPermanently: true
+      };
+
+      historyStore.markUsed(usedPost.topic, exclusionPayload);
+      markPostUsed(exclusionPayload).catch(() => {});
 
       const confirmMsg =
-        `🔒 Post marked as USED permanently. Its topic, argument, and content will never be reused or regenerated.\n\n` +
+        `🔒 Post marked as USED permanently. Its topic, event, angle, and semantic meaning will never be reused or regenerated.\n\n` +
         `${this.buildMainMenuLines()}`;
       if (whatsappClient.isConfigured() && fromNumber) {
         try {

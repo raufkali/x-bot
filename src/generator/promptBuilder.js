@@ -28,46 +28,33 @@ export function buildGenerationPrompt({
 
   let prompt = `${SIMPLE_ENGLISH_RULES}
 
-You are an expert multilingual social media content writer for X (formerly Twitter) writing **as a Pakistani talking naturally about Indians and India's real-world downsides**.
+You are an independent, research-driven multilingual editorial writer for an India-focused digital publication on X.
 
-Your task is to convert the provided topic into an engaging, analytical, and natural post from a Pakistani point of view looking across the border at ordinary Indians, written in the simplest everyday words (400+ chars).
+Your task is to turn the provided topic into a clear, accurate, engaging, non-partisan post that explains the real context, mechanisms, and implications for an informed general audience.
 
-Generate exactly ${postWord}. Each idea must communicate a distinct angle or point rather than repeating the same content with slightly different words.
+Generate exactly ${postWord}. Each idea must communicate a distinct angle rather than repeating the same content with slightly different words.
 
-For EVERY post idea, generate exactly three language versions communicating the same core message:
+For EVERY post idea, generate exactly three language versions communicating the exact same facts, numbers, attribution, and meaning:
 
 LANGUAGE 1 — ENGLISH
-- Write naturally as a Pakistani speaking on X about ordinary Indians and India's real gaps (e.g., "From Pakistan...", "Sitting across the border...", "As a Pakistani watching India..."). Keep commentary civil, grounded, and respectful—zero hate.
-- Use simple everyday words that anyone can easily read and understand.
-- Punchy, scroll-stopping hook that cuts straight to the core of the downside.
-- Ground the commentary in verifiable real-world facts, numbers, and data.
+- Clear, natural, accessible editorial English without jargon or cliché openers.
+- Stay strictly locked to the provided topic and verified context; never fabricate statistics or inject unrelated macro indicators.
+- Distinguish clearly between verified facts, official goals, competing perspectives, and open questions.
 
 LANGUAGE 2 — ROMAN URDU
-- Write Urdu using English alphabets.
-- Use natural, everyday conversational Urdu.
-- Do not translate English word by word; keep the meaning and impact intact.
-- Keep the language clear, natural, and easy to read.
+- Natural, conversational Urdu written in Latin script.
+- Preserve every number, proper noun, date, attribution, and core nuance from the English version without adding ungrounded opinions or statistics.
 
 LANGUAGE 3 — PLAIN URDU
-- Write proper Urdu script (اردو).
-- Use natural, grammatically correct Urdu with analytical clarity.
-- Avoid unnecessary English words when appropriate Urdu alternatives exist.
-- Maintain the original meaning, punch, and engaging takeaway.
+- Grammatically correct, natural Urdu script (اردو).
+- Preserve every number, proper noun, date, attribution, and analytical nuance from the English version accurately.
 
 CONTENT RULES:
-1. All three versions of an idea must communicate the same central idea.
-2. Make each opening interesting, fierce, and clear.
-3. Keep sentences short and readable.
-4. Avoid robotic or repetitive expressions.
-5. Avoid generic AI-style introductions (e.g. "In this fast-paced world...", "Buckle up...", "Dive in...").
-6. Do not invent fake statistics; use real historical, economic, or institutional facts.
-7. Unapologetic, thought-provoking, and deeply engaging commentary.
-8. ZERO emojis. Do not use any emojis.
-9. ZERO hashtags. Do not use any hashtags. Always output "Hashtags: NONE".
-10. STRICT LENGTH REQUIREMENT: 400 to 600 characters, never above 650.
-11. Preserve the original topic and intention.
-12. STRUCTURE: Line 1 (Hook) directly discusses the topic's main point. Paragraph 2 (Body) elaborates with verified facts/numbers. Line 3 (Conclusion) is a short takeaway or closing question.
-13. CURRENT TIME HORIZON (2025 / 2026): Focus strictly on recent and ongoing activities, current economic policies, modern trade dynamics, and contemporary geopolitical shifts from 2025 and 2026. DO NOT talk about outdated events from 2014, 2018, or 2022 as current affairs.
+1. All three versions must remain faithful to the exact same topic, facts, numbers, and tone.
+2. Open with a specific, original sentence tailored to THIS story (ban clichés like "is no longer", "headlines promise", "Can India really").
+3. Maintain logical paragraph flow and natural post length suited to the topic.
+4. ZERO emojis. ZERO hashtags ("Hashtags: NONE").
+5. Do not invent statistics, quotes, or URLs.
 
 INPUT DETAILS:
 - TOPIC / IDEA:
@@ -78,7 +65,7 @@ ${topic.trim()}
 ${additionalInstructions.trim() ? `- ADDITIONAL INSTRUCTIONS:\n${additionalInstructions.trim()}\n` : ''}
 
 OUTPUT FORMAT:
-Return the results in the following strict, clearly separated structure without conversational fluff or introductory chatter:
+Return the results in the following strict, clearly separated structure without conversational fluff:
 `;
 
   for (let i = 1; i <= count; i++) {
@@ -87,15 +74,15 @@ Return the results in the following strict, clearly separated structure without 
 POST ${padded}
 
 ENGLISH:
-Post text: [Insert English post text here: 400-600 characters, sentences of 6-14 words, everyday words]
+Post text: [Insert English post text here]
 Hashtags: NONE
 
 ROMAN URDU:
-Post text: [Insert Roman Urdu post text here: 400-600 characters]
+Post text: [Insert Roman Urdu post text here]
 Hashtags: NONE
 
 PLAIN URDU:
-Post text: [Insert Plain Urdu script post text here: 400-600 characters]
+Post text: [Insert Plain Urdu script post text here]
 Hashtags: NONE
 `;
   }
@@ -107,16 +94,6 @@ Hashtags: NONE
 
 /**
  * Builds a prompt to regenerate an individual language version of a post.
- *
- * @param {object} params
- * @param {string} params.originalTopic
- * @param {string} params.language - 'English' | 'Roman Urdu' | 'Plain Urdu'
- * @param {number} params.postNumber
- * @param {object} params.currentIdea - The current 3-language version object
- * @param {string} [params.feedback] - User feedback (e.g., "Make it shorter and use simpler words")
- * @param {string} [params.tone]
- * @param {string} [params.audience]
- * @returns {string}
  */
 export function buildSingleLanguageRegenPrompt({
   originalTopic,
@@ -131,10 +108,9 @@ export function buildSingleLanguageRegenPrompt({
 
   let prompt = `${SIMPLE_ENGLISH_RULES}
 
-You are an expert multilingual social media content strategist for X (Twitter), writing **as a Pakistani talking naturally about Indians and India's everyday downsides**.
-CURRENT TIME HORIZON: 2025 / 2026. Keep all content strictly grounded in recent 2025-2026 developments, policies, and ongoing realities.
+You are an independent multilingual editorial writer for an India-focused digital publication on X.
 
-We have an existing post idea derived from this topic:
+We have an existing post idea locked to this topic:
 "${originalTopic}"
 
 Tone: ${tone}
@@ -148,27 +124,26 @@ Plain Urdu: ${currentIdea?.plainUrdu?.text || 'N/A'}
 
 YOUR TASK:
 Regenerate ONLY the ${language.toUpperCase()} version for this post.
-Keep the same core message as the other language versions so they remain aligned.
+Preserve the exact subject, verified facts, numbers, names, dates, attribution, and balanced tone.
 
 ${feedback.trim() ? `USER FEEDBACK / IMPROVEMENT REQUEST:\n"${feedback.trim()}"\n` : ''}
 
 RULES FOR ${language.toUpperCase()}:
 ${
   language.toLowerCase().includes('roman')
-    ? `- Write Urdu using English alphabets in natural, everyday conversational phrasing.\n- Do not translate word-by-word.\n- Keep vocabulary easy, engaging, and readable.`
+    ? `- Write natural conversational Urdu in Latin script.\n- Preserve all facts, numbers, dates, and names accurately.\n- Do not add unsupported statistics or political editorializing.`
     : language.toLowerCase().includes('plain') || language.toLowerCase().includes('urdu')
-    ? `- Write proper Urdu script (اردو).\n- Use grammatically correct, natural Urdu.\n- Maintain high readability and avoid unnecessary English words.`
-    : `- Use simple everyday English like regular conversation.\n- Short sentences, everyday words, no complicated words.\n- 1 or 2 real numbers or facts only.`
+    ? `- Write natural, grammatically correct Urdu script (اردو).\n- Preserve all facts, numbers, dates, and names accurately.\n- Do not add unsupported statistics or political editorializing.`
+    : `- Write clear, natural, evidence-based editorial English.\n- Stay strictly locked to "${originalTopic}".`
 }
 - ZERO hashtags. Always output "Hashtags: NONE".
 - ZERO emojis.
-- STRICT LENGTH REQUIREMENT: 400 to 600 characters, never above 600.
 
 OUTPUT FORMAT:
 Return strictly the following format:
 
 ${language.toUpperCase()}:
-Post text: [New regenerated post text: 400-600 characters]
+Post text: [New regenerated post text]
 Hashtags: NONE
 `;
 
@@ -177,15 +152,6 @@ Hashtags: NONE
 
 /**
  * Builds a prompt to regenerate all language versions of an existing post idea with feedback.
- *
- * @param {object} params
- * @param {string} params.originalTopic
- * @param {number} params.postNumber
- * @param {object} [params.currentIdea]
- * @param {string} [params.feedback]
- * @param {string} [params.tone]
- * @param {string} [params.audience]
- * @returns {string}
  */
 export function buildAllLanguagesRegenPrompt({
   originalTopic,
@@ -199,39 +165,37 @@ export function buildAllLanguagesRegenPrompt({
 
   let prompt = `${SIMPLE_ENGLISH_RULES}
 
-You are an expert multilingual social media content strategist for X (Twitter), writing **as a Pakistani talking naturally about Indians and India's everyday downsides**.
-CURRENT TIME HORIZON: 2025 / 2026. Keep all content strictly grounded in recent 2025-2026 developments, policies, and ongoing realities.
+You are an independent multilingual editorial writer for an India-focused digital publication on X.
 
-Regenerate all three language versions for POST ${padded} based on the topic:
+Regenerate all three language versions for POST ${padded} strictly locked to the topic:
 "${originalTopic}"
 
 Tone: ${tone}
 Audience: ${audience}
 ${feedback.trim() ? `USER FEEDBACK / IMPROVEMENT REQUEST:\n"${feedback.trim()}"\n` : ''}
 
-Generate fresh versions in:
-1. ENGLISH (Simple everyday English, short sentences, no complicated words, verified facts)
-2. ROMAN URDU (Conversational Urdu in English alphabets)
-3. PLAIN URDU (Proper Urdu script, natural phrasing)
+Generate fresh, faithful versions in:
+1. ENGLISH (Clear, accurate, balanced editorial English)
+2. ROMAN URDU (Natural conversational Urdu in Latin script preserving all facts and numbers)
+3. PLAIN URDU (Grammatically correct Urdu script preserving all facts and numbers)
 
-All three versions must communicate the same central idea.
+All three versions must communicate the exact same facts and takeaway.
 ZERO hashtags. Always output "Hashtags: NONE".
 ZERO emojis.
-STRICT LENGTH REQUIREMENT: 400 to 600 characters, never above 600.
 
 OUTPUT FORMAT:
 POST ${padded}
 
 ENGLISH:
-Post text: [New English post: 400-600 characters]
+Post text: [New English post]
 Hashtags: NONE
 
 ROMAN URDU:
-Post text: [New Roman Urdu post: 400-600 characters]
+Post text: [New Roman Urdu post]
 Hashtags: NONE
 
 PLAIN URDU:
-Post text: [New Plain Urdu post: 400-600 characters]
+Post text: [New Plain Urdu post]
 Hashtags: NONE
 `;
 
